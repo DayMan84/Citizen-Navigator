@@ -10,6 +10,7 @@ import {
 } from 'electron'
 import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { GameChat } from './services/gameChat'
@@ -72,6 +73,21 @@ const gameChat = new GameChat((state) => {
 })
 
 const isDev = !app.isPackaged
+/** The packaged pages come from scnav://app, so their root paths such as /data/... work as they do on the dev server. */
+const APP_PAGE = isDev ? process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173' : 'scnav://app/index.html'
+const DIST = path.join(__dirname, '../dist')
+
+/** File in the built app for a scnav://app path. Null for anything outside that folder. */
+function appFile(pathname: string) {
+  let name: string
+  try {
+    name = decodeURIComponent(pathname)
+  } catch {
+    return null
+  }
+  const file = path.join(DIST, name)
+  return file.startsWith(DIST + path.sep) && existsSync(file) ? pathToFileURL(file).toString() : null
+}
 const MIN_WIDTH = 320
 const MIN_HEIGHT = 240
 
@@ -310,11 +326,7 @@ function createWindow() {
   win.on('show', applyTopState)
   win.webContents.on('did-finish-load', applyTopState)
 
-  if (isDev) {
-    win.loadURL(process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173')
-  } else {
-    win.loadFile(path.join(__dirname, '../dist/index.html'))
-  }
+  win.loadURL(APP_PAGE)
 
   win.on('moved', () => {
     if (!maximized && win && !win.isFullScreen()) persistBounds()
@@ -452,7 +464,9 @@ app.whenReady().then(() => {
     const url = new URL(request.url)
     const parts = url.pathname.split('/').filter(Boolean)
     const fileUrl =
-      url.hostname === 'hi'
+      url.hostname === 'app'
+        ? appFile(url.pathname)
+        : url.hostname === 'hi'
         ? resolveTextureFile('8k', parts[0] ?? '')
         : url.hostname === 'tex'
           ? resolveTextureFile(parts[0] ?? '', parts[1] ?? '')
@@ -539,8 +553,7 @@ ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
 
 ipcMain.on('title:show', (event, title: unknown) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !win.isVisible()) return
-  const page = isDev ? process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173' : pathToFileURL(path.join(__dirname, '../dist/index.html')).href
-  showTitle(title, page, win.getBounds())
+  showTitle(title, APP_PAGE, win.getBounds())
 })
 
 ipcMain.on('chat:auto', (_e, on: boolean) => (on && !placing ? gameChat.start() : gameChat.stop()))

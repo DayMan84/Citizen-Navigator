@@ -1,162 +1,266 @@
 # Citizen-Navigator
-Star Citizen Navigation tool is used to assist pilots in knowing where they are in the verse and provides vital information, including user created waypoints and destinations for easy in game navigation and geographical awareness.
 
-## SC Nav Overlay
+**A live map and flight card for Star Citizen that shows where you are, where you are going and how to get there.**
 
-EAC-safe Star Citizen navigation overlay for **Stanton**: a resizable always-on-top map with search, destinations, travel routes, and live position feedback.
+Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3D map of the Stanton, Pyro and Nyx systems with more than 2,400 locations, and a small flight card you can keep on screen while you fly.
 
-Inspired by [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation), [SC Overlay](https://sc-overlay.subliminal.gg/), and the realistic Three.js look of [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+![The Stanton system on the map](docs/images/map-overview.png)
 
-## Safety model
+[Get started](#get-started) · [Pictures](#pictures) · [Using the app](#using-the-app) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [Help](#help)
 
-This does **not** inject into Star Citizen, hook Easy Anti-Cheat, read process memory, or modify game files.
+## What it does
 
-| Source | What it gives you |
+- **Finds places.** Search for planets, moons, stations, outposts, caves, wrecks and more.
+- **Shows your position.** See your spot on the map, with latitude, longitude and height near a planet or moon.
+- **Guides you there.** Get the distance, bearing and arrival time, and plan routes with several stops and quantum jumps.
+- **Stays out of the way.** Game mode shrinks the map to a flight card, and your clicks go to the game.
+- **Remembers spots.** Mark a crash site, a mining spot or the weather, and add your own notes.
+- **Finds ores.** Pick an ore to see which planets and moons have it and its scanner signature.
+- **Tells local time.** See how long until dark or light where you are.
+
+## Get started
+
+You need Windows 10 or 11 (64-bit), and Star Citizen set to **borderless** or **windowed** mode.
+
+1. Download the latest `Citizen-Navigator-…-win-x64.zip` from the [Releases page](https://github.com/DayMan84/Citizen-Navigator/releases).
+2. Right-click the zip, choose **Extract All**, and open the extracted folder.
+3. Run **Citizen-Navigator.exe**. Keep it in its folder, because it needs the files beside it.
+
+Windows may say it protected your PC, because the app is not code signed. If you downloaded it from the page above and want to run it, choose **More info → Run anyway**.
+
+### Show your position
+
+1. In Star Citizen, press `Enter` to open chat.
+2. Type `/showlocation` and press `Enter`. The game copies your coordinates.
+3. Citizen-Navigator reads them and puts you on the map.
+
+`Ctrl+Alt+L` does all of this for you. The position is a snapshot, so do it again after you move, or connect telemetry below.
+
+### Follow your flight (recommended)
+
+With game telemetry the app follows you between snapshots, and shows heading, speed, height and fuel.
+
+1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking**.
+2. Set Local Services Access to **Local Only** and turn on **Game Telemetry**. Leave Game Telemetry Actions off.
+3. In Citizen-Navigator, open **Settings → Telemetry**, enter the **Game Telemetry Passphrase** from the game, and select **Connect**.
+4. Use `/showlocation` once, so the app knows where to start from.
+
+The app then reconnects by itself each time it starts.
+
+## Pictures
+
+![Searching for a place](docs/images/search.png)
+
+<!-- Add your pictures and GIFs to docs/images, then remove the comment marks around a line below to show it. -->
+
+<!-- ![The flight card over the game](docs/images/flight-card.gif) -->
+<!-- ![Setting a destination](docs/images/set-destination.gif) -->
+<!-- ![A quantum jump on the flight card](docs/images/quantum-travel.gif) -->
+<!-- ![Finding an ore](docs/images/ore-map.png) -->
+
+## Using the app
+
+### The map
+
+| To do this | Do this |
 | --- | --- |
-| `/showlocation` → clipboard | Precise global XYZ (same approach as Jericho / Valalol) |
-| RSI Game Telemetry | Location hierarchy, pilot instruments, quantum target, distance and ETA |
-| `game.log` | Coarse location hints (zone / station names) |
+| Zoom and turn | Scroll, and drag |
+| Fly to something | Double-click it |
+| Go back to the whole system | Select **SYS** |
+| Change star system | Select **GLX** |
+| See more options for a place | Right-click it |
+| Measure a distance | Select the ruler, then two objects |
 
-## Features (v0.1+)
+### Destinations and routes
 
-- Transparent Electron overlay — drag the title bar, resize the window; position persists
-- Game mode while flying (`Ctrl+Shift+N`): a small flight card with your position, heading, speed, height and distance. Clicks go to the game, and the 3D map stops drawing. Set its corner, size and screen under **Settings → Mini Map → Game mode**, or choose **Move and resize card** there to drag it into place on the screen. **Camera → Map heading** sets which way is up on the card: **Lock map north** turns your icon, **Player north** turns the map and compass around you
-- **Automatic modes**: the flight card's large readouts follow what you are doing. Flying over a world shows heading, speed and height. In space, landed, driving and quantum travel show fuel, hull or ETA. On foot, in a station or in EVA shows food, water and blood oxygen, which stay on this computer. The fourth readout is the distance whenever a destination is set
-- **Quantum destination**: with a quantum destination set in the game, the flight card names it in open space. During a jump, the destination and percentage sit at the centre of a moving star field. On arrival, the planet, moon or station zooms into the disc before the compass and markers fade in. The frame and telemetry stay visible throughout the jump. The card estimates speed from the distance left
-- **Player marker**: the map and flight card mark you with a top-down icon that matches what you are flying, driving or walking. The Gladius, Avenger, Cutlass, Prospector, Constellation and Hercules have their own drawings, and other ships get one by size. Pick a fixed icon, the arrow or a colour under **Settings → Navigation → Player marker**. The icons are original fan art, not taken from game or website models
-- **Easy on the graphics card**: the map draws at about 60 frames a second while the view moves and 30 while it rests, whatever the screen's refresh rate, and not at all in game mode
-- **Compact card**: on foot at a space station or main city, the flight card folds into a small panel once the location title has faded. The panel settles at the top or bottom of the card's space, whichever is nearer the edge of the screen. It opens when you take control of a ship or vehicle, or leave the area. Turn it off with **Compact at stations** under **Settings → Mini Map → Flight card behaviour**
-- **Location titles**: in game mode a large title appears in the middle of the screen when you reach a new place, for about five seconds. It waits six seconds first, counted from the end of any jump, because the game names places a little early. Change that with **Title delay**. It takes no clicks. Turn both off under **Settings → Overlay → Arrival titles**, along with the card's transitions
-- **Card readouts**: ship model, temperature, air quality, pressure and outside air density on any side of the flight card, set under **Settings → Mini Map → Card readouts**. In a sealed ship the game reports cabin air, so readings are marked CABIN, INDOOR or OUTSIDE. The card's map also shows climb and sink rate, in red when the ground is less than eight seconds away. At a space station the globe gives way to a model of that kind of station with its name
-- **Ore map**: search for an ore under **Filters → Ore map** and every planet and moon that has it gets a ring coloured by its share of the rocks there, on the map and on the flight card. Under the ore's name is its scanner signature, for one rock (Stileron: 3185) and for each size of cluster (two rocks: 6370). A planet or moon's info panel lists its ores. The ground itself is only coloured where the ore's areas are known. That is Arial and Hurston, for ores that never spawn on acidic ground, which is grey. Its edges are estimated from the surface colours (`scripts/build-ore-zones.mjs`). Zone facts from [Star Compendium](https://star-compendium.com), other data from the [Star Citizen Wiki API](https://api.star-citizen.wiki); refresh it with `npm run data:ores`
-- **Auto /showlocation**: turn it on under **Settings → Navigation → Auto /showlocation** to have the overlay type `/showlocation` on an adaptive or fixed schedule while Star Citizen is the active window, with or without telemetry. Pressing Enter in the game pauses it while you chat, and Enter again (or Esc) resumes it. It waits while any key is held. The card shows AUTO, PAUSED or WAITING. The overlay only looks for Enter and Esc, and never blocks or records keys
-- **Mini map zoom** — Enable **Zoom by surface height** in **Settings > Mini Map** to follow your position as you descend or climb. Radar height sets the visible ground radius (1.5 km plus four times your height, capped at the globe). Without a radar reading the usual destination and trail framing applies. The card shows the radius beside AGL or MAN. A cyan arrow marks a destination beyond the edge.
-- **Manual zoom** — With a player fix in game mode, Ctrl+Alt+Page Up zooms in, Ctrl+Alt+Page Down zooms out, and Ctrl+Alt+Home resets the range to automatic framing. Each step changes magnification by 1.5x. A manual range lasts until reset, a world change or leaving game mode. Edit or clear the shortcuts in **Settings > Overlay > Hotkeys**.
-- **Nav trail**: a line along where you have been this session and a dot for every `/showlocation`, on the map and the card. Set its colour or turn either off under **Settings → Navigation → Nav trail** Star Citizen must run in borderless or windowed mode
-- Realistic Stanton 3D map with procedural body textures, orbits, Aaron Halo hint, starfield
-- **38 bodies** + **722 POIs** (366 QT) from the Jericho / starmap.space community dump
-- **Time of day**: local solar time, the sun's direction on the compass, and how long until dark or light on your current heading and speed. The card shades the night side, and surface locations show their local time and next sunrise or sunset. Turn it off under **Settings → Mini Map → Daylight**. Method checked against [VerseTime](https://github.com/dydrmr/VerseTime), whose published game data also gives the position of Stanton's light. Times marked `~` (Yela, Adir, Vuur) are less certain, and worlds without rotation data (Nyx, Fuego) show none
-- Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
-- **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach
-- Hotkey copies `/showlocation` for pasting in chat (`Ctrl+Alt+L`)
+Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
 
-## Navigating overlapping objects
+### Game mode
 
-From the system overview, double-click a cluster over a planet to frame that planet and its moons. Once zoomed in, double-click a moon, station or surface location to focus it directly. Single-click and right-click still act on the object under the pointer.
+Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Mini Map**.
 
-## Map labels
+### Markers
 
-Stars, planets and belts provide orientation while you explore. Toggle those names with the T button or **Settings → Map → Overview labels**. Hover over a location, moon, jump gate or personal marker to reveal its name. The selected name stays in the upper-left corner even when you pan away or switch to HUD mode.
+Select the pin on the map to mark where you are, or right-click the ground to mark that point. Your markers are under **Bookmarks**.
 
-## Personal markers
+### Automatic updates
 
-- Use the pin on the map toolbar or **Bookmarks → Personal markers → Mark my position**. A new marker captures the position when the editor opens. For a precise recovery point run /showlocation first.
-- Right-click a visible moon or planet and choose **Mark this surface point**, or right-click a mapped location and choose **Add marker at** that place. Surface points are fixed to the ground at the moment of the click. The menu shows how much ground one pixel covers, so zoom in before marking if you need a finer position. Globe picks use the smooth mean-radius sphere. Terrain height can differ.
-- Choose a symbol and color, name the marker, and add notes such as ship type, shard, cargo or landmarks. Click a marker to edit it. **Save & route** replaces the active route. Use **+ Stop** to keep an existing destination.
-- Search, hide, locate or edit markers in **Bookmarks**. Locate stops Follow and flies to the marker. Personal marker arrival is 50 m. Markers are local to this device and grouped by star system. They record locations and cannot follow a moving ship or confirm an object still exists.
-- Surface points within 3% of a body's radius above or below sea level rotate with the body. Other points retain fixed global XYZ.
-- Optional **Save last known position on death** uses a live telemetry death event and a clipboard or tracked planetary fix no older than 15 seconds. It skips missing, quantum and coarse location data. The recovery marker records the age and source of the position.
+Turn on **Settings → Navigation → Auto /showlocation** and the app types the command in chat for you while Star Citizen is the active window. It pauses while you chat. It is off until you turn it on.
 
-### Surface relief
+### Sharper planets
 
-**Surface relief** shades hills, ridges and craters from the installed surface maps, then adds finer ground detail as you zoom in. The map shows where the ground changes, but its colors are only a hint of height, and detail finer than the map is invented. Do not use it to judge terrain clearance. You can come down to 0.5% of a world's radius: 5 km over Hurston, below its clouds. Turn relief off under **Settings → Map → Planet surfaces** to save graphics power.
+The app draws simple planets at first. Under **Settings → Map → Optional downloads** you can install detailed surface maps made by [VerseGuide](https://verseguide.com/tools/textures).
 
-When you focus a place on the ground, the camera circles it freely and tilts from straight above to side-on. Double-click a planet once for its moons and again to go to the planet itself.
-
-### Weather
-
-- **Live conditions** show the temperature, pressure and breathable air that the game reports where you are. They appear in the telemetry panel and HUD, and on the map label and details of the planet or moon you are on or near. They stay on your computer. Cabin and indoor air is recognised and not shown as a world's weather.
-- **Clouds** are placeholder skies for every planet and moon, not live weather. The game does not share cloud cover, rain, wind or storms with other programs, so the clouds stay illustrative on the world you are visiting too. Up close they are 3D (**Volumetric clouds**), and their quality drops by itself when the map runs slowly. Turn either off under **Settings → Map → Planet surfaces**.
-- **Mark weather here** in the right-click menu or telemetry panel records rain, a storm, snow, a sandstorm or fog that you saw. The marker shows its age and fades after the time you choose. Faded markers stay in **Bookmarks** until you remove them or choose **Seen again**.
-
-Run **node scripts/test-markers.mjs** for offline marker tests.
-
-## Map data
-
-Live `starmap.space` API returned HTTP 500 during setup, so the app ships a converted dump from
-[Valalol/Star-Citizen-Navigation `Database.json`](https://github.com/Valalol/Star-Citizen-Navigation)
-(same lineage as Project Jericho / starmap.space).
-
-```bash
-npm run data:starmap # download the starmap.space data first (not stored in this repository)
-npm run data:build   # rebuild public/data/systems/{stanton,pyro,nyx}.json from data/raw
-```
-
-## Run
-
-```bash
-npm install
-npm run dev
-```
-
-Requires Windows 10/11, Node 20+, and Star Citizen in **borderless windowed** for the overlay to sit on top cleanly.
-
-### Live GPS and telemetry
-
-1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking**. Choose **Local Only** for Local Services Access and enable **Game Telemetry**. Leave Game Telemetry Actions off.
-2. Launch the desktop overlay with **launch.bat**. Open **Settings → Telemetry → Game telemetry**, enter the **Game Telemetry Passphrase**, and select **Connect**. Once a connection works, the passphrase is saved on this computer, encrypted for your Windows account, and the overlay reconnects by itself at launch. If it changes, enter the new one. **Forget passphrase** deletes the saved copy.
-3. Use **Live navigation fields** to check frame sequence, location IDs and flight instruments. Enable **Follow player** to focus the detected body. Optional automatic system switching clears the old route. **Sync game route** follows a mapped quantum destination when there are no explicit waypoint legs.
-4. Run /showlocation for coordinates after spawning, while aligning for quantum travel and after arrival. **Auto /showlocation** can do this for you. Disconnecting restores your previous camera refresh settings.
-
-The app reads TelemetryStream on 127.0.0.1 port 2942. The wire fields follow [SDK sc-5.0.4](https://github.com/cig-oss/starcitizen-sdk/tree/sc-5.0.4/crates/sc-telemetry-proto/proto/sc/game/telemetry/v1). No separate SDK installation is needed. See [RSI setup](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/).
-
-**FIXED** indicates a fresh coordinate. **TRACKING** and **ESTIMATED** use pilot speed, climb and heading in the rotating body frame. Strafing and drift introduce error. The translucent sphere and card ring show a heuristic for drift based on speed, turning, time and vertical discrepancies. They are uncalibrated. Moving estimates expire after 120 seconds or 50 km, on telemetry gaps, or on incompatible movement. Confirmed surface parking can retain the rotating coordinate until takeoff. Walking, EVA and free flight in space have no continuous XYZ source.
-
-The flight card shows GPS confidence and elapsed time since the last measured fix. An estimate does not reset this clock. On telemetry loss the last known surface position stays attached to the rotating body without extrapolating the last velocity. Last-known markers expire after 90 seconds from the last position update. Quantum and approximate markers clear on disconnection.
-
-During coupled flight the tracker compares successive clipboard fixes against its predictions after at least 500 metres of travel. It keeps a session-only error rate and the most recent correction in memory. Large misses increase the urgency of the next adaptive check. Manual coordinates, changes of world and discontinuities do not train this estimate. No flight recording is required.
-
-### Navigation testing
-
-Under **Settings → Navigation → Auto /showlocation**, adaptive fixes use the configured time as the shortest interval. With a healthy feed they pause in quantum travel, with no actor, and during confirmed parking. Steady coupled flight can wait up to 90 seconds. Turning, high uncertainty, final approach and missing telemetry restore the shorter interval. Disable adaptive fixes for fixed timing. Automatic chat remains opt-in.
-
-Use **Settings → Telemetry → Recordings & history → Flight recorder** to start a local recording before obtaining a fresh fix. For validation, fly with several measured fixes at short intervals. Stop and replay to compare predictions with alternate withheld measurements. Check the unavailable count alongside mean, 95th percentile and maximum errors in metres. Replay doesn't change live navigation. Exports contain locations, coordinates, timestamps, ship and instruments. Keep them private. Recording stops on disconnect, map change or 36,000 frames. To replay a saved flight from the project folder, run:
-
-    node scripts/replay-flight.mjs flight.json [grid.json]
-
-### Experimental decoupled flight
-
-Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.
-
-JSON format example showing field order only:
-
-    {"system":"stanton","body":"yela","build":"example","north":0.01,"west":-0.01,"stepDeg":0.01,"width":2,"height":2,"metres":[100,105,102,null]}
-
-Use the body's internal map ID, degrees in the coordinate system used by latLonOf, and terrain elevation above game sea level in metres. The northwest sample is first, then east along each row, stepping south between rows. Missing heights are null. Use finely spaced samples with coverage around the entire flight. Files must be under 32 MB.
-
-The matcher tests 72 constant courses from a measured anchor for up to 15 seconds. It compares sea-level altitude minus radar height against each simulated path. It needs at least 200 m of travel, 12 samples and 25 m of terrain variation. Flat, missing and competing profiles can leave the course unknown. The amber vector is estimated ground travel, independent of ship heading. Turns, buildings and coarse terrain can give incorrect results. Always verify against held-out measurements.
-
-**QUANTUM** interpolates a plausible straight leg from an anchored start to a known target. Curved paths and arrival offsets can differ. The game supplies the remaining distance and ETA independently. **APPROXIMATE** uses location names, with a map marker only for matched sites. **LOST** means there is insufficient position data. Only confirmed or manual fixes advance waypoints.
-
-The terrain warning projects the current descent over eight seconds. QT range uses measured travel and fuel loss on a long jump. Possible fuel stops are limited to four mapped Stanton ports with a 10% reserve on each leg. Confirm access and services in game. The overlay keeps up to 100 clipboard fixes locally during telemetry sessions. Clear them under **Local fixes**. Historical fixes never seed a live session.
-
-Run **node scripts/test-telemetry.mjs** for offline tests and **npm run build** for the production build.
-
-### In-game position updates
-
-1. Open chat (`Enter` by default)
-2. Paste `/showlocation` and press Enter. `Ctrl+Alt+L` does both steps for you, using `Enter` to open chat
-3. The overlay reads the clipboard and places you on the map
-
-## Hotkeys
+### Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Shift+N` | Game mode on / off |
-| `Ctrl+Shift+M` | Show / hide overlay |
-| `Ctrl+Alt+L` | Copy `/showlocation` to clipboard |
+| `Ctrl+Shift+N` | Game mode on or off |
+| `Ctrl+Shift+M` | Show or hide the app |
+| `Ctrl+Alt+L` | Send `/showlocation` in chat |
+| `Ctrl+Shift+J` | Follow your position |
+| `Ctrl+Shift+T` | Keep the window on top |
+| `Ctrl+Shift+H` | Window frame on or off |
+| `Ctrl+Shift+B` | Map background on or off |
+| `Ctrl+Alt+Page Up` / `Page Down` | Zoom the flight card's map |
+| `Ctrl+Alt+Home` | Reset that zoom |
 
-## Project layout
+Change them under **Settings → Overlay → Hotkeys**.
 
+## How your position is calculated
+
+Your position starts from the coordinates the game gives you with `/showlocation`. The app does not guess them. It converts them to a place on a turning planet, and estimates your movement until the next reading.
+
+### 1. Find the planet or moon
+
+The game gives a point $P = (x, y, z)$ in metres, measured from the centre of the star system. You are near a planet or moon with centre $C$ when
+
+```math
+\lVert P - C \rVert \le 3\,R_{OM}
 ```
-electron/          Overlay shell, hotkeys, clipboard + game.log watchers
-src/map/           Three.js / R3F Stanton scene
-src/data/stanton.ts  Body & POI reference coordinates
-src/components/    Search, nav feedback, chrome
+
+where $R_{OM}$ is the distance of its orbital markers from its centre. If several match, the smallest is used, so a moon wins over its planet.
+
+### 2. Allow for its rotation
+
+Planets and moons turn, so a fixed place on the ground has changing coordinates. With a day of $H$ hours, the angle turned at time $t$ is
+
+```math
+\theta(t) = \left( \theta_0 + \frac{360^\circ}{3600\,H}\,(t - t_0) \right) \bmod 360^\circ
 ```
 
-## Notes
+where $t$ is in seconds, $t_0$ is 1 January 2020 00:00 UTC, and $\theta_0$ is the known angle of that world at $t_0$. Turning your point back by that angle gives your position on the ground, in kilometres:
 
-- Body coordinates are community approximations for navigation UX; refine against fresh Jericho / starmap.space dumps as patches shift orbits.
-- Moon / station offsets are intentionally simplified for v1 readability.
-- No multi-system map yet (Pyro etc.) — Stanton only by design for this milestone.
+```math
+L = \frac{1}{1000}
+\begin{bmatrix} \cos\theta & \sin\theta & 0 \\ -\sin\theta & \cos\theta & 0 \\ 0 & 0 & 1 \end{bmatrix}
+(P - C)
+```
+
+### 3. Latitude, longitude and height
+
+With $L = (L_x, L_y, L_z)$, $r = \lVert L \rVert$ and the world's mean radius $R$:
+
+```math
+\text{lat} = \arcsin\frac{L_z}{r} \qquad
+\text{lon} = -\mathrm{atan2}(L_x, L_y) \qquad
+\text{height} = r - R
+```
+
+### 4. Distance and bearing
+
+The straight distance to a target $T$ is $d = \lVert T - P \rVert$. Over the ground, from latitude $\varphi_1$ to $\varphi_2$ with longitude difference $\Delta\lambda$, the distance $s$ and compass bearing $\beta$ are
+
+```math
+s = 2R \arcsin\sqrt{ \sin^2\frac{\varphi_2 - \varphi_1}{2} + \cos\varphi_1 \cos\varphi_2 \sin^2\frac{\Delta\lambda}{2} }
+```
+
+```math
+\beta = \mathrm{atan2}\left( \sin\Delta\lambda\,\cos\varphi_2,\; \cos\varphi_1 \sin\varphi_2 - \sin\varphi_1 \cos\varphi_2 \cos\Delta\lambda \right)
+```
+
+### 5. Follow you between readings
+
+With telemetry, the app moves your last position along the curve of the world, using your speed $v$, climb rate $c$ and compass heading $h$. For a short time $\Delta t$, with $\hat u = L / r$ pointing up and $\hat n$ and $\hat e$ pointing north and east:
+
+```math
+\alpha = \frac{\sqrt{v^2 - c^2}\;\Delta t}{1000\,r}
+```
+
+```math
+\hat u' = \hat u \cos\alpha + (\hat n \cos h + \hat e \sin h)\sin\alpha
+\qquad
+L' = r'\,\hat u'
+```
+
+In a turn, $h$ is the heading halfway between the last two readings. The new distance from the centre, $r'$, combines the climb rate with the change in the game's altitude reading. Steps 2 and 1 in reverse then turn $L'$ back into map coordinates:
+
+```math
+P' = C + 1000
+\begin{bmatrix} \cos\theta & -\sin\theta & 0 \\ \sin\theta & \cos\theta & 0 \\ 0 & 0 & 1 \end{bmatrix}
+L'
+```
+
+### 6. Quantum travel
+
+During a jump of total length $D$ from $S$ to $E$, the game reports the distance $d_{left}$ still to go:
+
+```math
+P = S + (E - S)\left(1 - \frac{d_{left}}{D}\right)
+```
+
+This assumes a straight jump, so it is an estimate until you arrive.
+
+### Worked example
+
+For the reading `x:-18930375930 y:-2610052233 z:221490` at 1 January 2026 00:00 UTC, the app finds:
+
+| Step | Result |
+| --- | --- |
+| Nearest world | Daymar, radius 295 km, day 2.48 hours |
+| Rotation $\theta$ | 82.58° |
+| Position on Daymar | (126.764, −148.487, 221.490) km |
+| Latitude, longitude | 48.605°, −139.512° |
+| Height above mean radius | 0.254 km |
+| To Bountiful Harvest Hydroponics | 503.7 km straight, 603.2 km over the ground, bearing 183.5° |
+
+That point is Shubin Mining Facility SCD-1 in the map data.
+
+### How accurate is it?
+
+- **Right after `/showlocation`**, your position is the game's own coordinates, not an estimate.
+- **The conversion adds almost no error.** Converting all 2,113 mapped places on or around planets and moons to game coordinates and back moved none by more than 0.00001 metres. This checks the maths, not the map data.
+- **The rotation agrees with another tool.** For four cities and outposts, the sun's direction is within 1° and local time within 0.05 hours of the results from [VerseTime](https://github.com/dydrmr/VerseTime)'s formulas and data.
+- **Between readings, it is an estimate.** Sideways drift and sharp turns add error, which grows until the next `/showlocation`. The app shows a circle for how far off it may be. That circle is a guide, not a guarantee.
+- **Nothing here has been measured across many real flights**, so there is no typical error to quote. You can test it on your own flights with **Settings → Telemetry → Flight recorder**, which compares estimates with real readings.
+
+Place locations come from community data, and a game patch can move things.
+
+The app tells you how it knows your position:
+
+| Label | Meaning |
+| --- | --- |
+| **FIXED** | Fresh coordinates from the game |
+| **TRACKING** | Followed by telemetry since the last coordinates |
+| **ESTIMATED** | The same, with more possible error |
+| **QUANTUM** | Worked out from the distance left in a jump |
+| **APPROXIMATE** | Only the name of the place is known |
+| **LAST KNOWN** | An older position, no longer updated |
+| **LOST** | Not enough information. Use `/showlocation` |
+
+The code is in [frames.ts](src/nav/frames.ts), [telemetry.ts](src/nav/telemetry.ts) and [liveNav.ts](src/nav/liveNav.ts).
+
+## Safety and privacy
+
+Citizen-Navigator does not change game files, read the game's memory, or inject anything into the game. It uses:
+
+| Source | Used for |
+| --- | --- |
+| The clipboard, after `/showlocation` | Your coordinates |
+| Star Citizen's own game telemetry, on your computer only | Flight readings and place names |
+| The game's log file, `Game.log` | Place names and your quantum route |
+
+`Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
+
+Your position, markers and notes stay on your computer. The app goes online to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+
+## Help
+
+| Problem | Try this |
+| --- | --- |
+| The app is hidden behind the game | Set the game to borderless or windowed mode |
+| You are not on the map | Send `/showlocation` again, and check that the right star system is open |
+| You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
+| A shortcut does nothing | Another program may use it. Change it under **Settings → Overlay → Hotkeys** |
+| The map is slow | Turn off **Volumetric clouds** and **Surface relief** under **Settings → Map** |
+| Telemetry won't connect | Check that Game Telemetry is on in the game, and enter the passphrase again |
+
+Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issues).
+
+## Credits
+
+Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+
+This is an unofficial fan project. It is not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries.
+
+The code is available under the [MIT License](LICENSE). To build or change the app, see the [development notes](docs/DEVELOPMENT.md).
