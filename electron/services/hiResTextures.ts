@@ -201,7 +201,11 @@ function projectRootFor(script: string) {
   return candidates.find((dir) => existsSync(path.join(dir, 'node_modules', 'sharp'))) ?? besideScript
 }
 
+/** The packaged app runs the installer with its own copy of Node, so users don't need to install it. */
+const installerEnv = () => (app.isPackaged ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' } : process.env)
+
 function findNodeBin() {
+  if (app.isPackaged) return process.execPath
   const fromNpm = process.env.npm_node_execpath
   if (fromNpm && existsSync(fromNpm)) return fromNpm
   try {
@@ -567,6 +571,7 @@ function installBody(
   return new Promise<void>((resolve, reject) => {
     const child = spawn(node, [script, zipPath, dest, String(width), String(height)], {
       cwd: root,
+      env: installerEnv(),
       windowsHide: true,
       stdio: ['ignore', 'ignore', 'pipe'],
     })
@@ -592,6 +597,7 @@ function probeSharp(node: string, script: string, root: string) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(node, [script], {
       cwd: root,
+      env: installerEnv(),
       windowsHide: true,
       stdio: ['ignore', 'ignore', 'pipe'],
     })
