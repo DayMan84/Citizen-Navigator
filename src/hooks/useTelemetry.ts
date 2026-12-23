@@ -1,0 +1,175 @@
+import { recordSample, stopRecording, useLab } from '@/nav/flightLab'
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import type { Feed, Frame } from '../../electron/services/telemetry'
+import { Tracker, currentSystem, liveConditions, resolve, type Confidence } from '@/nav/telemetry'
+import { currentGlobalPosition } from '@/nav/frames'
+import { FIX_LIFE_S } from '@/nav/liveNav'
+import { recordDeath } from '@/store/markerStore'
+import { useNavStore, type PlayerFix } from '@/store/navStore'
+import { useSystemStore } from '@/store/systemStore'
+import { useOverlayStore } from '@/store/overlayStore'
+import { isSystemId } from '@/data/systems'
+
+type Entry = PlayerFix & { system: string }
+const historyKey = 'sc-nav-fixes-v1'
+function load(): Entry[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
+    if (Array.isArray(list)) return list.filter(e => e && isSystemId(e.system) &&
+      [e.x,e.y,e.z,e.at].every(Number.isFinite)).slice(-100)
+  } catch {}
+  return []
+}
+function save(history: Entry[]) {
+  try { localStorage.setItem(historyKey, JSON.stringify(history)) } catch {}
+  useTelemetry.setState({ history })
+}
+export const useTelemetry = create<Feed & {
+  measuredAt?: number; correction?: number; course?: number; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
+  clear: () => void; autoSystem: boolean; range?: number; hud: boolean
+}>(() => ({
+  active: false, status: 'Disconnected', confidence: 'LOST', history: load(),
+  clear: () => save([]), autoSystem: false, hud: true,
+}))
+
+/** Real readings for the world the player is at. Null elsewhere, where the map is illustrative. */
+export const useLiveConditions = (bodyId: string) => useTelemetry(s => liveConditions(s.frame,bodyId))
+
+export function useTelemetryBridge() {
+  useEffect(() => {
+    const tracker = new Tracker()
+    let activeGrid = useLab.getState().grid
+    tracker.setGrid(activeGrid)
+    let last = 0, published = 0, previousSystem = useSystemStore.getState().systemId
+    let approximateId = '', focus = '', synced = '', lastSequence = -1
+    let sample: { id?: string; fuel: number; left: number } | undefined
+    let fullRange: number | undefined, vessel: string | undefined
+    const unsubscribe = useNavStore.subscribe((s, prev) => {
+      const p = s.player
+      if (p && p !== prev.player && p.source === 'clipboard' && p.label !== 'LAST KNOWN' && useTelemetry.getState().active) {
+        save([...useTelemetry.getState().history, { ...p, system: useSystemStore.getState().systemId }].slice(-100))
+      }
+    })
+    // Preserve one body-relative point. Old velocity must never drive a
+    // last-known marker, ETA, or the follow camera after tracking drops.
+    function freezePosition() {
+      const {player,track} = useNavStore.getState()
+      if (player && player.source !== 'log' && player.label !== 'APPROXIMATE' && player.label !== 'LAST KNOWN') {
+        useNavStore.setState({player:{...player,label:'LAST KNOWN'},track:track.slice(-1)})
+      }
+    }
+    function clearPosition() {
+      useNavStore.setState({ player: null, track: [], qtPlan: null })
+    }
+    // An open connection may deliver duplicates or stop delivering altogether.
+    // Check the last distinct frame without retaining any packet history.
+    const watchdog = window.setInterval(() => {
+      const ui = useTelemetry.getState()
+      const player = useNavStore.getState().player
+      const now = Date.now()
+      if (ui.frame && now-ui.frame.at > 1500) {
+        tracker.reset(now)
+        if (player?.label === 'QUANTUM' || player?.label === 'APPROXIMATE') clearPosition()
+        else if (player && (player.source === 'telemetry' || player.at <= ui.frame.at)) freezePosition()
+        useTelemetry.setState({status:'Stale telemetry',frame:undefined,confidence:'LOST',
+          course:undefined,drift:undefined,progress:undefined,range:undefined,correction:undefined})
+      }
+      if (player?.label === 'LAST KNOWN' && now-player.at > FIX_LIFE_S*1000) clearPosition()
+    }, 500)
+    const off = window.scNav?.onTelemetry?.(feed => {
+      const f = feed.frame
+      const ui = useTelemetry.getState()
+      const nav = useNavStore.getState()
+      if (!f) {
+        if (useLab.getState().recording) stopRecording()
+        if (ui.frame || !feed.active) tracker.reset(Date.now())
+        if (nav.player?.label === 'QUANTUM' || nav.player?.label === 'APPROXIMATE') clearPosition()
+        else if (ui.frame && nav.player && (nav.player.source === 'telemetry' || nav.player.at <= ui.frame.at)) freezePosition()
+        focus = synced = ''
+        sample = fullRange = undefined
+        lastSequence = -1
+        useTelemetry.setState({ ...feed, frame: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
+        return
+      }
+      // Repeated SDK sequences contain no new motion, even if receipt time changes.
+      if (f.sequence === lastSequence) return
+      const sys = useSystemStore.getState()
+      const detected = currentSystem(f)
+      if (detected && detected !== sys.systemId && ui.autoSystem) sys.setSystem(detected)
+      const changed = previousSystem !== useSystemStore.getState().systemId
+      previousSystem = useSystemStore.getState().systemId
+      if (f.died && !changed && nav.ready && (!detected || detected === sys.systemId)) recordDeath(nav.player, f.at)
+      if (changed || f.reset || f.sequence < lastSequence || (!f.actor && ui.frame?.actor)) {
+        tracker.reset(f.at)
+        clearPosition()
+        focus = synced = ''
+        sample = fullRange = undefined
+      }
+      lastSequence = f.sequence
+      const mapped = !changed && nav.ready && (!f.locations.length || detected === sys.systemId)
+      if (!mapped) tracker.reset(f.at)
+      const target = mapped ? resolve(f.qt?.target) : undefined
+      const grid = useLab.getState().grid
+      const nextGrid = grid?.system === sys.systemId ? grid : undefined
+      if (nextGrid !== activeGrid || changed) {
+        activeGrid = nextGrid
+        tracker.setGrid(activeGrid)
+      }
+      const player = mapped ? useNavStore.getState().player : null
+      if (mapped) recordSample(sys.systemId, f, player)
+      else if (useLab.getState().recording) stopRecording()
+      const result = tracker.update(f, player, target)
+      const overlay = useOverlayStore.getState()
+      if (mapped && overlay.followPlayer) {
+        const body = [...f.locations].reverse().map(resolve).find(p => p?.kind === 'moon' || p?.kind === 'planet')
+        if (body && body.id !== focus) nav.requestFocus(body.id)
+        focus = body?.id ?? ''
+      } else focus = ''
+      if (target && overlay.syncGameRoute && target.id !== synced && !nav.waypoints.length && !nav.destination?.id.startsWith('pin:')) {
+        nav.setDestinationFromPlace(target)
+        synced = target.id
+      }
+      if (!target || !overlay.syncGameRoute) synced = ''
+      const fuel = f.flight?.quantum, left = f.qt?.remaining
+      if (vessel !== f.ship) { sample = fullRange = undefined; vessel = f.ship }
+      if (f.qt?.state === 4 && fuel != null && left != null) {
+        if (!sample || sample.id !== f.qt.target?.id || left > sample.left) sample = { id: f.qt.target?.id, fuel, left }
+        const used = sample.fuel-fuel, travelled = sample.left-left
+        if (used > 0.005 && travelled > 1000000) fullRange = travelled/used
+      } else sample = undefined
+
+      if (result.pos && f.at-last >= 200) {
+        const [x,y,z] = result.pos
+        nav.setPlayer({ x,y,z, at: f.at, source: 'telemetry', label: result.confidence })
+        last = f.at
+      } else if (!result.pos && result.confidence !== 'FIXED') {
+        const lastFix = nav.player
+        // Keep the last good position on the map for a while, unless a jump has made it wrong.
+        const expired = lastFix && lastFix.source !== 'log' && lastFix.label !== 'APPROXIMATE' &&
+          (f.at-lastFix.at > FIX_LIFE_S*1000 || lastFix.label === 'QUANTUM' || f.qt?.state === 4 || (detected && detected !== sys.systemId))
+        if (expired) clearPosition()
+        else freezePosition()
+        const site = mapped && f.actor && !f.reset && f.qt?.state !== 4 ? resolve(f.locations.at(-1)) : undefined
+        if (site && ['station','poi','qt'].includes(site.kind) && (expired || !nav.player || nav.player.source === 'log' ||
+            nav.player.label === 'APPROXIMATE')) {
+          if (nav.player?.label !== 'APPROXIMATE' || site.id !== approximateId) {
+            approximateId = site.id
+            const [x,y,z] = currentGlobalPosition(site, f.at)
+            nav.setPlayer({ x,y,z, at: f.at, source: 'telemetry', label: 'APPROXIMATE' })
+          }
+        } else if (nav.player?.label === 'APPROXIMATE') clearPosition()
+      }
+      if (f.at-published >= 150 || f.reset || result.confidence !== ui.confidence) {
+        published = f.at
+        useTelemetry.setState({ ...feed, confidence: result.confidence,
+          measuredAt: tracker.measuredAt ?? (useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined),
+          correction: tracker.lastCorrection, course: result.course, progress: result.progress, drift: result.drift,
+          range: fullRange != null && fuel != null ? fullRange*fuel : undefined })
+      }
+    })
+    // Listening now, so pick up the saved passphrase from last time.
+    window.scNav?.telemetryResume?.()
+    return () => { window.clearInterval(watchdog); off?.(); unsubscribe() }
+  }, [])
+}

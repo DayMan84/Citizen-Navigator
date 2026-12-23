@@ -1,0 +1,346 @@
+import { create } from 'zustand'
+import type { MapPlace } from '@/data/types'
+import { getBody } from '@/data/stanton'
+import { isOrbitalAroundContainer, type FocusMode } from '@/map/localView'
+import { DEFAULT_POI_FILTERS, isSiteZoomable, type PoiFilterKey } from '@/map/poiFilters'
+import { planQtRoute, type QtRoutePlan } from '@/nav/qtRoute'
+import { useOverlayStore } from '@/store/overlayStore'
+import {
+  computeNavStatus,
+  remainingTargets,
+  trackPointFor,
+  type TrackPoint,
+} from '@/nav/liveNav'
+
+export type PlayerFix = {
+  x: number
+  y: number
+  z: number
+  source: 'clipboard' | 'log' | 'manual' | 'telemetry'
+  at: number
+  label?: string
+}
+
+export type Waypoint = {
+  id: string
+  name: string
+  position: [number, number, number]
+  bodyId?: string
+  qtMarker?: boolean
+}
+
+type NavState = {
+  ready: boolean
+  player: PlayerFix | null
+  destination: Waypoint | null
+  /** Ordered multi-leg waypoints (destination is separate final). */
+  waypoints: Waypoint[]
+  selectedBodyId: string | null
+  /** Bumped nonce so repeated focuses on the same body still animate. */
+  focusRequest: { id: string; mode: FocusMode; nonce: number } | null
+  interactive: boolean
+  hint: string | null
+  logStatus: string | null
+  dataNote: string | null
+  qtPlan: QtRoutePlan | null
+  infoOpen: boolean
+  poiFilters: Record<PoiFilterKey, boolean>
+  /** Recent player fixes (newest last) for speed, heading, trail and ETA. */
+  track: TrackPoint[]
+  /** Remove waypoints automatically once the player is within arrival range. */
+  autoAdvance: boolean
+  /** Destination id the player has arrived at (cleared when destination changes). */
+  arrivedId: string | null
+  setAutoAdvance: (v: boolean) => void
+  clearTrack: () => void
+  setReady: (v: boolean) => void
+  setPlayer: (fix: PlayerFix) => void
+  setDestination: (wp: Waypoint | null) => void
+  addWaypoint: (wp: Waypoint) => void
+  removeWaypoint: (id: string) => void
+  moveWaypoint: (id: string, dir: -1 | 1) => void
+  clearRoute: () => void
+  setSelectedBodyId: (id: string | null) => void
+  requestFocus: (id: string, opts?: { mode?: FocusMode }) => void
+  clearFocus: () => void
+  setInteractive: (v: boolean) => void
+  setHint: (msg: string | null) => void
+  setLogStatus: (msg: string | null) => void
+  setDataNote: (msg: string | null) => void
+  setDestinationFromPlace: (place: MapPlace) => void
+  /** Replace the active route: last place is destination, earlier ones are waypoints. */
+  setRouteFromPlaces: (places: MapPlace[]) => void
+  appendPlaceAsWaypoint: (place: MapPlace) => void
+  recomputeQtPlan: () => void
+  setInfoOpen: (open: boolean) => void
+  setPoiFilter: (key: PoiFilterKey, enabled: boolean) => void
+  setAllPoiFilters: (enabled: boolean) => void
+}
+
+function toWaypoint(place: MapPlace): Waypoint {
+  return {
+    id: place.id,
+    name: place.name,
+    position: place.position,
+    bodyId: place.id,
+    qtMarker: place.qtMarker,
+  }
+}
+
+function recompute(state: NavState): Partial<NavState> {
+  if (!state.player || !state.destination) return { qtPlan: null }
+  const destPlace: MapPlace = getBody(state.destination.id) ?? {
+    id: state.destination.id,
+    name: state.destination.name,
+    kind: state.destination.qtMarker ? 'qt' : 'poi',
+    position: state.destination.position,
+    visualRadius: 0.5,
+    color: '#fff',
+    qtMarker: state.destination.qtMarker,
+  }
+  // Plan QT against final destination; multi-leg waypoints are explicit player legs.
+  return { qtPlan: planQtRoute(state.player, destPlace) }
+}
+
+const TRACK_LIMIT = 60
+
+/** Append a fix to the track and auto-advance waypoints the player has reached. */
+function applyFix(state: NavState, player: PlayerFix): Partial<NavState> {
+  const point = trackPointFor([player.x, player.y, player.z], player.at)
+  point.estimated = player.source === 'telemetry'
+  // Log-derived fixes are place lookups, not measurements: restart motion history.
+  const track =
+    player.source === 'log' || player.label === 'APPROXIMATE' || state.player?.label === 'APPROXIMATE' || (state.player?.source === 'telemetry' && player.source !== 'telemetry') ? [point] : [...state.track, point].slice(-TRACK_LIMIT)
+
+  let waypoints = state.waypoints
+  let hint: string | null | undefined
+  let arrivedId = state.arrivedId
+  if (state.autoAdvance && player.source !== 'telemetry' && player.source !== 'log') {
+    const targets = remainingTargets(waypoints, state.destination, null)
+    const status = computeNavStatus(track, targets, player.at)
+    if (status?.withinArrival && status.active) {
+      if (status.active.role === 'waypoint') {
+        waypoints = waypoints.filter((w) => w.id !== status.active!.id)
+        hint = `Reached ${status.active.name} · next leg`
+      } else if (status.active.role === 'destination' && arrivedId !== status.active.id) {
+        arrivedId = status.active.id
+        hint = `Arrived at ${status.active.name}`
+      }
+    }
+  }
+  const next = { ...state, player, track, waypoints }
+  return {
+    player,
+    track,
+    waypoints,
+    arrivedId,
+    ...(hint ? { hint } : {}),
+    ...(player.source === 'telemetry' && state.qtPlan && player.at - state.qtPlan.computedAt < 3000 ? {} : recompute(next)),
+  }
+}
+
+export const useNavStore = create<NavState>((set, get) => ({
+  ready: false,
+  player: null,
+  destination: null,
+  waypoints: [],
+  selectedBodyId: null,
+  focusRequest: null,
+  interactive: true,
+  hint: null,
+  logStatus: null,
+  dataNote: null,
+  qtPlan: null,
+  infoOpen: false,
+  poiFilters: { ...DEFAULT_POI_FILTERS },
+  track: [],
+  autoAdvance: true,
+  arrivedId: null,
+  setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
+  clearTrack: () => set((s) => ({ track: s.track.slice(-1) })),
+  setReady: (ready) => set({ ready }),
+  setPlayer: (player) => set((s) => applyFix(s, player)),
+  setDestination: (destination) =>
+    set((s) => ({ destination, arrivedId: null, ...recompute({ ...s, destination }) })),
+  addWaypoint: (wp) =>
+    set((s) => {
+      const waypoints = [...s.waypoints.filter((w) => w.id !== wp.id), wp]
+      return { waypoints, ...recompute({ ...s, waypoints }) }
+    }),
+  removeWaypoint: (id) =>
+    set((s) => {
+      const waypoints = s.waypoints.filter((w) => w.id !== id)
+      const destination = s.destination?.id === id ? null : s.destination
+      return { waypoints, destination, ...recompute({ ...s, waypoints, destination }) }
+    }),
+  moveWaypoint: (id, dir) =>
+    set((s) => {
+      const idx = s.waypoints.findIndex((w) => w.id === id)
+      if (idx < 0) return s
+      const next = idx + dir
+      if (next < 0 || next >= s.waypoints.length) return s
+      const waypoints = [...s.waypoints]
+      const tmp = waypoints[idx]
+      waypoints[idx] = waypoints[next]
+      waypoints[next] = tmp
+      return { waypoints, ...recompute({ ...s, waypoints }) }
+    }),
+  clearRoute: () => set({ destination: null, waypoints: [], qtPlan: null, arrivedId: null }),
+  setSelectedBodyId: (selectedBodyId) => set({ selectedBodyId }),
+  requestFocus: (id, opts) => {
+    set((s) => {
+      const place = getBody(id)
+      const current = s.focusRequest
+      let mode: FocusMode = opts?.mode ?? 'subsystem'
+      let focusId = id
+
+      if (opts?.mode) {
+        mode = opts.mode
+      } else if (place && isSiteZoomable(place) && place.kind !== 'planet' && place.kind !== 'moon') {
+        mode = 'site'
+      } else if (place?.kind === 'moon') {
+        // From a planet family (or anywhere): dive into that moon.
+        mode = 'surface'
+      } else if (place?.kind === 'planet') {
+        // Same planet already in family view → surface dive.
+        if (current?.mode === 'subsystem' && current.id === id) mode = 'surface'
+        else if (current?.mode === 'surface' && current.id === id) mode = 'surface'
+        // From a place on this planet, step back to the planet rather than out to its moons.
+        else if (current?.mode === 'site' && getBody(current.id)?.containerId === id) mode = 'surface'
+        else mode = 'subsystem'
+      } else if (place?.containerId) {
+        mode = 'site'
+        focusId = place.id
+      }
+
+      return {
+        focusRequest: { id: focusId, mode, nonce: Date.now() },
+        selectedBodyId: id,
+        ...(mode === 'site' && useOverlayStore.getState().autoInfoPanel ? { infoOpen: true } : {}),
+      }
+    })
+  },
+  /** Step back: site → host family / system; moon/surface → planet family → system overview. */
+  clearFocus: () =>
+    set((s) => {
+      const current = s.focusRequest
+      if (!current) return { focusRequest: null }
+
+      if (current.mode === 'site') {
+        const site = getBody(current.id) ?? getBody(s.selectedBodyId ?? '')
+        const host = site?.containerId ? getBody(site.containerId) : null
+        if (site && host && (host.kind === 'planet' || host.kind === 'moon') && !isOrbitalAroundContainer(site, host)) {
+          return {
+            focusRequest: { id: host.id, mode: 'surface', nonce: Date.now() },
+            selectedBodyId: site.id,
+          }
+        }
+        if (host?.kind === 'moon' && host.parentId) {
+          return {
+            focusRequest: { id: host.parentId, mode: 'subsystem', nonce: Date.now() },
+            selectedBodyId: host.parentId,
+          }
+        }
+        if (host?.kind === 'planet') {
+          return {
+            focusRequest: { id: host.id, mode: 'subsystem', nonce: Date.now() },
+            selectedBodyId: host.id,
+          }
+        }
+        if (host?.kind === 'moon') {
+          return {
+            focusRequest: { id: host.id, mode: 'surface', nonce: Date.now() },
+            selectedBodyId: host.id,
+          }
+        }
+        return { focusRequest: null }
+      }
+
+      const place = getBody(current.id)
+      if (current.mode === 'surface' && place?.kind === 'moon' && place.parentId) {
+        return {
+          focusRequest: { id: place.parentId, mode: 'subsystem', nonce: Date.now() },
+          selectedBodyId: place.parentId,
+        }
+      }
+      if (current.mode === 'surface' && place?.kind === 'planet') {
+        return {
+          focusRequest: { id: place.id, mode: 'subsystem', nonce: Date.now() },
+          selectedBodyId: place.id,
+        }
+      }
+      return { focusRequest: null }
+    }),
+  setInteractive: (interactive) => set({ interactive }),
+  setHint: (hint) => set({ hint }),
+  setLogStatus: (logStatus) => set({ logStatus }),
+  setDataNote: (dataNote) => set({ dataNote }),
+  setDestinationFromPlace: (place) =>
+    set((s) => {
+      const destination = toWaypoint(place)
+      const waypoints: Waypoint[] = []
+      return {
+        destination,
+        waypoints,
+        arrivedId: null,
+        selectedBodyId: place.id,
+        ...recompute({ ...s, destination, waypoints }),
+      }
+    }),
+  setRouteFromPlaces: (places) =>
+    set((s) => {
+      if (!places.length) {
+        return {
+          destination: null,
+          waypoints: [],
+          qtPlan: null,
+          arrivedId: null,
+          selectedBodyId: null,
+        }
+      }
+      const destination = toWaypoint(places[places.length - 1])
+      const seen = new Set<string>([destination.id])
+      const waypoints = places.slice(0, -1).flatMap((p) => {
+        if (seen.has(p.id)) return []
+        seen.add(p.id)
+        return [toWaypoint(p)]
+      })
+      return {
+        destination,
+        waypoints,
+        arrivedId: null,
+        selectedBodyId: destination.id,
+        ...recompute({ ...s, destination, waypoints }),
+      }
+    }),
+  appendPlaceAsWaypoint: (place) =>
+    set((s) => {
+      const wp = toWaypoint(place)
+      // If no destination yet, first pick becomes destination.
+      if (!s.destination) {
+        return {
+          destination: wp,
+          selectedBodyId: place.id,
+          ...recompute({ ...s, destination: wp }),
+        }
+      }
+      // If clicking a new place while destination exists, append previous dest as waypoint
+      // only when explicitly requested via append — here we add the place into the leg list
+      // and keep current destination unless user promotes it.
+      if (s.destination.id === wp.id) return s
+      const waypoints = [...s.waypoints.filter((w) => w.id !== wp.id && w.id !== s.destination!.id), wp]
+      return { waypoints, selectedBodyId: place.id, ...recompute({ ...s, waypoints }) }
+    }),
+  recomputeQtPlan: () => set((s) => recompute(s)),
+  setInfoOpen: (infoOpen) => set({ infoOpen }),
+  setPoiFilter: (key, enabled) =>
+    set((s) => ({ poiFilters: { ...s.poiFilters, [key]: enabled } })),
+  setAllPoiFilters: (enabled) =>
+    set((s) => {
+      const poiFilters = { ...s.poiFilters }
+      for (const k of Object.keys(poiFilters) as PoiFilterKey[]) {
+        poiFilters[k] = enabled
+      }
+      return { poiFilters }
+    }),
+}))

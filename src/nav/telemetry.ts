@@ -1,0 +1,304 @@
+import type { Frame } from '../../electron/services/telemetry'
+import type { PlayerFix } from '@/store/navStore'
+import { getAllPlaces, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
+import { SYSTEM_IDS } from '@/data/systems'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, localKmToGlobal } from './frames'
+
+import { groundHeight, TerrainMatch, type Grid } from './terrainMatch'
+
+type Vec = [number, number, number]
+type Place = Frame['locations'][number]
+let version = -1
+const index = new Map<string, MapPlace | null>()
+const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+export function resolve(location?: Place) {
+  if (!location) return
+  if (version !== getDataVersion()) {
+    version = getDataVersion()
+    index.clear()
+    for (const p of getAllPlaces()) {
+      // The game leaves out the "R&R" our map puts before rest stops.
+      for (const key of new Set(['id:' + p.id.toLowerCase(), normalize(p.name), normalize(p.name.replace(/^R&R /, ''))])) {
+        if (key) index.set(key, index.has(key) ? null : p)
+      }
+    }
+  }
+  const found = index.get('id:' + location.id.toLowerCase()) ?? index.get(normalize(location.name))
+  if (found) return found
+  // The game names both ends, "Stanton-Pyro Jump Point". Our map names only the far one, and each map holds just its own side.
+  const ends = location.name.match(/^(\w+)\s*-\s*(\w+) Jump Point$/i)?.slice(1) ?? []
+  return ends.map((end) => index.get(normalize(end + ' Jump Point'))).find(Boolean) ?? undefined
+}
+
+/**
+ * Whose air the game is measuring. In a sealed ship or building it reports the air in there: a steady 21 °C
+ * and 1 atm, even with vacuum outside.
+ */
+export function airSource(f: Frame): 'cabin' | 'indoor' | 'outside' {
+  const a = f.air
+  if (a?.temperature == null || a.pressure == null) return 'outside'
+  const supplied = Math.abs(a.temperature - 21) < 0.5 && Math.abs(a.pressure - 1) < 0.01
+  if (f.flight) return supplied || (f.flight.density < 0.05 && a.pressure > 0.3) ? 'cabin' : 'outside'
+  return supplied ? 'indoor' : 'outside'
+}
+
+/** Readout of the air around you, or null when the game sends none. */
+export function conditions(f: Frame) {
+  const a = f.air
+  if (!a) return null
+  const parts = [a.temperature == null ? 'No atmosphere' : a.temperature.toFixed(0) + ' °C']
+  if (a.pressure != null) parts.push(a.pressure.toFixed(2) + ' atm')
+  parts.push(a.breathable ? 'Breathable' : 'Not breathable')
+  return parts.join(' · ')
+}
+
+/** Star system the player is in. The game names it like id "StantonSolarSystem", name "Stanton System". */
+export function currentSystem(f: Frame) {
+  const root = f.locations[0]
+  if (!root) return
+  const names = [root.id, root.name].map(s => normalize(s).replace(/(solar)?system$/, ''))
+  return SYSTEM_IDS.find(id => names.includes(id))
+}
+
+/** World the player is on or near, from the game's own location list. */
+export function currentWorld(f: Frame) {
+  return [...f.locations].reverse().map(resolve).find(p => p?.kind === 'planet' || p?.kind === 'moon')
+}
+
+/** Live conditions for one world. Null for every world except the one the player is at. */
+export function liveConditions(f: Frame | undefined, bodyId: string) {
+  // Without an atmosphere reading the game may simply not have measured yet, so claim nothing.
+  if (!f?.actor || f.air?.temperature == null || airSource(f) !== 'outside' || currentWorld(f)?.id !== bodyId) return null
+  return conditions(f)
+}
+
+// Only suggest mapped ports, never assume every orbital structure offers fuel.
+const ports = new Set(['Everus Harbor','Baijini Point','Port Tressler','Seraphim Station'])
+export function fuelStop(start: Vec, end: Vec, range: number, fuel: number) {
+  if (!(fuel > 0 && range > 0) || distanceMeters(start,end) <= range) return
+  const full = range / fuel
+  return getAllPlaces().filter(p => ports.has(p.name)).map(place => {
+    const pos = currentGlobalPosition(place)
+    const first = distanceMeters(start,pos), second = distanceMeters(pos,end)
+    return { place, first, second }
+  }).filter(p => p.first < range*0.9 && p.second < full*0.9 && p.first > 10000)
+    .sort((a,b) => a.first+a.second-b.first-b.second)[0]?.place
+}
+
+// Rotate the unit radial vector toward compass north/east along a great circle.
+// Local axes follow frames.ts (north pole +Z, positive longitude toward -X at OM-3).
+export function advance(local: Vec, i: NonNullable<Frame['flight']>, dt: number): Vec {
+  if (i.landed) return local
+  const r = Math.hypot(...local)
+  if (!r) return local
+  const [x,y,z] = local.map(v => v/r)
+  const xy = Math.hypot(x,y) || 1
+  const east = [-y/xy, x/xy, 0]
+  const north = [-z*x/xy, -z*y/xy, Math.hypot(x,y)]
+  const h = i.heading * Math.PI / 180
+  const vertical = Math.max(-i.speed, Math.min(i.speed, i.climb))
+  const angle = Math.sqrt(Math.max(0, i.speed ** 2 - vertical ** 2)) * dt / (1000*r)
+  return [x,y,z].map((v,k) => (r + vertical*dt/1000) * (v*Math.cos(angle) +
+    (north[k]*Math.cos(h) + east[k]*Math.sin(h))*Math.sin(angle))) as Vec
+}
+
+export type Confidence = 'FIXED' | 'TRACKING' | 'ESTIMATED' | 'QUANTUM' | 'APPROXIMATE' | 'LOST'
+export type Result = { course?: number; confidence: Confidence; pos?: Vec; progress?: number; drift?: number }
+
+export class Tracker {
+  private pos?: Vec
+  private last = 0
+  private anchor = 0
+  private distance = 0
+  private jump?: { start: Vec; id: string; total: number; left: number }
+  private blockedAt = 0
+  private clock?: number
+  private verticalVariance = 0
+  private verticalResidual = 0
+  private altitude?: number
+  private heading?: number
+  private uncertainty = 0
+  // Only the latest correction and a smoothed fractional error survive between fixes.
+  private errorRate = 0.025
+  private correction?: number
+  private canCompare = false
+  get lastCorrection() { return this.correction }
+  get measuredAt() { return this.anchor || undefined }
+  private forgetCalibration() {
+    this.errorRate = 0.025
+    this.correction = undefined
+    this.canCompare = false
+  }
+  private match?: TerrainMatch
+  private lastCoursePoint?: Vec
+  private terrainOnly = false
+  private parked = false
+  private world?: string
+  private sessionShip?: string
+  private held?: Vec
+  private grid?: Grid
+  setGrid(grid?: Grid) {
+    this.grid = grid
+    this.match = undefined
+  }
+  reset(at: number) {
+    this.pos = this.jump = undefined
+    this.clock = this.heading = this.altitude = undefined
+    this.match = this.held = this.lastCoursePoint = undefined
+    this.terrainOnly = this.parked = false
+    this.forgetCalibration()
+    this.anchor = 0
+    this.blockedAt = at
+    this.last = 0
+  }
+  update(f: Frame, fix: PlayerFix | null, target?: MapPlace): Result {
+    const now = f.at
+    const fallback: Result = { confidence: f.locations.length ? 'APPROXIMATE' : 'LOST' }
+    if (!f.actor || f.reset || (this.last && now - this.last > 1500)) this.reset(now)
+    if (!f.actor || f.reset) return fallback
+    const fresh = fix && (fix.source === 'clipboard' || fix.source === 'manual') &&
+      fix.label !== 'LAST KNOWN' && fix.at > this.blockedAt && fix.at > this.anchor && now - fix.at < 10000
+    const gameDelta = f.gameAt != null && this.clock != null ? f.gameAt - this.clock : undefined
+    if (gameDelta != null && (gameDelta < 0 || gameDelta > 1500)) {
+      this.reset(now)
+      return fallback
+    }
+    this.clock = f.gameAt
+    if (fresh) {
+      const measured: Vec = [fix.x,fix.y,fix.z]
+      const world = containerForPoint(measured)
+      const flight = f.flight
+      const interval = (fix.at-this.last)/1000
+      const usable = fix.source === 'clipboard' && world && flight?.coupled === true &&
+        !flight.landed && flight.altitude != null && f.qt?.state !== 4
+      if (!usable || this.world !== world.id || this.sessionShip !== f.ship ||
+          this.terrainOnly || this.jump || this.parked) {
+        this.forgetCalibration()
+      } else if (this.canCompare && this.held && this.distance >= 500 && interval >= 0 && interval <= 0.5) {
+        const predicted = advance(this.held,flight,interval)
+        const actual = globalToLocalKm(measured,world,fix.at)
+        const miss = 1000*Math.hypot(...actual.map((v,k)=>v-predicted[k]))
+        // A teleport or unrelated fix cannot teach us about flight drift.
+        if (miss > this.distance*1.5+500) this.forgetCalibration()
+        else {
+          this.correction = miss
+          const rate = Math.min(0.5, Math.max(0.01,miss/this.distance))
+          // React quickly to bad predictions and recover gradually.
+          this.errorRate += (rate-this.errorRate)*(rate>this.errorRate ? 0.75 : 0.2)
+        }
+      }
+      this.canCompare = Boolean(usable)
+      this.pos = measured
+      this.anchor = fix.at
+      this.last = now
+      this.distance = this.uncertainty = this.verticalVariance = this.verticalResidual = 0
+      this.sessionShip = f.ship
+      this.world = world?.id
+      this.held = this.lastCoursePoint = undefined
+      this.heading = f.flight?.heading
+      this.altitude = f.flight?.altitude
+      this.match = undefined
+      this.terrainOnly = this.parked = false
+      this.jump = undefined
+    }
+    const previous = this.last
+    const dt = Math.max(0, (gameDelta ?? (now - previous))/1000)
+    this.last = now
+    if (!this.pos) return fallback
+    const q = f.qt
+    if (q?.state === 4) {
+      const left = q.remaining
+      if (target && left != null && left >= 0) {
+        const end = currentGlobalPosition(target, now)
+        if (!this.jump && left > 0) {
+          const d = Math.hypot(...end.map((v,k) => v - this.pos![k]))
+          // A curved or unrelated leg cannot be inferred safely from remaining distance.
+          if (Math.abs(d-left) <= Math.max(d*0.1, (target.radiusKm ?? 0)*3000, 5000))
+            this.jump = { start: this.pos, total: left, left, id: target.id }
+        }
+        const j = this.jump
+        if (j && j.id === target.id && left <= j.left) {
+          j.left = left
+          const progress = 1-left/j.total
+          this.pos = j.start.map((v,k) => v + (end[k]-v)*progress) as Vec
+          return { confidence: 'QUANTUM', pos: this.pos, progress }
+        }
+      }
+      this.reset(now)
+      return fallback
+    }
+    if (this.jump) { this.reset(now); return fallback }
+    const i = f.flight
+    const body = containerForPoint(this.pos)
+    const named = currentWorld(f)
+    if (!body || !i || body.id !== this.world || (named && named.id !== body.id) ||
+        this.sessionShip !== f.ship || i.altitude == null || i.speed < 0) {
+      if (fresh || (!this.distance && now-this.anchor < 1500 && !this.parked)) return { confidence: 'FIXED' }
+      if (!body && i && q?.state === 3 && now-this.anchor < 15000) return fallback
+      this.reset(now)
+      return fallback
+    }
+    const local = this.held ?? globalToLocalKm(this.pos, body, fresh ? fix.at : previous)
+    const ground = groundHeight(i)
+    if (fresh) {
+      if (this.grid?.body === body.id && ground != null)
+        this.match = new TerrainMatch(this.grid,local,ground)
+      return { confidence: 'FIXED' }
+    }
+
+    // Preserve a stationary surface fix in the rotating body frame. A ship
+    // aboard a moving carrier or high in orbit cannot use this shortcut.
+    const stationary = Math.abs(i.altitude-(this.altitude ?? i.altitude)) < 3 && i.landed && i.speed < 0.5 && Math.abs(i.climb) < 0.5 &&
+      i.radar >= 0 && i.radar < 100 && !this.terrainOnly &&
+      Math.abs(Math.hypot(...local)-(body.radiusKm ?? 0)) < (body.radiusKm ?? 0)*0.03
+    if (stationary) {
+      this.parked = true
+      this.match = undefined
+      this.held = local
+      this.pos = localKmToGlobal(local,body,now)
+      return { pos:this.pos, drift:this.uncertainty, confidence:this.uncertainty>250?'ESTIMATED':'TRACKING' }
+    }
+    if (this.parked || i.landed || now-this.anchor > 120000 || this.distance > 50000) {
+      this.reset(now)
+      return fallback
+    }
+    const match = this.match?.step(i,dt)
+    const vertical = i.altitude - (this.altitude ?? i.altitude)
+    this.altitude = i.altitude
+    if (Math.abs(vertical) > i.speed*dt+40) { this.reset(now); return fallback }
+    const angle = ((i.heading-(this.heading ?? i.heading)+540)%360)-180
+    this.heading = i.heading
+    const travelled = dt*i.speed
+    this.distance += travelled
+    // Fuse the climb prediction with relative ASL. Absolute game and map
+    // radii can have different zero points. Variances are provisional (m²).
+    const predicted = Math.max(-i.speed, Math.min(i.speed,i.climb))*dt
+    this.verticalVariance += 4*dt + (vertical-predicted)**2
+    const gain = this.verticalVariance/(this.verticalVariance+1)
+    this.verticalVariance *= 1-gain
+    const innovation = this.verticalResidual+vertical-predicted
+    this.verticalResidual = (1-gain)*innovation
+    const radius = Math.hypot(...local) + (predicted + gain*innovation)/1000
+    const blind = i.coupled !== true || this.terrainOnly
+    if (blind) {
+      this.terrainOnly = true
+      if (!match) {
+        if (!this.match || now-this.anchor > 15000) this.reset(now)
+        else this.held = local.map(v=>v*radius/Math.hypot(...local)) as Vec
+        return fallback
+      }
+    }
+    const moved = blind && match
+      ? match.local === this.lastCoursePoint ? advance(local,{...i,heading:match.course},dt) : match.local
+      : advance(local,{...i, heading:i.heading-angle/2},dt)
+    this.lastCoursePoint = match?.local
+    this.held = moved.map(v=>v*radius/Math.hypot(...moved)) as Vec
+    this.pos = localKmToGlobal(this.held,body,now)
+    // Uncalibrated risk budget, not a statistical accuracy guarantee.
+    this.uncertainty += travelled*(this.errorRate + Math.min(0.6,Math.abs(angle)/Math.max(1,dt*90))) +
+      Math.abs(vertical-i.climb*dt)*0.2 + dt*0.5
+    const drift = blind ? Math.max(50,this.distance*0.35) : this.uncertainty
+    return { pos:this.pos, drift, course:blind ? match?.course : undefined,
+      confidence:blind || drift > 250 || now-this.anchor > 30000 ? 'ESTIMATED' : 'TRACKING' }
+  }
+}

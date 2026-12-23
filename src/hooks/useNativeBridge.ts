@@ -1,0 +1,167 @@
+import { useEffect } from 'react'
+import { resolvePlaceName, type MapPlace } from '@/data/stanton'
+import { currentGlobalPosition } from '@/nav/frames'
+import { useNavStore } from '@/store/navStore'
+import { useOverlayStore } from '@/store/overlayStore'
+import { useWindowStore } from '@/store/windowStore'
+
+/**
+ * Resolve Game.log destination into a single map place.
+ * Hops are obstruction "to" bodies — used only as a proxy when the dest is a mission beacon.
+ * Never turn the projected start / intermediate hops into waypoints (that drew player→start).
+ */
+function resolveRoutePlaces(destination: string, hops: string[]): {
+  places: MapPlace[]
+  label: string
+  missionOnly: boolean
+} {
+  const missionOnly = /^MISSION_/i.test(destination)
+  const namedDest = missionOnly ? undefined : resolvePlaceName(destination)
+  if (namedDest) {
+    return { places: [namedDest], label: namedDest.name, missionOnly: false }
+  }
+
+  // Mission / unknown: last named hop is the drawable proxy (e.g. Magda).
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const token = hops[i]
+    if (/^MISSION_/i.test(token)) continue
+    const place = resolvePlaceName(token)
+    if (!place) continue
+    return {
+      places: [place],
+      label: missionOnly ? `${place.name} (mission QT)` : place.name,
+      missionOnly,
+    }
+  }
+
+  return { places: [], label: destination, missionOnly }
+}
+
+export function useNativeBridge() {
+  const setPlayer = useNavStore((s) => s.setPlayer)
+  const setInteractive = useNavStore((s) => s.setInteractive)
+  const setHint = useNavStore((s) => s.setHint)
+  const setLogStatus = useNavStore((s) => s.setLogStatus)
+
+  useEffect(() => {
+    if (!window.scNav) return
+
+    const unsubs = [
+      window.scNav.onInteractive((v) => setInteractive(v)),
+      window.scNav.onPosition((pos) => {
+        setPlayer({
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          source: 'clipboard',
+          at: pos.at,
+          label: '/showlocation',
+        })
+        setHint(`Position fix · ${new Date(pos.at).toLocaleTimeString()}`)
+      }),
+      window.scNav.onLogEvent((event) => {
+        if (event.type === 'status') {
+          setLogStatus(event.message)
+          return
+        }
+        if (event.type === 'system') {
+          setLogStatus(`System: ${event.system}`)
+          return
+        }
+        const { destination, waypoints } = useNavStore.getState()
+        if ((event.type === 'route-destination' || event.type === 'route-cleared') &&
+            (destination?.id.startsWith('pin:') || waypoints.some(w => w.id.startsWith('pin:')))) return
+        if (event.type === 'route-destination') {
+          const hops = event.hops ?? []
+          setLogStatus(`Game.log route: ${[...hops, event.place].join(' › ')}`)
+          if (!useOverlayStore.getState().syncGameRoute) {
+            setHint('Game route seen — turn on Sync game route in OVERLAY')
+            return
+          }
+          const resolved = resolveRoutePlaces(event.place, hops)
+          if (!resolved.places.length) {
+            setHint(
+              resolved.missionOnly
+                ? 'Mission QT beacon has no mapped body nearby — set a named destination to draw a route'
+                : `Game route name not in map data: ${event.place}`,
+            )
+            return
+          }
+          useNavStore.getState().setRouteFromPlaces(resolved.places)
+          setHint(`Game route · ${resolved.label}`)
+          setLogStatus(`Route: ${resolved.label}`)
+          return
+        }
+        if (event.type === 'route-cleared') {
+          if (!useOverlayStore.getState().syncGameRoute) return
+          useNavStore.getState().clearRoute()
+          setHint('Game route cleared')
+          setLogStatus('Route cleared')
+          return
+        }
+        if (event.type === 'location-hint') {
+          setLogStatus(`Near: ${event.place}`)
+          const body = resolvePlaceName(event.place)
+          if (body) {
+            const current = useNavStore.getState().player
+            const stale =
+              !current ||
+              current.source === 'log' ||
+              Date.now() - current.at > 120_000
+            if (stale) {
+              const [x, y, z] = currentGlobalPosition(body, event.at)
+              setPlayer({
+                x,
+                y,
+                z,
+                source: 'log',
+                at: event.at,
+                label: event.place,
+              })
+            }
+          }
+        }
+      }),
+      window.scNav.onCommand((command) => {
+        const overlay = useOverlayStore.getState()
+        if (command === 'toggle-chrome') overlay.toggle('showChrome')
+        else if (command === 'toggle-background') overlay.toggle('showBackground')
+        else if (command === 'toggle-follow') {
+          overlay.toggle('followPlayer')
+          setHint(useOverlayStore.getState().followPlayer ? 'Following player' : 'Follow off')
+        }
+      }),
+      window.scNav.onHint((hint) => {
+        setHint(hint.message)
+        window.setTimeout(() => {
+          const latest = useNavStore.getState().hint
+          if (latest === hint.message) setHint(null)
+        }, 5000)
+      }),
+    ]
+
+    unsubs.push(
+      window.scNav.onWindowState((s) =>
+        useWindowStore.getState().apply({
+          pinned: s.pinned,
+          hudMode: s.hudMode,
+          onTop: s.onTop,
+          maximized: s.maximized,
+          fullscreen: s.fullscreen,
+          placing: s.placing,
+        }),
+      ),
+    )
+    void window.scNav.getWindowState().then((s) =>
+      useWindowStore.getState().apply({
+        pinned: s.pinned,
+        hudMode: s.hudMode,
+        onTop: s.onTop,
+        maximized: s.maximized,
+        fullscreen: s.fullscreen,
+      }),
+    )
+    void window.scNav.getInteractive().then(setInteractive)
+    return () => unsubs.forEach((u) => u())
+  }, [setHint, setInteractive, setLogStatus, setPlayer])
+}

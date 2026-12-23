@@ -1,0 +1,9 @@
+SPHEREx all-sky maps (equirectangular, galactic coordinates)
+Credit: NASA/JPL-Caltech
+https://www.jpl.nasa.gov/images/pia26600-spherexs-first-all-sky-map/
+https://spherex.caltech.edu/news/nasa-s-spherex-observatory-completes-first-cosmic-map-like-no-other
+
+spherex-allsky.jpg is the infrared map (stars, dust, and gas).
+spherex-night.jpg is the stars-and-galaxies map, with dust and gas removed.
+Both are 4000x2000 JPEGs made from NASA's released equirectangular TIFFs.
+They do not imply NASA endorsement of this app.

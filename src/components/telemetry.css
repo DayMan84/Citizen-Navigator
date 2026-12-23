@@ -1,0 +1,21 @@
+.sc-feed, .sc-flight { display:grid; gap:7px; font-size:11px; line-height:1.4; min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.sc-feed strong, .sc-flight { color:#88eefb; letter-spacing:.04em }
+.sc-feed small { font-size:11px; opacity:.8 }
+.sc-feed form,.sc-saved { display:flex; flex-wrap:wrap; gap:5px }
+.sc-feed input[type=password] { min-width:0; flex:1; color:#def; background:#04161e; border:1px solid #316072; padding:6px }
+.sc-feed button { color:#adf3ff; background:#10313c; border:1px solid #387580; padding:5px 8px; cursor:pointer }
+.sc-feed summary { cursor:pointer }
+.sc-feed dl { margin:0 }
+.sc-feed dl div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px solid #95dcff22; padding:3px 0 }
+.sc-feed dd { margin:0; text-align:right; color:#b7edf7 }
+.sc-feed pre,.sc-history { max-height:180px; overflow:auto; user-select:text; white-space:pre-wrap }
+.sc-flight { gap:2px; border-top:1px solid #75e1ff50; padding-top:5px }
+.sc-flight progress { width:100%; height:4px; accent-color:#6fefff }
+.sc-flight b,.sc-feed b { color:#ffab64 }
+.nav-hud-strip .sc-flight { display:flex; flex-wrap:wrap; gap:8px; padding:0; border:0 }
+.nav-hud-strip:has(.sc-flight) { flex-wrap:wrap; white-space:normal; max-width:90% }
+.nav-hud-strip.place-side .sc-flight { flex-direction:column }
+
+.sc-compass { position:relative; display:flex; min-width:168px; overflow:hidden; border-bottom:1px solid #60b7c766; padding:0 0 4px }
+.sc-compass span { flex:1; text-align:center; font-size:10px }
+.sc-compass::after { content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); border:4px solid transparent; border-bottom-color:#a1f7ff }

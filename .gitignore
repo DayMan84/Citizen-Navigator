@@ -1,0 +1,26 @@
+node_modules
+dist
+dist-electron
+release
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.local
+.vscode/*
+!.vscode/extensions.json
+.cache/
+*.tsbuildinfo
+public/textures/bodies/8k/
+public/textures/bodies/*.jpg
+public/textures/bodies/*.jpeg
+public/textures/bodies/*.png
+public/textures/bodies/*.webp
+Fankit_Star_Citizen_*/
+
+# Local-only working files
+Claude outputs/
+# Downloaded map data; `npm run data:starmap` fetches it again
+data/raw/*
+!data/raw/valalol-database.json

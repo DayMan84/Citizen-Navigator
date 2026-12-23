@@ -1,0 +1,132 @@
+import { useEffect } from 'react'
+import { markPlace, markSurface } from '@/store/markerStore'
+import { formatDistance, getBody } from '@/data/stanton'
+import { currentGlobalPosition } from '@/nav/frames'
+import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
+import { useMapTools } from '@/store/mapToolsStore'
+import { useNavStore } from '@/store/navStore'
+import { useSystemStore } from '@/store/systemStore'
+import { isSystemId, systemName, type SystemId } from '@/data/systems'
+
+/** Right-click menu for any map object: route start/destination, bookmarks, measuring, focus. */
+export function MapContextMenu() {
+  const menu = useMapTools((s) => s.contextMenu)
+  const close = useMapTools((s) => s.closeContextMenu)
+  const startMeasure = useMapTools((s) => s.startMeasure)
+  const bookmarks = useSystemBookmarks()
+  const addBookmark = useBookmarkStore((s) => s.add)
+  const removePlace = useBookmarkStore((s) => s.removePlace)
+
+  useEffect(() => {
+    if (!menu) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest('.map-ctx')) close()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onDown, true)
+    }
+  }, [menu, close])
+
+  const place = menu ? getBody(menu.placeId) : undefined
+  if (!menu || !place) return null
+  const nav = useNavStore.getState()
+  const marked = bookmarks.some((b) => b.placeId === place.id)
+
+  const run = (fn: () => void) => () => {
+    fn()
+    close()
+  }
+
+  const left = Math.min(menu.x, window.innerWidth - 220)
+  const top = Math.min(menu.y, Math.max(4,window.innerHeight - 350))
+
+  return (
+    <div className="map-ctx" style={{ left, top }} onContextMenu={(e) => e.preventDefault()}>
+      <div className="map-ctx-title">{place.name}</div>
+      {menu.surface && (
+        <button
+          type="button"
+          title="Marks the ground exactly where you right-clicked. Zoom in first for a finer position."
+          onClick={run(() => markSurface(menu.surface!))}
+        >
+          Mark this surface point
+          <small className="map-ctx-note">within {formatDistance(menu.surface.accuracyM)} at this zoom</small>
+        </button>
+      )}
+      {menu.surface && (
+        <button
+          type="button"
+          title="Notes the weather you saw here. It fades after the time you choose."
+          onClick={run(() => markSurface(menu.surface!, true))}
+        >
+          Mark weather here
+        </button>
+      )}
+      {!['planet','moon','star'].includes(place.kind) && (
+        <button type="button" onClick={run(() => markPlace(place))}>
+          Add marker at {place.name}
+        </button>
+      )}
+      {isSystemId(place.linkSystem) && (
+        <button
+          type="button"
+          className="map-ctx-jump"
+          onClick={run(() => useSystemStore.getState().setSystem(place.linkSystem as SystemId, { viaJump: true }))}
+        >
+          Jump to {systemName(place.linkSystem)} ›
+        </button>
+      )}
+      <button type="button" onClick={run(() => nav.setDestinationFromPlace(place))}>
+        Route to
+      </button>
+      <button type="button" onClick={run(() => nav.appendPlaceAsWaypoint(place))}>
+        Add stop
+      </button>
+      {(nav.destination || nav.waypoints.length > 0) && (
+        <button type="button" onClick={run(() => nav.clearRoute())}>
+          Clear route
+        </button>
+      )}
+      <button
+        type="button"
+        title="Use this object as your current position (no /showlocation needed)"
+        onClick={run(() => {
+          const [x, y, z] = currentGlobalPosition(place)
+          nav.setPlayer({ x, y, z, source: 'manual', at: Date.now(), label: place.name })
+        })}
+      >
+        Set as start (my position)
+      </button>
+      <div className="map-ctx-sep" />
+      <button type="button" onClick={run(() => (marked ? removePlace(place.id) : addBookmark(place)))}>
+        {marked ? 'Remove bookmark' : 'Bookmark'}
+      </button>
+      <button type="button" onClick={run(() => startMeasure(place.id))}>
+        Measure from here
+      </button>
+      <div className="map-ctx-sep" />
+      <button
+        type="button"
+        onClick={run(() => {
+          nav.setSelectedBodyId(place.id)
+          nav.requestFocus(place.id)
+        })}
+      >
+        Zoom to
+      </button>
+      <button
+        type="button"
+        onClick={run(() => {
+          nav.setSelectedBodyId(place.id)
+          nav.setInfoOpen(true)
+        })}
+      >
+        Details
+      </button>
+    </div>
+  )
+}

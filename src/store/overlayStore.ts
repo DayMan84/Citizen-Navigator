@@ -1,0 +1,245 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import type { TitleExit } from '@/nav/arrival'
+import type { MarkerChoice } from '@/map/shipIcons'
+
+export type RenderStyle = 'textured' | 'wireframe' | 'outline' | 'color'
+
+/** Compact destination readout placement (replaces the old corner panel by default). */
+export type NavHudPlacement = 'top' | 'bottom' | 'side' | 'panel'
+
+/** Which way is up on the flight card, and on the map while following. */
+export type FollowHeading = 'free' | 'north' | 'player' | 'waypoint'
+
+
+export type OverlayDisplay = {
+  /** ARK title bar, footer tabs, frame border and corner brackets. */
+  showChrome: boolean
+  /** Dark panel / space background behind the map (off = map floats over the game). */
+  showBackground: boolean
+  /**
+   * Backdrop while the map background is on.
+   * off — flat space, stars — point starfield, universe — Milky Way.
+   */
+  backdrop: 'off' | 'stars' | 'universe'
+  /** Brightness of the point starfield and the universe map. 1 is the full image. */
+  skyBrightness: number
+  /** SPHEREx universe map. infrared includes dust and gas; night is stars only. */
+  universeMap: 'infrared' | 'night'
+  showOrbits: boolean
+  /** Whole-overlay opacity while interactive. */
+  opacity: number
+  /** How solid the background of the in-game card is. Its text stays fully opaque. */
+  gameCardOpacity: number
+  renderStyle: RenderStyle
+  /** Tint used by the outline / wireframe / color styles. */
+  styleColor: string
+  routeColor: string
+  routeWidth: number
+  /** What marks you on both maps: the arrow, an icon matching your ship, or one chosen icon. */
+  marker: MarkerChoice
+  markerColor: string
+  /** Line along where you have been. */
+  showTrail: boolean
+  trailColor: string
+  /** A dot on the trail for every /showlocation. */
+  showFixMarkers: boolean
+  /** With no destination on this world, zoom the flight card's map to the last ten minutes of trail. */
+  zoomToTrail: boolean
+  /** Centre on the pilot and scale by radar height above terrain. */
+  zoomByHeight: boolean
+  /** Local time, sun direction and time to dark or light. */
+  showSun: boolean
+  /** Extra readouts beside the flight card, and which side they are on. */
+  infoSide: 'off' | 'top' | 'bottom' | 'left' | 'right'
+  infoShip: boolean
+  infoTemperature: boolean
+  infoAir: boolean
+  infoPressure: boolean
+  infoDensity: boolean
+  /** Climb and sink rate in the corner of the flight card's map. */
+  showClimb: boolean
+  /** Show the station you are at on the flight card instead of the globe. */
+  showStation: boolean
+  /** Change the card's readouts to suit what the player is doing. */
+  autoMode: boolean
+  /** Fades and slides on the flight card. */
+  cardMotion: boolean
+  /** Fold the card into a small panel at stations and cities. */
+  compactAtHubs: boolean
+  /** Large title over the game on reaching a new place. */
+  locationTitles: boolean
+  titleExit: TitleExit
+  /** Seconds to wait after the game reports a new place, or after a jump ends. */
+  titleDelaySeconds: number
+  /** Shade the night side of the flight card's globe. */
+  showNightShade: boolean
+  followPlayer: boolean
+  /** Top-down follow camera (looks down on the player). */
+  followTopDown: boolean
+  /** Map orientation while following. */
+  followHeading: FollowHeading
+  /** Type /showlocation into SC chat at a set interval while the game is the active window. Enter in the game pauses it. */
+  adaptiveFixes: boolean
+  autoShowLocation: boolean
+  /** Seconds between automatic /showlocation prompts. */
+  followShowLocationSeconds: number
+  /** Colour worlds by how common the chosen ore is. */
+  oreMap: boolean
+  ore: string
+  showNavHud: boolean
+  /** Where the destination / fix readout sits when enabled. */
+  navHudPlacement: NavHudPlacement
+  /** Legacy corner used only when placement is the boxed panel. */
+  hudCorner: 'tl' | 'tr' | 'bl' | 'br'
+  /** Mirror in-game QT destinations parsed from game.log onto the overlay route. */
+  syncGameRoute: boolean
+  uiScale: number
+  /** Survey: evenly lit bodies. Stellar: day/night from the star. */
+  lighting: 'survey' | 'stellar'
+  /** Stellar lighting: tint the night side with a teal scan glow. */
+  nightScan: boolean
+  showLabels: boolean
+  showAtmosphere: boolean
+  /** Illustrative cloud layers. The game does not report real cloud cover. */
+  showClouds: boolean
+  /** Ray-marched 3D clouds up close. Off draws a flat layer, which is much lighter. */
+  volumetricClouds: boolean
+  /** Hills and ridges shaded from the surface maps. Estimated, not measured height. */
+  showRelief: boolean
+  /** Open the info panel when zooming into a POI (off = only via the circled i). */
+  autoInfoPanel: boolean
+  /**
+   * When on, a body uses the optional 8K albedo while the camera is close.
+   * Overview and any body without an 8K file keep the default smaller map.
+   */
+  hiResTextures: boolean
+  /** Object name colour. Default is the in-game starmap white. */
+  labelColor: string
+}
+
+export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
+  showChrome: true,
+  showBackground: true,
+  backdrop: 'universe',
+  skyBrightness: 0.5,
+  universeMap: 'infrared',
+  showOrbits: true,
+  opacity: 1,
+  gameCardOpacity: 0.86,
+  renderStyle: 'textured',
+  styleColor: '#3dd6ff',
+  routeColor: '#39ff9c',
+  routeWidth: 2.4,
+  marker: 'auto',
+  markerColor: '#ffffff',
+  showTrail: true,
+  trailColor: '#ffb347',
+  showFixMarkers: true,
+  zoomToTrail: true,
+  zoomByHeight: false,
+  showSun: true,
+  showNightShade: true,
+  infoSide: 'bottom',
+  infoShip: true,
+  infoTemperature: true,
+  infoAir: true,
+  infoPressure: true,
+  infoDensity: false,
+  showClimb: true,
+  showStation: true,
+  autoMode: true,
+  cardMotion: true,
+  compactAtHubs: true,
+  locationTitles: true,
+  titleExit: 'fade',
+  titleDelaySeconds: 6,
+  followPlayer: false,
+  followTopDown: true,
+  followHeading: 'free',
+  adaptiveFixes: true,
+  autoShowLocation: false,
+  followShowLocationSeconds: 20,
+  oreMap: false,
+  ore: '',
+  showNavHud: true,
+  navHudPlacement: 'bottom',
+  hudCorner: 'tl',
+  syncGameRoute: true,
+  uiScale: 1,
+  lighting: 'survey',
+  nightScan: true,
+  showLabels: true,
+  showAtmosphere: true,
+  showClouds: true,
+  volumetricClouds: true,
+  showRelief: true,
+  autoInfoPanel: true,
+  hiResTextures: false,
+  labelColor: '#ffffff',
+}
+
+type OverlayState = OverlayDisplay & {
+  set: (patch: Partial<OverlayDisplay>) => void
+  toggle: (
+    key:
+      | 'showChrome'
+      | 'showBackground'
+      | 'followPlayer'
+      | 'followTopDown'
+      | 'showOrbits'
+      | 'showLabels'
+      | 'showNavHud'
+      | 'syncGameRoute'
+      | 'autoInfoPanel'
+      | 'showTrail'
+      | 'showAtmosphere'
+      | 'nightScan',
+  ) => void
+  reset: () => void
+}
+
+export const useOverlayStore = create<OverlayState>()(
+  persist(
+    (set) => ({
+      ...DEFAULT_OVERLAY_DISPLAY,
+      set: (patch) => set(patch),
+      toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<OverlayDisplay>),
+      reset: () => set({ ...DEFAULT_OVERLAY_DISPLAY }),
+    }),
+    {
+      name: 'sc-nav-overlay-display',
+      version: 8,
+      partialize: ({ set: _s, toggle: _t, reset: _r, ...rest }) => rest,
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as Partial<OverlayDisplay> & Record<string, unknown>
+        if (version < 2) {
+          // Old installs only had a corner panel — keep it usable, default new layout to bottom text.
+          if (!p.navHudPlacement) p.navHudPlacement = 'bottom'
+          if (p.followTopDown == null) p.followTopDown = true
+          if (!p.followHeading) p.followHeading = 'free'
+        }
+        // Route sync should be on unless the user explicitly turned it off.
+        if (p.syncGameRoute == null) p.syncGameRoute = true
+        // Two switches became one. The old map switch was on by default, so only the game one shows a choice.
+        if (version < 8) p.autoShowLocation = p.gameAutoShowLocation === true
+        delete p.followAutoShowLocation
+        delete p.gameAutoShowLocation
+        if (p.followShowLocationSeconds == null) p.followShowLocationSeconds = 20
+        // The map always shows real sizes and distances now.
+        delete p.mapScaleMode
+        // Click-through became game mode, which has its own card.
+        delete p.hudWhenClickThrough
+        delete p.clickThroughOpacity
+        if (!p.labelColor) p.labelColor = '#ffffff'
+        if (version < 3 && !p.backdrop) {
+          p.backdrop = p.showStars === false ? 'off' : 'universe'
+        }
+        delete p.showStars
+        if (version < 4 && typeof p.skyBrightness !== 'number') p.skyBrightness = 0.5
+        if (version < 5 && p.universeMap !== 'infrared' && p.universeMap !== 'night') p.universeMap = 'infrared'
+        return { ...DEFAULT_OVERLAY_DISPLAY, ...p }
+      },
+    },
+  ),
+)

@@ -1,0 +1,31 @@
+.pin-editor { width:min(425px,95vw); max-height:94vh; padding:18px; background:#061622fa; color:#def6ff; border:1px solid #427a94; box-shadow:0 12px 50px #0009; margin:auto; -webkit-app-region:no-drag; font:13px var(--font-body,sans-serif) }
+.pin-editor::backdrop { background:#00071399 }
+.pins { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; font-size:12px; color:#ceecfb; text-align:left }
+.pins header,.pin-actions,.pins label,.pins .pin-name { display:flex; align-items:center; flex-wrap:wrap; gap:7px }
+.pins header { justify-content:space-between; font-size:14px }
+.pins input:not([type=checkbox]),.pins textarea { box-sizing:border-box; width:100%; padding:9px; background:#020e17; color:#f1fbff; border:1px solid #37657d; font:inherit; resize:vertical; user-select:text }
+.pins button { border:1px solid #32607b; background:#102b3c; padding:6px 9px; color:#bcecff; cursor:pointer; font:inherit }
+.pins button:hover,.pins button[aria-pressed=true],.pins .pin-primary { border-color:currentColor; background:#154764; color:#e7fbff }
+.pins button:disabled { cursor:default; opacity:.55 }
+.pins .pin-delete,.pins b { color:#ff9d8c; margin-right:auto }
+.pins small { display:block; font-size:11px; color:#96bacd; line-height:1.5 }
+.pins article { border-top:1px solid #345268; padding:10px 0 2px; overflow-wrap:anywhere }
+.pins .pin-name { background:none; border:0; font-weight:600; padding:0 0 6px; text-align:left }
+.pins article p { margin:5px 0; white-space:pre-wrap; max-height:80px; overflow:auto; user-select:text }
+.pins article .pin-actions { margin-top:7px }
+.pin-icons { display:grid; grid-template-columns:repeat(5,1fr); gap:5px }
+.pin-icons button { display:grid; justify-items:center; gap:4px; padding:7px 1px; font-size:10px }
+.pins .pin-color { width:18px; height:18px; border-radius:50%; border:none; padding:0 }
+.pins .pin-color[aria-pressed=true] { outline:1px solid white; outline-offset:2px }
+.pin-tag { pointer-events:auto; position:relative; display:flex; align-items:center; width:max-content; max-width:170px; gap:5px; padding:3px 7px; border:1px solid currentColor; border-radius:4px; background:#041321eb; font:600 11px var(--font-body,sans-serif); cursor:pointer; transform:translate(-50%,calc(-100% - 11px)) }
+.pin-tag:not(:hover):not(:focus-visible):not([data-selected="true"]) span { display:none }
+.pin-tag span { position:absolute; right:calc(100% + 4px); width:max-content; max-width:170px; padding:4px 7px; background:#041321ed; border:1px solid currentColor; border-radius:3px; pointer-events:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.pin-tag svg { flex:none }
+.pin-tag::after { content:''; position:absolute; height:11px; width:1px; background:currentColor; top:100%; left:50% }
+.pin-tag:hover { background:#153449 }
+/* The dot is the marked spot itself. The tag only hangs above it. */
+.pin-tag::before { content:''; position:absolute; width:5px; height:5px; border-radius:50%; background:currentColor; box-shadow:0 0 0 1px #041321; top:calc(100% + 11px); left:50%; transform:translate(-50%,-50%) }
+.pins .faded { opacity:.55 }
+.pin-editor select { color:#def; background:#04161e; border:1px solid #316072; padding:4px }
+.map-ctx-note { display:block; opacity:.65; font-size:10px }
+.map-ctx { max-height:95vh; overflow:auto }

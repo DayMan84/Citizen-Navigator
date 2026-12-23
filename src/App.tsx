@@ -1,0 +1,264 @@
+import { useEffect, useState, type CSSProperties } from 'react'
+import { useMarkers } from '@/store/markerStore'
+import { MarkerEditor } from '@/components/PersonalMarkers'
+import { BookmarksPanel } from '@/components/BookmarksPanel'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { MapContextMenu } from '@/components/MapContextMenu'
+import { MapToolbar } from '@/components/MapToolbar'
+import { InfoPanel } from '@/components/InfoPanel'
+import { LoadingSplash } from '@/components/LoadingSplash'
+import { NavFeedback } from '@/components/NavFeedback'
+import { NavHud } from '@/components/NavHud'
+import { NotesPanel } from '@/components/NotesPanel'
+import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
+import { TextureJobBar } from '@/components/TextureJobBar'
+import { PoiFilterPanel } from '@/components/PoiFilterPanel'
+import { OreFinder, OreLegend } from '@/components/OreFinder'
+import { SearchBar } from '@/components/SearchBar'
+import { TitleBar } from '@/components/TitleBar'
+import { WaypointPanel } from '@/components/WaypointPanel'
+import { useTelemetryBridge } from '@/hooks/useTelemetry'
+import { useArrivalTitles } from '@/hooks/useArrivalTitles'
+import { useFollowShowLocation } from '@/hooks/useFollowShowLocation'
+import { useNativeBridge } from '@/hooks/useNativeBridge'
+import { useStantonData } from '@/hooks/useStantonData'
+import { getBody } from '@/data/stanton'
+import { isSiteZoomable } from '@/map/poiFilters'
+import { StantonMap } from '@/map/StantonMap'
+import { useNavStore } from '@/store/navStore'
+import { useOverlayStore } from '@/store/overlayStore'
+import { useWindowStore } from '@/store/windowStore'
+import { startTrail } from '@/store/trailStore'
+import { useSystemStore } from '@/store/systemStore'
+import { systemName } from '@/data/systems'
+import { GalaxyMap } from '@/components/GalaxyMap'
+import { GameCard } from '@/components/GameCard'
+import { CardPlacer } from '@/components/CardPlacer'
+import { stripSide } from '@/components/InfoStrip'
+
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'display' | 'overlay'
+
+/** Floating controls shown when the frame is hidden (HUD mode). */
+function BareToolbar() {
+  const interactive = useNavStore((s) => s.interactive)
+  const focusRequest = useNavStore((s) => s.focusRequest)
+  const clearFocus = useNavStore((s) => s.clearFocus)
+  const setInteractive = useNavStore((s) => s.setInteractive)
+  const toggle = useOverlayStore((s) => s.toggle)
+  if (!interactive) return null
+  return (
+    <div className="bare-toolbar">
+      <span className="bare-drag" title="Drag to move" />
+      <button type="button" title="Show frame" onClick={() => toggle('showChrome')}>
+        ▣
+      </button>
+      {focusRequest && (
+        <button type="button" title="Back" onClick={() => clearFocus()}>
+          ‹
+        </button>
+      )}
+      <button
+        type="button"
+        title="Game mode: flight card over the game"
+        onClick={() => {
+          setInteractive(false)
+          void window.scNav?.setInteractive?.(false)
+        }}
+      >
+        ⇱
+      </button>
+    </div>
+  )
+}
+
+export default function App() {
+  useStantonData()
+  useNativeBridge()
+  useTelemetryBridge()
+  useArrivalTitles()
+  useEffect(startTrail, [])
+  useFollowShowLocation()
+  const interactive = useNavStore((s) => s.interactive)
+  const selectedBodyId = useNavStore((s) => s.selectedBodyId)
+  const focusRequest = useNavStore((s) => s.focusRequest)
+  const destination = useNavStore((s) => s.destination)
+  const clearFocus = useNavStore((s) => s.clearFocus)
+  const requestFocus = useNavStore((s) => s.requestFocus)
+  const showChrome = useOverlayStore((s) => s.showChrome)
+  const showBackground = useOverlayStore((s) => s.showBackground)
+  const opacity = useOverlayStore((s) => s.opacity)
+  const uiScale = useOverlayStore((s) => s.uiScale)
+  const showNavHud = useOverlayStore((s) => s.showNavHud)
+  const systemId = useSystemStore((s) => s.systemId)
+  const [section, setSection] = useState<SettingsSection>('map')
+  const [tab, setTab] = useState<ArkTab>('search')
+  const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
+  const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
+  const focusName = selected?.name ?? destination?.name
+  const inLocalView = Boolean(focusRequest)
+  const canEnterOrbit =
+    selected &&
+    (selected.kind === 'planet' || selected.kind === 'moon' || isSiteZoomable(selected)) &&
+    focusRequest?.id !== selected.id
+  const chrome = showChrome
+  // Game mode swaps the whole map for the flight card.
+  const inGame = !interactive
+  const placing = useWindowStore((s) => s.placing) && inGame
+  // The window has to grow to fit the readouts beside the card.
+  const strip = useOverlayStore(stripSide)
+  useEffect(() => {
+    void window.scNav?.setSettings?.({ gameCard: { strip } })
+  }, [strip])
+  const [mapHotkey, setMapHotkey] = useState('Ctrl+Shift+N')
+  useEffect(() => {
+    if (!inGame) return
+    void window.scNav?.getSettings?.().then((s) => setMapHotkey(s.hotkeys.toggleInteractive.replace('CommandOrControl', 'Ctrl')))
+  }, [inGame])
+
+  // Frameless HUD: main swaps to HUD bounds and floats the window on top.
+  useEffect(() => {
+    void window.scNav?.setHudMode?.(!chrome).then((s) => s && useWindowStore.getState().apply(s))
+  }, [chrome])
+
+  const shellStyle = {
+    opacity: inGame ? 1 : opacity,
+    '--ui-scale': uiScale,
+  } as CSSProperties
+
+  return (
+    <div
+      className={`shell ${inGame ? 'in-game' : 'interactive'} ${chrome ? '' : 'bare'} ${
+        showBackground ? '' : 'no-bg'
+      }`}
+      style={shellStyle}
+    >
+      {inGame && <GameCard hotkey={placing ? '' : mapHotkey} placing={placing} />}
+      {placing && <CardPlacer />}
+      <div className="panel ark" aria-hidden={inGame}>
+        <div className="ark-head">
+          {chrome && <TitleBar />}
+          <TextureJobBar />
+        </div>
+
+        <div className="map-wrap">
+          {chrome && (
+            <>
+              <div className="ark-corner tl" />
+              <div className="ark-corner tr" />
+              <div className="ark-corner bl" />
+              <div className="ark-corner br" />
+            </>
+          )}
+          <ErrorBoundary label="Map">
+            <StantonMap paused={inGame} />
+          </ErrorBoundary>
+          {showBackground && <div className="map-vignette" />}
+          {(chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {!chrome && <BareToolbar />}
+          {chrome && interactive && <MapToolbar />}
+          {interactive && <MapContextMenu />}
+          {interactive && tab !== 'display' && <OreLegend />}
+          {showNavHud && <NavHud />}
+          {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
+          {interactive && canEnterOrbit && (
+            <button
+              type="button"
+              className="map-system-btn"
+              onClick={() => requestFocus(selected.id)}
+            >
+              Fly to
+            </button>
+          )}
+          {interactive && inLocalView && (
+            <button type="button" className="map-system-btn" onClick={() => clearFocus()}>
+              System view
+            </button>
+          )}
+          {chrome && (
+            <div className="map-hint">
+              {inLocalView
+                ? 'Scroll to zoom · drag to orbit · System view returns to the star'
+                : `${systemName(systemId)} · scroll to zoom · double-click to fly to an object`}
+            </div>
+          )}
+
+          <div id="ark-float-root" className="ark-float-root" />
+          {interactive && <GalaxyMap />}
+
+          {chrome && tab === 'bookmarks' && (
+            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
+              <BookmarksPanel onLocate={() => setTab('search')} />
+            </div>
+          )}
+          {chrome && tab === 'notes' && (
+            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
+              <NotesPanel />
+            </div>
+          )}
+          {chrome && tab === 'routes' && (
+            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
+              <WaypointPanel />
+            </div>
+          )}
+          {chrome && tab === 'display' && (
+            <div className="ark-float-panel ark-overlay-panel ark-display-panel panel-stack">
+              <OreFinder />
+              <PoiFilterPanel />
+              <NavFeedback />
+            </div>
+          )}
+          {chrome && tab === 'overlay' && (
+            <div className="ark-float-panel ark-overlay-panel ark-display-panel ark-settings-panel">
+              <OverlaySettingsPanel section={section} onSection={setSection} />
+            </div>
+          )}
+        </div>
+
+        {chrome && (
+          <footer className="ark-footer">
+            <div className="ark-footer-left">
+              <div className="ark-brand">
+                <div className="ark-brand-mark" aria-hidden />
+                <div>
+                  <div className="ark-brand-name">SC NAV</div>
+                  <div className="ark-brand-sub">STARMAP OVERLAY</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="ark-footer-right">
+              <div className="ark-tabs">
+                {(
+                  [
+                    ['search', 'SEARCH'],
+                    ['bookmarks', 'BOOKMARKS'],
+                    ['notes', 'NOTES'],
+                    ['routes', 'ROUTES'],
+                    ['display', 'FILTERS'],
+                    ['overlay', 'SETTINGS'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`ark-tab ${tab === id ? 'active' : ''}`}
+                    onClick={() => setTab(tab === id && id !== 'search' ? 'search' : id)}
+                  >
+                    <span className="ark-tab-label">{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* ARK: thin search field lives in the footer; results float over the map. */}
+              <div className="ark-footer-search active">
+                <SearchBar compact floatingResults />
+              </div>
+            </div>
+          </footer>
+        )}
+      </div>
+      {interactive && <MarkerEditor />}
+      <LoadingSplash />
+    </div>
+  )
+}

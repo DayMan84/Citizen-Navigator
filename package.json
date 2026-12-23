@@ -1,0 +1,50 @@
+{
+  "name": "sc-nav-overlay",
+  "version": "0.1.0",
+  "description": "EAC-safe Star Citizen navigation overlay with a realistic Stanton map",
+  "main": "dist-electron/main.js",
+  "author": "sc-nav-overlay",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "electron:dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node scripts/fix-electron.js",
+    "fix:electron": "node scripts/fix-electron.js",
+    "data:fetch": "node scripts/fetch-starmap.mjs",
+    "data:starmap": "node scripts/fetch-starmap-space.mjs",
+    "data:ores": "node scripts/build-ores.mjs",
+    "data:build": "node scripts/build-system-dumps.mjs",
+    "textures:fetch": "node scripts/fetch-verseguide-textures.mjs",
+    "textures:fetch:8k": "node scripts/fetch-verseguide-textures.mjs --8k"
+  },
+  "dependencies": {
+    "@react-three/drei": "^9.117.3",
+    "@react-three/fiber": "^8.17.10",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "adm-zip": "^0.6.1",
+    "electron": "^33.4.11",
+    "sharp": "^0.35.5",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vite-plugin-electron": "^0.28.8",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "esbuild@0.21.5": true
+  }
+}

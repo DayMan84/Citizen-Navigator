@@ -1,0 +1,97 @@
+import { markHere } from '@/store/markerStore'
+import { PinIcon } from './PersonalMarkers'
+import { getBody } from '@/data/stanton'
+import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
+import { useMapTools } from '@/store/mapToolsStore'
+import { useNavStore } from '@/store/navStore'
+import { useOverlayStore } from '@/store/overlayStore'
+
+/** Vertical tool rail on the map: measure, lighting, labels, bookmark, reset camera. */
+export function MapToolbar() {
+  const measuring = useMapTools((s) => s.measuring)
+  const measureA = useMapTools((s) => s.measureA)
+  const measureB = useMapTools((s) => s.measureB)
+  const startMeasure = useMapTools((s) => s.startMeasure)
+  const stopMeasure = useMapTools((s) => s.stopMeasure)
+  const resetView = useMapTools((s) => s.resetView)
+  const lighting = useOverlayStore((s) => s.lighting)
+  const showLabels = useOverlayStore((s) => s.showLabels)
+  const set = useOverlayStore((s) => s.set)
+  const selectedId = useNavStore((s) => s.selectedBodyId)
+  const bookmarks = useSystemBookmarks()
+  const addBookmark = useBookmarkStore((s) => s.add)
+  const removePlace = useBookmarkStore((s) => s.removePlace)
+  const selected = selectedId ? getBody(selectedId) : undefined
+  const marked = Boolean(selected && bookmarks.some((b) => b.placeId === selected.id))
+
+  return (
+    <>
+      <div className="map-tools" role="toolbar" aria-label="Map tools">
+        <button type="button" title="Mark my position · manage in Bookmarks" aria-label="Mark my position" onClick={markHere}>
+          <PinIcon icon="Pin"/>
+        </button>
+        <button
+          type="button"
+          className={measuring ? 'active' : ''}
+          title="Measure distance — click two objects (metric + AU)"
+          onClick={() => (measuring ? stopMeasure() : startMeasure(selectedId ?? undefined))}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden>
+            <path d="M3 14 14 3l3 3L6 17z" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" stroke="currentColor" strokeWidth="1.2" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={lighting === 'stellar' ? 'active' : ''}
+          title={lighting === 'stellar' ? 'Stellar lighting (day / night) — switch to survey' : 'Survey lighting — switch to stellar day / night'}
+          onClick={() => set({ lighting: lighting === 'stellar' ? 'survey' : 'stellar' })}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden>
+            <circle cx="10" cy="10" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M10 4.8a5.2 5.2 0 0 1 0 10.4z" fill="currentColor" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={showLabels ? 'active' : ''}
+          title="Toggle overview labels. Hover or select a location to see its name."
+          onClick={() => set({ showLabels: !showLabels })}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden>
+            <path d="M4 5h12M10 5v11" stroke="currentColor" strokeWidth="1.6" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={marked ? 'active' : ''}
+          disabled={!selected || selected.id.startsWith('pin:')}
+          title={marked ? 'Remove bookmark' : 'Bookmark selected object'}
+          onClick={() => selected && (marked ? removePlace(selected.id) : addBookmark(selected))}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden>
+            <path d="M6 3h8v14l-4-3-4 3z" fill={marked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </button>
+        <button type="button" title="Reset camera" onClick={() => resetView()}>
+          <svg viewBox="0 0 20 20" aria-hidden>
+            <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M14.5 3v3.5H11" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </button>
+      </div>
+      {measuring && (
+        <div className="measure-banner">
+          {!measureA
+            ? 'MEASURE · click the first object'
+            : !measureB
+              ? `MEASURE · from ${getBody(measureA)?.name ?? '?'} — click the second object`
+              : 'MEASURE · click another object to measure again'}
+          <button type="button" onClick={() => stopMeasure()}>
+            Done
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
