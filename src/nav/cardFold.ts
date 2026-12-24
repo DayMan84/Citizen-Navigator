@@ -26,7 +26,7 @@ export type FoldPose = {
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const ease = (t: number) => t * t * (3 - 2 * t)
 /** Eased progress through the part of the fold between two moments. */
-const during = (t: number, from: number, to: number) => ease(Math.min(Math.max((t - from) / (to - from), 0), 1))
+export const during = (t: number, from: number, to: number) => ease(Math.min(Math.max((t - from) / (to - from), 0), 1))
 
 const ROWS = 4
 /** Readouts on the full card: middle of the column, distance between them, and the column's width. */
@@ -110,7 +110,7 @@ export function panelPath({ x, y, width, height, cut }: Outline) {
 }
 
 /** Normalized fold position. A slow upload must not skip the rest of the reveal. */
-export function advanceFold(position: number, folded: boolean, elapsedMs: number) {
-  const elapsed = Math.max(0, Math.min(elapsedMs, 40))
+export function advanceFold(position: number, folded: boolean, elapsedMs: number, slower = 1) {
+  const elapsed = Math.max(0, Math.min(elapsedMs, 40)) / slower
   return folded ? Math.min(position + elapsed / 800, 1) : Math.max(position - elapsed / 1120, 0)
 }

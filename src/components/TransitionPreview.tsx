@@ -11,6 +11,8 @@ export const demos = [
   ['return', 'Quantum to planet'],
   ['moon', 'Quantum to moon'],
   ['dock', 'Quantum to station'],
+  ['wormhole', 'Into a wormhole'],
+  ['exit', 'Out of a wormhole'],
   ['fold', 'Fold to compact'],
   ['expand', 'Expand from compact'],
 ] as const
@@ -24,29 +26,33 @@ export function previewFrame(demo: Demo, after: boolean) {
 }
 
 function sample(demo: Demo, after: boolean): CardData {
-  const station = (demo === 'station' || demo === 'dock') && after
+  const station = (demo === 'station' || demo === 'dock' || demo === 'exit') && after
+  const wormhole = demo === 'wormhole' && after || demo === 'exit' && !after
   const quantum = demo === 'jump' && after || isArrival(demo) && !after
   const landed = demo === 'land' && after
   const bodies = getBodies()
   const world = bodies.find(b => b.kind === (demo === 'moon' ? 'moon' : 'planet'))
     ?? bodies.find(b => b.kind === 'planet' || b.kind === 'moon')
-  const body = station || quantum ? undefined : world
+  const body = station || quantum || wormhole ? undefined : world
   const name = demo === 'dock' ? 'Orbital Station' : world?.name ?? 'Destination'
   return {
     body, player: body ? new Vector3(0, 0, 1) : null, target: null,
-    radar: undefined, sun: null, change: null, heading: 68, unplaced: null, about: false,
+    wrongMap: null, radar: undefined, sun: null, change: null, heading: 68, unplaced: null, about: false,
     station: station ? { name: 'Orbital Station', model: 'ring' } : null,
-    trip: quantum ? { name, travelling: true, progress: 0.46, speed: 24000000 } : null,
-    name: quantum ? name : undefined,
-    mode: quantum ? 'quantum' : station ? (demo === 'dock' ? 'space' : 'foot-station') : landed ? 'landed' : 'flight',
+    trip: wormhole ? { name: 'Pyro', travelling: true, progress: 0, speed: null, wormhole: { to: 'Pyro', since: Date.now() - (after ? 0 : 92_000) } } : quantum ? { name, travelling: true, progress: 0.46, speed: 24000000 } : null,
+    name: quantum ? name : wormhole ? 'Pyro' : undefined,
+    mode: wormhole ? 'wormhole' : quantum ? 'quantum' : station ? (demo === 'dock' || demo === 'exit' ? 'space' : 'foot-station') : landed ? 'landed' : 'flight',
     position: { state: 'FIXED', text: 'PREVIEW', color: '#7fd3f5' }, signal: 'good',
-    rows: quantum ? [
+    rows: wormhole ? [
+      { title: 'TIME INSIDE', value: after ? '0:00' : '1:32' }, { title: 'QT FUEL', value: after ? '84' : '64', unit: '%' },
+      { title: 'H2 FUEL', value: '96', unit: '%' }, { title: 'HULL', value: '98', unit: '%' },
+    ] : quantum ? [
       { title: 'QT ETA', value: '01:38' }, { title: 'SPEED', value: '24,000', unit: 'km/s' },
       { title: 'QT FUEL', value: '86', unit: '%' }, { title: 'DISTANCE', value: '2.35', unit: 'Gm' },
     ] : landed ? [
       { title: 'HULL', value: '98', unit: '%' }, { title: 'H2 FUEL', value: '71', unit: '%' },
       { title: 'QT FUEL', value: '86', unit: '%' }, { title: 'SHIELDS', value: '100', unit: '%' },
-    ] : station && demo === 'dock' ? [
+    ] : station && (demo === 'dock' || demo === 'exit') ? [
       { title: 'SPEED', value: '125', unit: 'm/s' }, { title: 'H2 FUEL', value: '71', unit: '%' },
       { title: 'QT FUEL', value: '86', unit: '%' }, { title: 'HULL', value: '98', unit: '%' },
     ] : station ? [

@@ -24,3 +24,5 @@ Claude outputs/
 # Downloaded map data; `npm run data:starmap` fetches it again
 data/raw/*
 !data/raw/valalol-database.json
+# Full-size screenshots, which can show chat and player names
+SCNAV/

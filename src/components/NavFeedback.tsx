@@ -1,4 +1,5 @@
 import { PanelSection } from '@/components/PanelSection'
+import { toSurfaceM } from '@/nav/liveNav'
 import { distanceMeters, formatDistance, getBodies, getBody, getDumpMeta } from '@/data/stanton'
 import { useNavStore } from '@/store/navStore'
 
@@ -16,7 +17,7 @@ export function NavFeedback() {
   const meta = getDumpMeta()
   const dist =
     player && destination
-      ? formatDistance(distanceMeters([player.x, player.y, player.z], destination.position))
+      ? formatDistance(toSurfaceM(getBody(destination.id), distanceMeters([player.x, player.y, player.z], destination.position)))
       : null
 
   return (

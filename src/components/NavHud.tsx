@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FlightLine } from './Telemetry'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { formatDistance } from '@/data/stanton'
-import { fixReadout, FIX_LIFE_S, computeNavStatus, formatEta, formatSpeed, remainingTargets } from '@/nav/liveNav'
+import { fixReadout, FIX_LIFE_S, computeNavStatus, formatEta, formatSpeed, remainingTargets, shownDistanceM } from '@/nav/liveNav'
 import { formatClock, formatWait, lightChangeS, sunAt } from '@/nav/sun'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -59,7 +59,7 @@ export function NavHud() {
   const stale = player?.label === 'LAST KNOWN' || (live ? ['LOST','APPROXIMATE','ESTIMATED'].includes(telemetry.confidence) : status ? status.fixAgeSeconds > FIX_LIFE_S : true)
   const arrived = Boolean(destination && arrivedId === destination.id)
   const role = arrived ? '✓ ARRIVED' : active ? ROLE_LABEL[active.role] ?? 'NEXT' : 'POSITION'
-  const dist = active ? formatDistance(active.distanceM) : null
+  const dist = active ? formatDistance(shownDistanceM(active, status?.container?.id, live?.flight?.radar) ?? active.distanceM) : null
   const eta = live?.qt?.state === 4 ? formatEta(live.qt.eta ?? null) : status ? formatEta(status.etaSeconds) : '—'
   const speed = formatSpeed(live?.flight?.speed ?? status?.motion?.speedMps)
   const fix = live || player?.label === 'LAST KNOWN' ? fixReadout(now,player,telemetry.confidence,telemetry.measuredAt).text + (telemetry.drift != null ? ' · drift ~' + formatDistance(telemetry.drift) : '') :

@@ -57,7 +57,10 @@ export type NavTarget = {
   role: 'waypoint' | 'qt' | 'approach' | 'detour' | 'final' | 'destination'
 }
 
-export type NavLeg = NavTarget & { distanceM: number }
+export type NavLeg = NavTarget & {
+  /** To the surface of a planet or moon, and to the place itself for anything else. */
+  distanceM: number
+}
 
 export type NavStatus = {
   legs: NavLeg[]
@@ -166,6 +169,18 @@ export function arrivalRadiusM(place?: MapPlace): number {
   return 40_000
 }
 
+/** Turns a distance from the centre of a place into one from its surface. Only planets and moons have a surface to measure to. */
+export function toSurfaceM(place: MapPlace | undefined, centreM: number) {
+  // An asteroid's radius spans its whole cluster, so it says nothing about the ground.
+  const world = (place?.kind === 'planet' || place?.kind === 'moon') && place.shape !== 'asteroid'
+  return world ? Math.max(0, centreM - (place.radiusKm ?? 0) * 1000) : centreM
+}
+
+/** The distance to show for the next leg. Over the world it leads to, the ship's radar knows the ground best. */
+export function shownDistanceM(leg: NavLeg | null | undefined, worldId: string | undefined, radarM: number | undefined) {
+  return leg && leg.id === worldId && radarM != null && radarM >= 0 ? radarM : leg?.distanceM
+}
+
 /** Distance from the player to a place, in the place's own rotating frame when possible. */
 export function distanceToPlace(player: TrackPoint, place: MapPlace | undefined, fallback: Vec3) {
   if (place?.localKm && place.containerId && player.containerId === place.containerId && player.localKm && isSurfaceOffset(place.localKm, getBody(place.containerId) ?? place)) {
@@ -223,10 +238,13 @@ export function computeNavStatus(
 
   const legs: NavLeg[] = []
   let prevGlobal: Vec3 = here.global
+  // Arrival is judged from the centre, as its radius reaches out past the orbital markers.
+  let centreM = Infinity
   for (const [i, t] of targets.entries()) {
     const targetGlobal = t.place ? currentGlobalPosition(t.place, now) : t.position
     const distanceM = i === 0 ? distanceToPlace(here, t.place, t.position) : distanceMeters(prevGlobal, targetGlobal)
-    legs.push({ ...t, distanceM })
+    if (i === 0) centreM = distanceM
+    legs.push({ ...t, distanceM: toSurfaceM(t.place, distanceM) })
     prevGlobal = targetGlobal
   }
   const active = legs[0] ?? null
@@ -271,7 +289,7 @@ export function computeNavStatus(
     bearingDeg,
     groundDistanceM,
     arrivalRadiusM: arrival,
-    withinArrival: active ? active.distanceM <= arrival : false,
+    withinArrival: active ? centreM <= arrival : false,
   }
 }
 

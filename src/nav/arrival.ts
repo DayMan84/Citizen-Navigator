@@ -46,10 +46,12 @@ export class Arrivals {
   private shown = new Map<string, number>()
 
   /** The game names a place before you are really there, so it has to hold for `delayMs` first. */
-  update(f: Frame, delayMs: number): ArrivalTitle | null {
-    // Worlds passed during a jump are not arrivals, and the wait starts over once it ends.
-    if (f.qt?.state === 4) this.next = ''
-    if (!f.actor || !f.locations.length || f.qt?.state === 4) return null
+  update(f: Frame, delayMs: number, inWormhole = false): ArrivalTitle | null {
+    // Worlds passed during a jump are not arrivals, and the wait starts over once it ends. In a wormhole the
+    // game names the far side while you are still inside.
+    const jumping = f.qt?.state === 4 || inWormhole
+    if (jumping) this.next = ''
+    if (!f.actor || !f.locations.length || jumping) return null
     const chain = f.locations.map((l) => l.id || l.name)
     const key = chain.join('|')
     if (key === this.at?.join('|')) { this.next = ''; return null }

@@ -4,12 +4,13 @@ import type { Grip } from './services/cardPlacement'
 import type { ChatState, SendResult } from './services/gameChat'
 import type { ParsedPosition } from './services/clipboardWatcher'
 import type { LogEvent } from './services/gameLogWatcher'
+import type { UpdateState } from './services/updater'
 import type { HiResProgress } from './services/hiResTextures'
 
 export type NavPosition = ParsedPosition & { source: 'clipboard' | 'log' }
 
 export type OverlayCommand = 'toggle-chrome' | 'toggle-background' | 'toggle-follow'
-  | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset'
+  | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset' | 'log-ore' | 'next-ore'
 
 export type CardDrag = { phase: 'start' | 'move' | 'end'; grip: Grip; dx: number; dy: number }
 
@@ -29,6 +30,14 @@ contextBridge.exposeInMainWorld('scNav', {
     const receive = (_event: Electron.IpcRendererEvent, data: unknown) => cb(data)
     ipcRenderer.on('telemetry:feed', receive)
     return () => ipcRenderer.removeListener('telemetry:feed', receive)
+  },
+  checkUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('update:check'),
+  installUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('update:install'),
+  openReleases: (): Promise<void> => ipcRenderer.invoke('update:page'),
+  onUpdate: (cb: (state: UpdateState) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, state: UpdateState) => cb(state)
+    ipcRenderer.on('update:state', handler)
+    return () => { ipcRenderer.removeListener('update:state', handler) }
   },
   getSettings: (): Promise<OverlaySettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (partial: SettingsPatch): Promise<OverlaySettings> =>

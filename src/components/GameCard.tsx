@@ -1,9 +1,15 @@
 import { QuantumWarp } from './QuantumWarp'
+import { ZoneIcons, useZone } from './ZoneMarks'
+import { WormholeTunnel } from './WormholeTunnel'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { CARD, RING, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
 import { InfoStrip, stripSide } from '@/components/InfoStrip'
+import { Band } from '@/components/Band'
+import { VideoLink, VideoStatic } from '@/components/VideoStatic'
+import { useWindowStore } from '@/store/windowStore'
+import { ringPose } from '@/nav/ringFold'
 import { ShipMark, useMarkerIcon } from '@/components/ShipMark'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
@@ -12,25 +18,29 @@ import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
 import { cardMove, lerp, nearEdge, panelPath, type FoldPose } from '@/nav/cardFold'
-import type { Trip } from '@/nav/jump'
+import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
-import { useMappedOre, useOreHeat } from '@/components/OreFinder'
+import { useMappedOre, useMyFinds, useOreHeat } from '@/components/OreFinder'
+import { ENOUGH } from '@/nav/findHeat'
+import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings } from '@/data/ores'
-import { OreTint } from '@/map/oreTint'
+import { FoundOre, OreTint } from '@/map/oreTint'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
-import { currentWorld, resolve } from '@/nav/telemetry'
+import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
 import { currentStation, stationNear } from '@/nav/station'
-import { MODE_LABELS, Settled, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
+import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
-import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, remainingTargets } from '@/nav/liveNav'
+import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, remainingTargets, shownDistanceM } from '@/nav/liveNav'
 import { useNavStore } from '@/store/navStore'
 import { formatClock, formatWait, lightChangeS, sunAt, sunDirection } from '@/nav/sun'
 import { NightShade } from '@/components/NightShade'
 import { useChat } from '@/store/chatStore'
 import { useOverlayStore } from '@/store/overlayStore'
+import { useSystemStore } from '@/store/systemStore'
+import { systemName } from '@/data/systems'
 import { useTrail } from '@/store/trailStore'
 
 /** Card layout units. The window has the same shape, so everything scales with it. */
@@ -63,20 +73,24 @@ function useCard() {
   const destination = useNavStore((s) => s.destination)
   const waypoints = useNavStore((s) => s.waypoints)
   const qtPlan = useNavStore((s) => s.qtPlan)
-  const live = useTelemetry((s) => s.frame)
+  const current = useTelemetry((s) => s.frame)
+  const live = useHub((s) => s.held) ?? current
   const confidence = useTelemetry((s) => s.confidence)
   const measuredAt = useTelemetry(s => s.measuredAt)
   const fix = useNavStore(s => s.player)
   const autoMode = useOverlayStore((s) => s.autoMode)
   const trip = useTrip((s) => s.trip)
+  const systemId = useSystemStore((s) => s.systemId)
+  const settled = useHub((s) => s.folded)
   const steady = useRef(new Settled<Mode | null>(800))
   const now = useTick(200)
 
   return useMemo(() => {
     const status = computeNavStatus(track, remainingTargets(waypoints, destination, qtPlan), now)
     const active = status?.active
-    const quantum = live?.qt?.state === 4
-    const place = quantum ? resolve(live?.qt?.target) : active?.place ?? (destination ? getBody(destination.id) : undefined)
+    const wormhole = trip?.wormhole
+    const quantum = live?.qt?.state === 4 || Boolean(wormhole)
+    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (destination ? getBody(destination.id) : undefined)
     const last = track[track.length - 1]
     const motion = last ? estimateMotion(track) : null
     const here = last ? extrapolate(last, motion, now) : null
@@ -104,7 +118,7 @@ function useCard() {
       : Boolean(status && status.fixAgeSeconds < FIX_LIFE_S))
     const exact = fresh && (live ? confidence === 'FIXED' : Boolean(status && status.fixAgeSeconds < 10))
 
-    const mode = steady.current.update(live ? modeOf(live, Boolean(station)) : null, now)
+    const mode = steady.current.update(live ? (wormhole ? 'wormhole' : modeOf(live, Boolean(station))) : null, now)
     const sun = local && world ? sunAt(local, world, now) : null
     const change = sun ? lightChangeS(local!, world!, heading, flight?.landed ? 0 : speed, now) : null
 
@@ -114,9 +128,13 @@ function useCard() {
     else if (flight && flight.radar >= 0) height = row('HEIGHT AGL', metres(flight.radar))
     else if (status?.altitudeKm != null) height = row('ALTITUDE', metres(status.altitudeKm * 1000))
     else height = world ? row('HEIGHT AGL', ['—']) : row('ETA', [formatEta(status?.etaSeconds ?? null)])
-    const distance = quantum && live?.qt?.remaining != null ? live.qt.remaining : active?.distanceM
+    // Settled in at a station or city, the way to the next place can wait until leaving.
+    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled ? null : shownDistanceM(active, world?.id, live?.flight?.radar)
 
+    const inSystem = live && currentSystem(live)
     return {
+      /** The map is on another star system, so nothing around the player is on it. */
+      wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
       body, player, target, heading, sun, change, station,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
@@ -127,11 +145,12 @@ function useCard() {
       signal: !here && !live ? 'none' : fresh ? 'good' : 'rough',
       rows: rowsFor(autoMode ? mode : null, {
         frame: live, heading, speed, height,
+        inside: wormhole && Math.max(0, now - wormhole.since) / 1000,
         distance: distance == null ? null : row('DISTANCE', far(distance)),
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */
@@ -145,12 +164,16 @@ function twoLines(name: string) {
 
 /** Keep the destination and progress centred as a single block, even with wrapped names. */
 function TripPanel({ trip, name }: { trip: Trip | null; name: string | null }) {
-  const lines = twoLines(name || 'Unknown')
+  const lines = twoLines(name || (trip?.wormhole ? 'Wormhole' : 'Unknown'))
   const jumping = trip?.travelling
+  const wormhole = trip?.wormhole
+  // The count goes on between readings.
+  const now = useTick(wormhole ? 250 : 60_000)
   const top = DISC.y - (jumping ? 9 : -14) - (lines.length - 1) * 15
   return (
     <g key={name} className="card-trip card-swap" textAnchor="middle"
       stroke="#020711" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+      {wormhole && name && <text x={DISC.x} y={top - 28} fontSize={14} fontWeight={600} letterSpacing={2} fill="#d9b8ff">WORMHOLE TO</text>}
       {!jumping && <text x={DISC.x} y={top - 28} fontSize={14} fontWeight={600} letterSpacing={2} fill="#7fd3f5">DESTINATION</text>}
       {lines.map((line, i) => (
         <text key={i} x={DISC.x} y={top + i * 30} fontSize={27} fontWeight={600} fill="#fff"
@@ -158,7 +181,7 @@ function TripPanel({ trip, name }: { trip: Trip | null; name: string | null }) {
       ))}
       {jumping && (
         <text x={DISC.x} y={top + (lines.length - 1) * 30 + 43} fontSize={36} fontWeight={600}
-          fill="#8aeaff">{Math.round(trip.progress * 100)}%</text>
+          fill={wormhole ? '#d9b8ff' : '#8aeaff'}>{wormhole ? formatElapsed(Math.max(0, now - wormhole.since) / 1000) : `${jumpPercent(trip.progress)}%`}</text>
       )}
     </g>
   )
@@ -193,6 +216,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
   const air = useOverlayStore((s) => s.showAtmosphere)
   const kind = body.texture ?? 'rocky'
   const heat = useOreHeat(body.id)
+  const finds = useMyFinds(body.id)
   const map = useBodyTexture(kind, body.id, hiRes ? '8k' : 'standard')
   const invalidate = useThree((s) => s.invalidate)
   // Painted maps finish in slices, so look again for a moment after they arrive.
@@ -213,6 +237,8 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {/* Zoomed in on a trail, the ground matters more than the view from orbit. */}
       {air && body.atmosphere && body.haze && <Haze radius={1} color={body.atmosphere} amount={view.scale > DISC.r * 3 ? body.haze * 0.4 : body.haze} />}
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
+      {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
+      {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       {sun && <NightShade sun={sun} />}
     </>
   )
@@ -318,22 +344,38 @@ function SunMark({ bearing, up }: { bearing: number; up: boolean }) {
  * The chosen ore, its share here, and its scanner signature for one rock and for each size of cluster.
  * Its colour also rings the globe where its places are not known. Away from any world there is no share to give.
  */
-function OreMark({ bodyId }: { bodyId?: string }) {
+function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round card: stacked up from its bottom left corner. */ corner?: boolean }) {
   const ore = useMappedOre()
   const heat = useOreHeat(bodyId ?? '')
+  const finds = useMyFinds(bodyId ?? '')
   if (!ore) return null
   const absent = bodyId && !heat
+  const x = corner ? -46 : 20
+  const y = corner ? [480, 463, 447] : [66, 84, 99]
   return (
     <>
-      {heat && !heat.zones && <circle className="card-ore-ring" cx={DISC.x} cy={DISC.y} r={164} fill="none" stroke={heat.color} strokeWidth={5} />}
-      <text className="card-ore" x={20} y={66} fontSize={12} fontWeight={600} fill={heat?.color ?? '#a3adb6'}>
+      {heat && !heat.zones && finds.length < ENOUGH && <circle className="card-ore-ring" cx={DISC.x} cy={DISC.y} r={164} fill="none" stroke={heat.color} strokeWidth={5} />}
+      <text className="card-ore" x={x} y={y[0]} fontSize={12} fontWeight={600} fill={heat?.color ?? '#a3adb6'}>
         {absent ? `No ${ore.name}` : heat ? `${ore.name} ${heat.share}%` : ore.name}
       </text>
-      {!absent && ore.signature && <text className="card-signature" x={20} y={84} fontSize={14} fontWeight={700} fill="#fff">{ore.signature}</text>}
+      {!absent && ore.signature && <text className="card-signature" x={x} y={y[1]} fontSize={14} fontWeight={700} fill="#fff">{ore.signature}</text>}
       {!absent && clusterReadings(ore).map((r, i) => (
-        <text key={r.rocks} className="card-signature" x={20} y={99 + i * 13} fontSize={11} fontWeight={600} fill="#c9d2da">×{r.rocks} {r.reading}</text>
+        <text key={r.rocks} className="card-signature" x={x} y={y[2] + i * (corner ? -13 : 13)} fontSize={11} fontWeight={600} fill="#c9d2da">×{r.rocks} {r.reading}</text>
       ))}
     </>
+  )
+}
+
+/** What the last press of the ore hotkeys did. */
+function OreNote() {
+  const note = useOreFinds((s) => s.note)
+  if (!note) return null
+  const width = Math.min(312, note.text.length * 7.4 + 28)
+  return (
+    <g className="card-ore-note">
+      <rect x={DISC.x - width / 2} y={DISC.y - 114} width={width} height={28} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={note.good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
+      <text x={DISC.x} y={DISC.y - 95} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" textLength={width < 312 ? undefined : 296} lengthAdjust="spacingAndGlyphs">{note.text}</text>
+    </g>
   )
 }
 
@@ -387,7 +429,7 @@ const DiscCanvas = memo(function DiscCanvas({ body, station, view }: {
 
 /** A view changes when the subject or readout layout changes, never on a speed or position tick. */
 export function cardSceneKey(card: CardData, station: CardData['station']) {
-  if (card.trip?.travelling) return 'quantum'
+  if (card.trip?.travelling) return card.trip.wormhole ? 'wormhole' : 'quantum'
   return JSON.stringify([station?.name ?? card.body?.id, card.mode,
     card.trip?.travelling, card.trip?.name ?? card.name, card.rows.map(r => r.title)])
 }
@@ -405,7 +447,8 @@ export function cardTransition(from: CardView, to: CardView) {
     if ((onFoot(from.card.mode) && driving(to.card.mode)) ||
         (driving(from.card.mode) && onFoot(to.card.mode))) return 'boarding'
   }
-  if (Boolean(from.card.trip?.travelling) !== Boolean(to.card.trip?.travelling) ||
+  if (Boolean(from.card.trip?.wormhole) !== Boolean(to.card.trip?.wormhole) ||
+      Boolean(from.card.trip?.travelling) !== Boolean(to.card.trip?.travelling) ||
       from.station?.name !== to.station?.name || from.card.body?.id !== to.card.body?.id) return 'disc'
   return undefined
 }
@@ -420,6 +463,7 @@ function useCardScene(next: CardData, showStation: boolean, enabled: boolean) {
   const jumpUntil = useRef(0)
   const subject = station?.name ?? next.body?.id
   const [arrival, setArrival] = useState<string>()
+  const [link, setLink] = useState(false)
   const arriving = enabled && Boolean(arrival && subject === arrival && !next.trip?.travelling)
   const exiting = enabled && visible !== scene && !arriving
     ? cardTransition(last.current, { card: next, station }) : undefined
@@ -440,8 +484,12 @@ function useCardScene(next: CardData, showStation: boolean, enabled: boolean) {
       return
     }
     const timer = window.setTimeout(() => {
-      if (visible === 'quantum') jumpUntil.current = performance.now() + 3000
-      if (scene !== 'quantum' && subject && performance.now() < jumpUntil.current) {
+      const tunnel = visible === 'quantum' || visible === 'wormhole'
+      if (tunnel) {
+        jumpUntil.current = performance.now() + 3000
+        setLink(visible === 'wormhole')
+      }
+      if (scene !== 'quantum' && scene !== 'wormhole' && subject && performance.now() < jumpUntil.current) {
         setArrival(subject)
         jumpUntil.current = 0
       }
@@ -449,7 +497,7 @@ function useCardScene(next: CardData, showStation: boolean, enabled: boolean) {
     }, 240)
     return () => window.clearTimeout(timer)
   }, [scene, visible, enabled, subject, arriving, exiting])
-  return { ...(exiting ? last.current : { card: next, station }), exiting, arriving }
+  return { ...(exiting ? last.current : { card: next, station }), exiting, arriving, link: arriving && link }
 }
 
 /** A supplied fold state runs the renderer in preview mode, independent of live navigation. */
@@ -470,15 +518,23 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const line = useTrail((s) => s.line)
   const fixes = useTrail((s) => s.fixes)
   const side = useOverlayStore(stripSide)
+  const ring = useOverlayStore((s) => s.cardStyle) === 'ring'
   const motion = useOverlayStore((s) => s.cardMotion) || preview
   const hub = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (hub && compact && !placing), motion)
-  const { card, station, exiting, arriving } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
+  const fold = useFold(demo?.folded ?? (hub && compact && !placing), motion, ring ? 1.6 : 1)
+  const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const sun = showSun && !station && !card.trip?.travelling ? card.sun : null
-  const pose = cardMove(fold, side, preview ? 'bottom' : nearEdge(window))
+  const edge = preview ? 'bottom' : nearEdge(window)
+  const along = useWindowStore((s) => s.cardAt)
+  const ringed = ring ? ringPose(fold, preview ? 0.5 : placing ? 0 : along, edge) : null
+  // The round card keeps the globe's place in the rectangle's own units, and bends its readouts itself.
+  const pose = ringed
+    ? { ...cardMove(0, 'off', edge), disc: ringed.video && lerp(0.55, 1, ringed.video), marks: ringed.marks }
+    : cardMove(fold, side, edge)
   const icon = useMarkerIcon()
+  const zone = useZone(preview)
   const markerColor = useOverlayStore((s) => s.markerColor)
   const root = useRef<HTMLDivElement>(null)
   const replay = demo?.replay
@@ -489,7 +545,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     ], { duration: 720, easing: 'cubic-bezier(.2,.75,.25,1)' })
     return () => animation?.cancel()
   }, [replay, reduced])
-  const layout = cardLayout(side)
+  const layout = ringed
+    ? { width: placing ? RING.size : RING.line, height: RING.size, card: { x: ringed.centre.x - DISC.x, y: ringed.centre.y - DISC.y } }
+    : cardLayout(side)
   const box = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
     left: `${(x / layout.width) * 100}%`, top: `${(y / layout.height) * 100}%`,
     width: `${(width / layout.width) * 100}%`, height: `${(height / layout.height) * 100}%`,
@@ -527,7 +585,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const canZoom = Boolean(!preview && !placing && !station && !card.trip?.travelling &&
     fold === 0 && visual.player && bodyId && card.body?.radiusKm)
   const { scale, mode: zoomMode } = useMiniZoom(bodyId, radiusKm, normal.scale,
-    zoomByHeight ? card.radar : undefined, canZoom, motion && !reduced.matches && fold === 0)
+    zoomByHeight ? card.radar : null, canZoom, motion && !reduced.matches && fold === 0)
   const { view, turn } = useMemo(() => {
     const centre = normal.centre.clone()
     if (visual.player) {
@@ -563,6 +621,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     () => (showFixMarkers ? fixes.flatMap((p) => (p.localKm && p.containerId === bodyId ? [toGlobe(p.localKm)] : [])) : []),
     [fixes, bodyId, showFixMarkers],
   )
+  const finds = useMyFinds(bodyId ?? '')
+  const found = useMemo(() => finds.map((f) => toCard(view, toGlobe(f.localKm))).filter((p) => p.front), [finds, view])
   const trail = useMemo(() => stretches.map((run) => arcPath(view, run)).join(''), [stretches, view])
   const dots = useMemo(() => spots.map((p) => toCard(view, p)).filter((p) => p.front), [spots, view])
 
@@ -575,26 +635,36 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const travelling = card.trip?.travelling
   const message = travelling ? null : card.signal === 'none'
     ? ['NO POSITION YET', 'Connect telemetry or use /showlocation']
-    : !card.body && !station && !card.trip && !card.name ? ['OPEN SPACE', 'No route set'] : null
+    : !card.body && !station && !card.trip && !card.name ? card.wrongMap ?? ['OPEN SPACE', 'No route set'] : null
   const showDisc = Boolean(!travelling && (card.body || station) && pose.disc)
   // The game's own destination first, then the one set on our map.
   const heading = travelling || (!message && !card.body && !station)
 
+  // The round card has no corners to hold these, so they sit outside the ring where its box has room.
+  const corner = (x: number, y: number) => (ring ? `translate(${x} ${y})` : undefined)
+  const video = ringed?.video ?? 1
+
   return (
-    <div ref={root} data-folding={fold > 0 || undefined} data-exiting={exiting} data-arriving={arriving || undefined} className={`game-card ${motion ? '' : 'still'}`} role="status" aria-label="Flight card" style={{ aspectRatio: `${layout.width} / ${layout.height}`, transform: pose.slide ? `translateY(${pose.slide * 100}%)` : undefined }}>
+    <div ref={root} data-folding={fold > 0 || undefined} data-exiting={exiting} data-arriving={arriving || undefined} className={`game-card ${ring ? 'round' : ''} ${motion ? '' : 'still'}`} role="status" aria-label="Flight card" style={{ aspectRatio: `${layout.width} / ${layout.height}`, transform: pose.slide ? `translateY(${pose.slide * 100}%)` : undefined }}>
+      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} />}
       <div className="game-card-part" style={box({ ...layout.card, ...CARD })}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="game-card-back" aria-hidden>
-        <path className="card-panel" d={panelPath(pose.panel)} fill="#080c11" fillOpacity={fill * (1 - pose.merged)} stroke="#8d98a3" strokeOpacity={0.55 * (1 - pose.merged)} strokeWidth={1.4} />
+        {ringed
+          ? video > 0 && <circle className="card-plate" cx={DISC.x} cy={DISC.y} r={207.5} fill="#080c11" fillOpacity={fill * video} />
+          : <path className="card-panel" d={panelPath(pose.panel)} fill="#080c11" fillOpacity={fill * (1 - pose.merged)} stroke="#8d98a3" strokeOpacity={0.55 * (1 - pose.merged)} strokeWidth={1.4} />}
         {pose.merged > 0 && <path className="card-whole" d={panelPath(pose.whole)} fill="#080c11" fillOpacity={fill * pose.merged} stroke="#8d98a3" strokeOpacity={0.55 * pose.merged} strokeWidth={1.4} />}
-        {pose.disc > 0 && <circle cx={DISC.x} cy={DISC.y} r={DISC.r * pose.disc} fill="#04080d" />}
+        {pose.disc > 0 && <circle cx={DISC.x} cy={DISC.y} r={DISC.r * pose.disc} fill="#04080d" fillOpacity={Math.min(1, video * 5)} />}
       </svg>
       {/* Keep the renderer warm during quantum travel for the return to a world. */}
       {(card.body || station || travelling) && (
-        <div className="game-card-disc" style={{ visibility: showDisc ? 'visible' : 'hidden', opacity: fold ? Math.min(1, pose.disc * 2) : undefined, transform: `scale(${pose.disc})` }}>
+        <div className="game-card-disc" style={{ visibility: showDisc ? 'visible' : 'hidden', opacity: fold ? Math.min(1, ring ? video * 3 : pose.disc * 2) : undefined, transform: `scale(${pose.disc})`, filter: video > 0 && video < 1 ? `blur(${((1 - video) * 7).toFixed(1)}px) saturate(${(0.2 + video * 0.8).toFixed(2)}) brightness(${(1.7 - video * 0.7).toFixed(2)})` : undefined }}>
           <DiscCanvas body={card.body} station={station} view={view} hidden={!showDisc} />
         </div>
       )}
-      {travelling && pose.disc > 0 && <QuantumWarp motion={motion} />}
+      {travelling && pose.disc > 0 && (card.trip?.wormhole ? <WormholeTunnel motion={motion} /> : <QuantumWarp motion={motion} />)}
+      {/* Out of a wormhole, the far side comes in like a video call connecting. */}
+      {link && <VideoLink />}
+      {video > 0 && video < 1 && <VideoStatic clear={video} scale={pose.disc} />}
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="game-card-front">
         <defs>
           <clipPath id="disc"><circle cx={DISC.x} cy={DISC.y} r={DISC.r} /></clipPath>
@@ -607,7 +677,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             <stop offset="0" stopColor={trailColor} /><stop offset="1" stopColor={trailColor} stopOpacity={0} />
           </linearGradient>
         </defs>
-        {pose.disc > 0 && <g className="card-face card-disc-overlay" opacity={fold ? pose.disc : undefined} transform={fold ? `translate(${DISC.x} ${DISC.y}) scale(${pose.disc}) translate(${-DISC.x} ${-DISC.y})` : undefined}>
+        {pose.disc > 0 && <g className="card-face card-disc-overlay" opacity={fold ? (ring ? pose.marks : pose.disc) : undefined} transform={fold ? `translate(${DISC.x} ${DISC.y}) scale(${pose.disc}) translate(${-DISC.x} ${-DISC.y})` : undefined}>
         {/* A bearing means nothing away from a world. */}
         {!card.body || station || travelling ? (
           <circle cx={DISC.x} cy={DISC.y} r={169} fill="none" stroke="#c9d2da" strokeOpacity={0.75} strokeWidth={1.2} />
@@ -618,28 +688,39 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           </>
         )}
         </g>}
-        {pose.marks > 0 && <g className="card-disc-overlay" opacity={fold ? pose.marks : undefined}>
-        <ChatMark />
-        {zoomMode && <text x={116} y={49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
+        {pose.marks > 0 && <g className={`card-disc-overlay ${ring ? 'card-corners' : ''}`} opacity={fold ? pose.marks : undefined}>
+        <g transform={corner(-66, -35)}><ChatMark /></g>
+        {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? -11 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}
-        {!station && !travelling && <OreMark bodyId={card.body?.id} />}
-        {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <ClimbMark />}
+        {!station && !travelling && <OreMark bodyId={card.body?.id} corner={ring} />}
+        {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <g transform={corner(75, 82)}><ClimbMark /></g>}
         {sun && <SunMark bearing={sun.bearingDeg - turn} up={sun.up} />}
         {sun && (
           <g className="card-sun">
-            <text x={414} y={24} textAnchor="end" fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">LOCAL</text>
-            <text x={414} y={44} textAnchor="end" fontSize={19} fontWeight={600} fill="#fff">{formatClock(sun)}</text>
-            <text x={20} y={380} fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">{sun.up ? 'DARK IN' : 'LIGHT IN'}</text>
-            <text x={20} y={399} fontSize={17} fontWeight={600} fill={sun.up ? '#ffd35a' : '#9db8ff'}>{formatWait(card.change)}</text>
+            {ring ? (
+              <g textAnchor="end" fontWeight={600}>
+                <text x={489} y={-43} fontSize={18} fill="#fff"><tspan fontSize={12} fill="#a3adb6">LOCAL </tspan>{formatClock(sun)}</text>
+                <text x={489} y={-26} fontSize={13} fill={sun.up ? '#ffd35a' : '#9db8ff'}><tspan fontSize={11} fill="#a3adb6">{sun.up ? 'DARK ' : 'LIGHT '}</tspan>{formatWait(card.change)}</text>
+              </g>
+            ) : (
+              <>
+                <text x={414} y={24} textAnchor="end" fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">LOCAL</text>
+                <text x={414} y={44} textAnchor="end" fontSize={19} fontWeight={600} fill="#fff">{formatClock(sun)}</text>
+                <text x={20} y={380} fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">{sun.up ? 'DARK IN' : 'LIGHT IN'}</text>
+                <text x={20} y={399} fontSize={17} fontWeight={600} fill={sun.up ? '#ffd35a' : '#9db8ff'}>{formatWait(card.change)}</text>
+              </>
+            )}
           </g>
         )}
-        <circle className="card-confidence" cx={27} cy={23} r={6.5} fill={dot} />
-        {(!showHint || !hotkey) && <text className="card-confidence" x={DISC.x} y={405}
+        <circle className="card-confidence" cx={ring ? -39 : 27} cy={ring ? -50 : 23} r={6.5} fill={dot} />
+        {ring ? card.position.text.split(' · ').map((part, i) => (
+          <text key={i} className="card-confidence" x={-46} y={-26 + i * 14} fontSize={11.5} fontWeight={600} letterSpacing={0.5} fill={dot}>{part}</text>
+        )) : (!showHint || !hotkey) && <text className="card-confidence" x={DISC.x} y={405}
           textAnchor="middle" fontSize={12} fontWeight={600} letterSpacing={0.7} fill={dot}>
           {card.position.text}
         </text>}
-        <text key={card.mode ?? ''} className="card-swap card-mode" x={42} y={30} fontSize={card.mode ? 18 : 20} fontWeight={600} letterSpacing={0.8} fill="#fff">{card.mode ? MODE_LABELS[card.mode] : 'SC NAV'}</text>
+        <text key={card.mode ?? ''} className="card-swap card-mode" x={ring ? -26 : 42} y={ring ? -43 : 30} fontSize={card.mode ? 18 : 20} fontWeight={600} letterSpacing={0.8} fill="#fff">{card.mode ? MODE_LABELS[card.mode] : 'SC NAV'}</text>
 
         </g>}
         {pose.disc > 0 && <g className="card-disc-overlay" opacity={fold ? pose.marks : undefined}>
@@ -648,6 +729,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           {dots.map((p, i) => (
             <circle key={i} className="card-fix" cx={p.x} cy={p.y} r={5} fill={trailColor} stroke="#04141a" strokeWidth={1.5} />
           ))}
+          {found.map((p, i) => <circle key={i} className="card-find" cx={p.x} cy={p.y} r={3} fill="#fff" stroke="#04141a" strokeWidth={1.2} />)}
           {path && (
             <>
               <path d={path} fill="none" stroke="#00141a" strokeOpacity={0.55} strokeWidth={8} strokeLinecap="round" strokeDasharray="0.1 10.5" />
@@ -712,9 +794,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         )}
 
         </g>}
-        {pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke="#aab4bd" strokeOpacity={0.4 * pose.marks} />}
-        <FoldLines pose={pose} side={side} />
-        {card.rows.map(({ title, value, unit = '', colour }, i) => {
+        {!ring && pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke="#aab4bd" strokeOpacity={0.4 * pose.marks} />}
+        {!ring && <FoldLines pose={pose} side={side} />}
+        {!ring && card.rows.map(({ title, value, unit = '', colour }, i) => {
           const cell = pose.cells[i]
           const goalRow = title === 'DISTANCE'
           const length = value.length + unit.length + (goalRow && card.about ? 2 : 0)
@@ -734,6 +816,10 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             </g>
           )
         })}
+        {/* In the corner of the open card, and beside the last readout once it has folded. */}
+        {!ring && pose.marks > 0 && <g transform="translate(47 345)" opacity={fold ? pose.marks : undefined}><ZoneIcons zone={zone} gap={28} /></g>}
+        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 36} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} gap={27} /></g>}
+        {!preview && pose.marks > 0 && <OreNote />}
         {showHint && hotkey && (
           <g className="game-card-hint" opacity={fold ? pose.marks : undefined}>
             <rect x={DISC.x - 128} y={DISC.y + 148} width={256} height={30} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke="#2ff3f0" strokeOpacity={0.6} />
@@ -742,7 +828,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         )}
       </svg>
       </div>
-      {side !== 'off' && <div className="game-card-part" style={box(layout.strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} /></div>}
+      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(side).strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} /></div>}
     </div>
   )
 }

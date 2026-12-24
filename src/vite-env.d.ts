@@ -10,6 +10,7 @@ export type WindowState = {
   pinned: boolean
   hudMode: boolean
   placing?: boolean
+  cardAt?: number
   onTop: boolean
   maximized?: boolean
   fullscreen?: boolean
@@ -23,6 +24,10 @@ export type ScNavApi = {
   showTitle?: (title: import('./nav/arrival').TitlePresentation) => void
   telemetryForget: () => void
   onTelemetry: (cb: (data: import('../electron/services/telemetry').Feed) => void) => () => void
+  checkUpdate: () => Promise<import('../electron/services/updater').UpdateState>
+  installUpdate: () => Promise<import('../electron/services/updater').UpdateState>
+  openReleases: () => Promise<void>
+  onUpdate: (cb: (state: import('../electron/services/updater').UpdateState) => void) => () => void
   getSettings: () => Promise<OverlaySettings>
   setSettings: (
     partial: SettingsPatch,

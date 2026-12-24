@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { resolvePlaceName, type MapPlace } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
+import { logOre, nextOre } from '@/store/oreFindStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -126,6 +127,8 @@ export function useNativeBridge() {
         const overlay = useOverlayStore.getState()
         if (command === 'toggle-chrome') overlay.toggle('showChrome')
         else if (command === 'toggle-background') overlay.toggle('showBackground')
+        else if (command === 'log-ore') void logOre()
+        else if (command === 'next-ore') void nextOre()
         else if (command === 'toggle-follow') {
           overlay.toggle('followPlayer')
           setHint(useOverlayStore.getState().followPlayer ? 'Following player' : 'Follow off')
@@ -149,6 +152,7 @@ export function useNativeBridge() {
           maximized: s.maximized,
           fullscreen: s.fullscreen,
           placing: s.placing,
+          cardAt: s.cardAt,
         }),
       ),
     )
@@ -159,6 +163,7 @@ export function useNativeBridge() {
         onTop: s.onTop,
         maximized: s.maximized,
         fullscreen: s.fullscreen,
+        cardAt: s.cardAt,
       }),
     )
     void window.scNav.getInteractive().then(setInteractive)

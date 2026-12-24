@@ -1,6 +1,6 @@
 {
   "name": "sc-nav-overlay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "EAC-safe Star Citizen navigation overlay with a realistic Stanton map",
   "main": "dist-electron/main.js",
   "author": "sc-nav-overlay",

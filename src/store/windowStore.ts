@@ -9,6 +9,8 @@ export type WindowStackState = {
   fullscreen: boolean
   /** The flight card preview is open for dragging and resizing. */
   placing: boolean
+  /** Where the round card lies along its window, from 0 at the left end to 1. */
+  cardAt: number
   apply: (s: {
     pinned: boolean
     hudMode: boolean
@@ -16,6 +18,7 @@ export type WindowStackState = {
     maximized?: boolean
     fullscreen?: boolean
     placing?: boolean
+    cardAt?: number
   }) => void
 }
 
@@ -26,6 +29,7 @@ export const useWindowStore = create<WindowStackState>()((set) => ({
   maximized: false,
   fullscreen: false,
   placing: false,
+  cardAt: 0,
   apply: (s) =>
     set((prev) => ({
       pinned: s.pinned,
@@ -34,6 +38,7 @@ export const useWindowStore = create<WindowStackState>()((set) => ({
       maximized: s.maximized ?? prev.maximized,
       fullscreen: s.fullscreen ?? prev.fullscreen,
       placing: s.placing ?? prev.placing,
+      cardAt: s.cardAt ?? prev.cardAt,
     })),
 }))
 

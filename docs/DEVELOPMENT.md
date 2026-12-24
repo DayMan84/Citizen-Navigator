@@ -32,6 +32,8 @@ npm run package
 
 This builds the app and writes `release/Citizen-Navigator-v<version>-win-x64.zip`. Set the version in `package.json` first. The zip holds a folder with `Citizen-Navigator.exe` in it, and users don't need Node.js. Attach the zip to a [new release](https://github.com/DayMan84/Citizen-Navigator/releases/new). The `release` folder is not committed.
 
+- Installed copies look at the latest release and offer to update when its tag, such as `v0.2.0`, is higher than their own version. They only install a file with the exact name that `npm run package` gives it, and check it against the SHA-256 that GitHub lists. Drafts and pre-releases are ignored.
+- An app run from source is never replaced. It links to the releases page instead.
 - The exe is not code signed, so Windows SmartScreen warns about it.
 - Settings are in `%APPDATA%\sc-nav-overlay`, shared with the development version. Bookmarks, notes, markers and display options are kept separately by each, because the development version runs from `localhost`.
 

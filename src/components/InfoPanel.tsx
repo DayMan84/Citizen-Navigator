@@ -2,6 +2,7 @@ import { hasClouds } from '@/map/lushWorld'
 import { OresHere } from '@/components/OreFinder'
 import { useLiveConditions } from '@/hooks/useTelemetry'
 import { useEffect, useMemo, useState } from 'react'
+import { toSurfaceM } from '@/nav/liveNav'
 import { getBody, getBodyPois, formatDistance, distanceMeters, getRenderableBodies, type MapPlace } from '@/data/stanton'
 import { fetchWikiInfo, type WikiInfo } from '@/wiki/starcitizenWiki'
 import { useNavStore } from '@/store/navStore'
@@ -258,7 +259,7 @@ export function InfoPanel() {
 
   const dist =
     player && place
-      ? formatDistance(distanceMeters([player.x, player.y, player.z], currentGlobalPosition(place)))
+      ? formatDistance(toSurfaceM(place, distanceMeters([player.x, player.y, player.z], currentGlobalPosition(place))))
       : null
   const description = placeBlurb(place, wiki)
 

@@ -1,6 +1,6 @@
 /**
  * Ensures the Electron binary is extracted. Some Windows npm setups skip
- * postinstall / fail extract-zip; this falls back to PowerShell Expand-Archive.
+ * postinstall or fail to unpack it, so this downloads and unpacks it again.
  */
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -33,21 +33,8 @@ async function main() {
   fs.rmSync(dist, { recursive: true, force: true })
   fs.mkdirSync(dist, { recursive: true })
 
-  try {
-    const extract = require('extract-zip')
-    await extract(zipPath, { dir: dist })
-  } catch (err) {
-    console.warn('extract-zip failed, using Expand-Archive', err.message)
-    execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-Command',
-        `Expand-Archive -Path '${zipPath.replace(/'/g, "''")}' -DestinationPath '${dist.replace(/'/g, "''")}' -Force`,
-      ],
-      { stdio: 'inherit' },
-    )
-  }
+  // Windows' own tar reads zip files. The extract-zip package can stop part way on newer Node versions without an error.
+  execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-x', '-f', zipPath, '-C', dist], { stdio: 'inherit' })
 
   if (!fs.existsSync(exe)) {
     throw new Error('electron.exe missing after extract')

@@ -1,6 +1,10 @@
 import { ShipMark } from '@/components/ShipMark'
 import { SHIP_ICONS, type ShipIconId } from '@/map/shipIcons'
-import type { CardSettings } from '../../electron/services/cardPlacement'
+import { CARD, RING, STRIP, type CardSettings } from '../../electron/services/cardPlacement'
+import { UpdateStatus } from './UpdatePrompt'
+import { panelPath } from '@/nav/cardFold'
+import { DISC } from '@/nav/globeView'
+import { bandArc, bandPath, onBand, ringPose, shares } from '@/nav/ringFold'
 import { useTrail } from '@/store/trailStore'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { TelemetryPanel } from './Telemetry'
@@ -213,6 +217,8 @@ type HotkeyId =
   | 'miniZoomIn'
   | 'miniZoomOut'
   | 'miniZoomReset'
+  | 'logOre'
+  | 'nextOre'
   | 'toggleAlwaysOnTop'
   | 'showLocation'
 
@@ -226,6 +232,8 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   miniZoomIn: 'Mini map zoom in',
   miniZoomOut: 'Mini map zoom out',
   miniZoomReset: 'Mini map reset zoom',
+  logOre: 'Log the chosen ore here',
+  nextOre: 'Choose the next ore',
   showLocation: 'Paste /showlocation in chat',
 }
 
@@ -320,7 +328,7 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
   const setInteractive = useNavStore((n) => n.setInteractive)
   const interactive = useNavStore((n) => n.interactive)
   const native = Boolean(window.scNav)
-  const [card, setCard] = useState<CardSettings>({ corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off' })
+  const [card, setCard] = useState<CardSettings>({ corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card' })
   // Read again on the way back to the map, since the preview changes size and place.
   useEffect(() => {
     void window.scNav?.getSettings().then((cfg) => cfg.gameCard && setCard(cfg.gameCard))
@@ -375,10 +383,53 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
   )
 }
 
+/** A small drawing of each flight card style, made from the same outlines as the real ones. */
+function StylePreview({ id }: { id: OverlayDisplay['cardStyle'] }) {
+  const ring = id === 'ring'
+  const pose = ringPose(0, 0, 'top')
+  const cuts = shares([1, 1, 1.45, 1.45, 1.45, 1.45, 1, 1])
+  const globe = ring ? { x: pose.centre.x, y: pose.centre.y } : DISC
+  const plate = { fill: '#080c11', stroke: '#8d98a3', strokeWidth: 3 }
+  return (
+    <svg viewBox={ring ? `0 0 ${RING.size} ${RING.size}` : `0 -4 ${CARD.width} ${CARD.height + STRIP.gap + STRIP.row + 8}`} aria-hidden>
+      <defs><radialGradient id={`style-${id}`} cx="0.35" cy="0.3"><stop offset="0" stopColor="#7ec3e6" /><stop offset="0.55" stopColor="#2f6b8f" /><stop offset="1" stopColor="#081827" /></radialGradient></defs>
+      {ring ? (
+        <>
+          <circle cx={globe.x} cy={globe.y} r={208} fill={plate.fill} />
+          <path d={bandPath(pose)} {...plate} />
+          {cuts.map(({ from, to }, i) => {
+            const [a, b] = [onBand(pose, from, 33), onBand(pose, from, -33)]
+            const mid = (from + to) / 2
+            const half = (to - from) * 0.28
+            return (
+              <g key={i} fill="none" strokeLinecap="round">
+                <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={plate.stroke} strokeWidth={3} />
+                <path d={bandArc(pose, mid - half, mid + half)} stroke={i > 1 && i < 6 ? '#fff' : '#8fa3b3'} strokeWidth={i > 1 && i < 6 ? 18 : 11} />
+              </g>
+            )
+          })}
+        </>
+      ) : (
+        <>
+          <path d={panelPath({ x: 0, y: 0, width: CARD.width, height: CARD.height, cut: 20 })} {...plate} />
+          <path d={panelPath({ x: 0, y: CARD.height + STRIP.gap, width: CARD.width, height: STRIP.row, cut: 10 })} {...plate} />
+          <line x1={425} x2={425} y1={23} y2={391} stroke={plate.stroke} strokeWidth={3} />
+          {[0, 1, 2, 3].map((i) => <rect key={i} x={440} y={56 + i * 93} width={118 - (i % 2) * 26} height={22} rx={8} fill="#fff" />)}
+          {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={20 + i * 119} y={CARD.height + 28} width={78} height={14} rx={6} fill="#8fa3b3" />)}
+        </>
+      )}
+      <circle cx={globe.x} cy={globe.y} r={DISC.r} fill={`url(#style-${id})`} />
+      <circle cx={globe.x} cy={globe.y} r={172} fill="none" stroke="#c9d2da" strokeWidth={3} />
+      <path d="M0 -26L18 19L0 10L-18 19Z" transform={`translate(${globe.x} ${globe.y})`} fill="#fff" stroke="#04141a" strokeWidth={3} />
+    </svg>
+  )
+}
+
 const TransitionPreview = lazy(() => import('./TransitionPreview'))
 
 const sections = [
   ['map', 'Map'],
+  ['appearance', 'Appearance'],
   ['mini', 'Mini Map'],
   ['navigation', 'Navigation'],
   ['telemetry', 'Telemetry'],
@@ -621,6 +672,39 @@ export function OverlaySettingsPanel({ section, onSection }: {
         </div>
       </div>
     ),
+    appearance: (
+      <div className="set-columns">
+        <div className="set-col">
+          <PanelSection title="Overlay style" hint="Both show the same information. The change is there the next time you enter game mode.">
+            <div className="style-pick" role="group" aria-label="Overlay style">
+              {(['card', 'ring'] as const).map((id) => (
+                <label key={id} className={s.cardStyle === id ? 'active' : ''}>
+                  <StylePreview id={id} />
+                  <span>
+                    <input type="checkbox" checked={s.cardStyle === id} onChange={() => s.set({ cardStyle: id })} />
+                    {id === 'card' ? 'Rectangle' : 'Circle'}
+                  </span>
+                  <small>{id === 'card' ? 'Map on the left, readouts beside it' : 'Readouts in a ring round the map, which opens into a line'}</small>
+                </label>
+              ))}
+            </div>
+          </PanelSection>
+        </div>
+        <div className="set-col">
+          {s.cardStyle === 'card' && (
+            <PanelSection title="Telemetry location" hint="Where the extra readouts sit beside the card. Choose which ones under Mini Map.">
+              <div className="ovl-chips" role="group" aria-label="Telemetry location">
+                {(['off', 'top', 'bottom', 'left', 'right'] as const).map((id) => (
+                  <button key={id} type="button" aria-pressed={s.infoSide === id} className={`ovl-chip ${s.infoSide === id ? 'active' : ''}`} onClick={() => s.set({ infoSide: id })}>
+                    {id}
+                  </button>
+                ))}
+              </div>
+            </PanelSection>
+          )}
+        </div>
+      </div>
+    ),
     mini: (
       <div className="set-columns">
         <div className="set-col">
@@ -636,7 +720,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               {testing && <Suspense fallback={<small>Loading preview...</small>}>
                 <TransitionPreview onClose={() => setTesting(false)} />
               </Suspense>}
-              <Toggle label="Compact at stations" k="compactAtHubs" hint="On foot at a station or main city, the card folds after the title fades. It opens when you take control of a ship or vehicle, or leave the area" />
+              <Toggle label="Compact at stations" k="compactAtHubs" hint="Landed or on foot at a station or main city, the card folds after the title fades. It opens when you take off, drive a vehicle or leave the area" />
             </div>
           </PanelSection>
 
@@ -668,23 +752,21 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
         </div>
         <div className="set-col">
-          <PanelSection title="Card readouts" hint="Extra information beside the flight card. Needs game telemetry.">
-            <div className="ovl-row">
-              <span>Placement</span>
-              <div className="ovl-chips">
-                {(['off', 'top', 'bottom', 'left', 'right'] as const).map((id) => (
-                  <button key={id} type="button" className={`ovl-chip ${s.infoSide === id ? 'active' : ''}`} onClick={() => s.set({ infoSide: id })}>
-                    {id}
-                  </button>
-                ))}
+          <PanelSection title="Card readouts" hint={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : 'beside the flight card'}. Needs game telemetry.`}>
+            {s.cardStyle === 'card' && (
+              <div className="ovl-row">
+                <span>{s.infoSide === 'off' ? 'Ship and air readouts are hidden' : `Shown on the ${s.infoSide}`}</span>
+                <button type="button" className="ovl-chip" onClick={() => select('appearance')}>Change location</button>
               </div>
-            </div>
+            )}
             <div className="ovl-grid">
               <Toggle label="Ship model" k="infoShip" />
               <Toggle label="Temperature" k="infoTemperature" />
               <Toggle label="Air quality" k="infoAir" />
               <Toggle label="Pressure" k="infoPressure" />
               <Toggle label="Outside air density" k="infoDensity" hint="The one outside air reading the game gives while you fly" />
+              <Toggle label="Armistice icon" k="showArmistice" hint="Green bullets where weapons can be used. Red and crossed out in an armistice zone" />
+              <Toggle label="System control icon" k="showLaw" hint="The emblem of whoever polices the place, or a grey skull in uncontrolled space" />
               <Toggle label="Climb / sink rate" k="showClimb" hint="In the bottom right corner of the card's map" />
               <Toggle label="Station view" k="showStation" hint="At a space station, the card shows the station and its name instead of the globe" />
             </div>
@@ -929,6 +1011,11 @@ export function OverlaySettingsPanel({ section, onSection }: {
               </div>
             </div>
             {!native && <p className="muted">Window placement needs the desktop app.</p>}
+          </PanelSection>
+
+          <PanelSection title="App updates" hint="Looks for a newer version on GitHub at startup, and asks before installing it.">
+            <Toggle label="Check for updates" k="checkUpdates" />
+            <UpdateStatus />
           </PanelSection>
 
           <PanelSection title="Arrival titles">

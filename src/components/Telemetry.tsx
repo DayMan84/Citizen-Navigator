@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { PanelSection } from './PanelSection'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useNavStore } from '@/store/navStore'
+import { useOverlayStore } from '@/store/overlayStore'
 import { formatDistance } from '@/data/stanton'
 import { airSource, conditions, fuelStop } from '@/nav/telemetry'
 import { formatEta } from '@/nav/liveNav'
@@ -28,6 +29,7 @@ function location(f: Frame) { return f.locations.map(p => p.name || p.id).join('
 
 export function TelemetryPanel() {
   const t = useTelemetry()
+  const autoSystem = useOverlayStore(s => s.autoSystem)
   const [key,setKey] = useState('')
   const f = t.frame, i = f?.flight, q = f?.qt
   const plan = useNavStore(s => s.qtPlan)
@@ -82,7 +84,7 @@ export function TelemetryPanel() {
           </div>}
           <small>Enable Game Telemetry in Comms. The passphrase is saved encrypted on this computer once it works, and the overlay reconnects by itself. Use /showlocation for a precise fix.</small>
           <label><input type="checkbox" checked={t.hud} onChange={e => useTelemetry.setState({ hud: e.target.checked })}/> Flight instruments in navigation HUD</label>
-          <label><input type="checkbox" checked={t.autoSystem} onChange={e => useTelemetry.setState({ autoSystem: e.target.checked })}/> Switch systems automatically (clears route)</label>
+          <label><input type="checkbox" checked={autoSystem} onChange={e => useOverlayStore.getState().set({ autoSystem: e.target.checked })}/> Follow me to other star systems (arriving in one clears a route in the last)</label>
         </div>
       </PanelSection>
       <PanelSection title="Recordings & history">

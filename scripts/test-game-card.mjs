@@ -7,7 +7,7 @@ import test from 'node:test'
 const root = path.resolve(import.meta.dirname, '..')
 const { outputFiles } = await build({
   stdin: {
-    contents: "export * from './src/nav/globeView'; export { advance } from './src/nav/telemetry'; export { surfaceBearingDeg } from './src/nav/frames'; export { Vector3 } from 'three'",
+    contents: "export * from './src/nav/globeView'; export * from './src/nav/miniZoom'; export { advance } from './src/nav/telemetry'; export { surfaceBearingDeg } from './src/nav/frames'; export { Vector3 } from 'three'",
     resolveDir: root, loader: 'ts',
   },
   bundle: true, write: false, platform: 'node', format: 'cjs', alias: { '@': path.join(root, 'src') },
@@ -113,4 +113,62 @@ test('zoomed-in waypoints retain their bearing at the edge of the mini map', () 
     assert.ok(Math.hypot(edge.x - x, edge.y - y) < r)
     assert.ok(Math.abs((edge.x - x) / (edge.y - y) + 0.75) < 1e-6)
   }
+})
+
+/** Flies for a while with radar read five times a second, and gives the zoom on every frame. */
+function zooming(seconds, radarAt, { steadied = true } = {}) {
+  const radius = 529.5, whole = m.DISC.r - 1
+  const steady = new m.SteadyHeight()
+  let goal = m.heightScale(radarAt(0.6), radius), radar
+  const glide = new m.Glide(goal), out = []
+  for (let ms = 0; ms < seconds * 1000; ms += 10) {
+    if (ms % 200 === 0) {
+      radar = radarAt(ms / 1000)
+      const height = steadied ? steady.update(radar, ms) ?? undefined : radar
+      const wanted = m.heightScale(height, radius) ?? whole
+      goal = steadied ? m.settledGoal(goal, wanted) : wanted
+    }
+    // The zoom before this was a plain ease towards the latest reading.
+    if (steadied) glide.step(goal, 10, 2.5)
+    else glide.scale *= Math.exp(Math.log(goal / glide.scale) * (1 - Math.exp(-10 / 115)))
+    out.push(glide.scale)
+  }
+  // Times the zoom turned round by more than you could overlook.
+  let turns = 0, way = 0, edge = out[0]
+  for (const v of out) {
+    const moved = Math.log(v / edge)
+    if (Math.sign(moved) === way || !way) { if (way || Math.abs(moved) > 0.03) { way = Math.sign(moved); edge = v } }
+    else if (Math.abs(moved) > 0.03) { turns++; way = -way; edge = v }
+  }
+  return { out, turns }
+}
+const rough = (t) => 160 * Math.sin(t * 2.1) + 90 * Math.sin(t * 5.3 + 1) + 60 * Math.sin(t * 9.7)
+test('height zoom holds still over rough ground and through missed readings', () => {
+  const level = (t) => ((Math.round(t * 5) + 11) % 23 < 2 ? -1 : 1200 + rough(t))
+  const before = zooming(60, level, { steadied: false }), now = zooming(60, level)
+  assert(before.turns > 50, String(before.turns))
+  assert(now.turns <= 4, String(now.turns))
+  assert(Math.max(...now.out) / Math.min(...now.out) < 1.25)
+})
+test('descending is one smooth zoom in that ends at the right range', () => {
+  const down = (t) => ((Math.round(t * 5) + 9) % 19 === 0 ? undefined : Math.max(100, 12000 - 200 * t) + rough(t) / 4)
+  const { out, turns } = zooming(75, down)
+  assert.equal(turns, 0)
+  assert(Math.abs(Math.log(out.at(-1) / m.heightScale(100, 529.5))) < 0.15)
+  // No step from one frame to the next that could be seen as a jump.
+  for (let i = 1; i < out.length; i++) assert(Math.abs(Math.log(out[i] / out[i - 1])) < 0.012)
+})
+test('a long gap in the radar lets go of the height, and a zoom never overshoots', () => {
+  const steady = new m.SteadyHeight()
+  assert(Math.abs(steady.update(500, 0) - 500) < 1e-6)
+  assert(Math.abs(steady.update(undefined, 4000) - 500) < 1e-6)
+  assert.equal(steady.update(-1, 6000), null)
+  const glide = new m.Glide(100)
+  let there = false
+  for (let i = 0; i < 1000 && !there; i++) { there = glide.step(800, 16, 2.5); assert(glide.scale <= 800.0001) }
+  assert(there && glide.scale === 800)
+})
+test('the zoom takes the same time at any frame rate', () => {
+  const after = (ms) => { const g = new m.Glide(100); for (let t = 0; t < 1200; t += ms) g.step(800, ms, 2.5); return g.scale }
+  for (const ms of [10, 40, 100, 200]) assert(Math.abs(after(ms) / after(5) - 1) < 1e-6, String(ms))
 })

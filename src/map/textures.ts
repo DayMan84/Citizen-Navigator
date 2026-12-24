@@ -282,12 +282,27 @@ function paintFor(seedKey: string, kind: string): BodyPaint {
 /**
  * Build an equirectangular-style surface map with continents / oceans where relevant.
  */
-export function getBodyTexture(kind: string, seedKey: string): THREE.CanvasTexture {
-  if (kind === 'lush') return lushSurfaceTexture()
+/** Longest stretch of painting before the page gets to do anything else. */
+const PAINT_SLICE_MS = 8
+const painting = new Map<string, Promise<THREE.CanvasTexture>>()
+let lastPaint: Promise<unknown> = Promise.resolve()
+
+/** Painted surface for a world without a picture. Painted one at a time, as a whole system of them takes seconds. */
+export function getBodyTexture(kind: string, seedKey: string): Promise<THREE.CanvasTexture> {
+  if (kind === 'lush') return Promise.resolve(lushSurfaceTexture())
   const key = `${kind}:${seedKey}:v3`
   const hit = cache.get(key)
-  if (hit) return hit
+  if (hit) return Promise.resolve(hit)
+  let job = painting.get(key)
+  if (!job) {
+    job = lastPaint.then(() => paintBody(kind, seedKey, key)).finally(() => painting.delete(key))
+    painting.set(key, job)
+    lastPaint = job.catch(() => {})
+  }
+  return job
+}
 
+async function paintBody(kind: string, seedKey: string, key: string): Promise<THREE.CanvasTexture> {
   const size = 512
   const canvas = document.createElement('canvas')
   canvas.width = size
@@ -305,7 +320,12 @@ export function getBodyTexture(kind: string, seedKey: string): THREE.CanvasTextu
   const waterLevel = paint.waterLevel
   const contScale = paint.continentScale ?? 3
 
+  let pause = performance.now() + PAINT_SLICE_MS
   for (let y = 0; y < size; y++) {
+    if (performance.now() >= pause) {
+      await new Promise((resolve) => setTimeout(resolve, 4))
+      pause = performance.now() + PAINT_SLICE_MS
+    }
     for (let x = 0; x < size; x++) {
       const u = x / size
       const v = y / size
@@ -560,10 +580,9 @@ export function useBodyTexture(kind: string, bodyId: string, detail: TextureDeta
         setMap(tex)
         return
       }
-      // Defer the CPU-heavy procedural paint so it never blocks first paint.
-      window.setTimeout(() => {
-        if (!cancelled) setMap(getBodyTexture(kind, bodyId))
-      }, 0)
+      void getBodyTexture(kind, bodyId).then((painted) => {
+        if (!cancelled) setMap(painted)
+      })
     })
     return () => {
       cancelled = true

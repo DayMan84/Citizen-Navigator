@@ -10,6 +10,7 @@ const FADE_MS = 450
 
 export function LoadingSplash() {
   const ready = useNavStore((s) => s.ready)
+  const interactive = useNavStore((s) => s.interactive)
   const systemId = useSystemStore((s) => s.systemId)
   const dataNote = useNavStore((s) => s.dataNote)
   const { itemsLoaded, itemsTotal, texturesIdle, firstFrame } = useLoadProgress()
@@ -34,7 +35,8 @@ export function LoadingSplash() {
     return () => window.clearTimeout(t)
   }, [phase])
 
-  if (phase === 'done') return null
+  // In game mode the map is not drawn, so its first frame would never come, and the flight card does not need it.
+  if (phase === 'done' || !interactive) return null
 
   const texFrac = itemsTotal ? itemsLoaded / itemsTotal : texturesDone ? 1 : 0
   const progress = (ready ? 0.3 : 0) + Math.min(texFrac, 1) * 0.5 + (firstFrame ? 0.2 : 0)

@@ -30,6 +30,8 @@ export type OverlaySettings = {
     miniZoomIn: string
     miniZoomOut: string
     miniZoomReset: string
+    logOre: string
+    nextOre: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -43,7 +45,7 @@ export type SettingsPatch = Partial<Omit<OverlaySettings, 'gameCard'>> & { gameC
 const DEFAULTS: OverlaySettings = {
   bounds: null,
   hudBounds: null,
-  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off' },
+  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card' },
   alwaysOnTop: false,
   gameLogPath: '',
   hotkeys: {
@@ -56,6 +58,8 @@ const DEFAULTS: OverlaySettings = {
     miniZoomIn: 'CommandOrControl+Alt+PageUp',
     miniZoomOut: 'CommandOrControl+Alt+PageDown',
     miniZoomReset: 'CommandOrControl+Alt+Home',
+    logOre: 'CommandOrControl+Alt+O',
+    nextOre: 'CommandOrControl+Alt+I',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

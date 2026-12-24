@@ -1,8 +1,8 @@
 import type { Frame } from '../../electron/services/telemetry'
 import type { PlayerFix } from '@/store/navStore'
-import { getAllPlaces, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
+import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { SYSTEM_IDS } from '@/data/systems'
-import { containerForPoint, currentGlobalPosition, globalToLocalKm, localKmToGlobal } from './frames'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal } from './frames'
 
 import { groundHeight, TerrainMatch, type Grid } from './terrainMatch'
 
@@ -60,9 +60,38 @@ export function currentSystem(f: Frame) {
   return SYSTEM_IDS.find(id => names.includes(id))
 }
 
+type SystemView = {
+  map: string
+  /** Card mode, where the map cannot be browsed. */
+  inGame: boolean
+  hasRoute: boolean
+}
+
+/**
+ * Keeps the map on the star system the player is in. Arriving somewhere new always moves it. Otherwise it only
+ * moves on the flight card, so other systems can be browsed, and never drops a route planned in one of them.
+ */
+export class SystemFollower {
+  private last?: string
+  /** The system to change the map to, if any. */
+  update(detected: ReturnType<typeof currentSystem>, { map, inGame, hasRoute }: SystemView) {
+    if (!detected) return
+    const arrived = detected !== this.last
+    this.last = detected
+    return detected !== map && (arrived || (inGame && !hasRoute)) ? detected : undefined
+  }
+}
+
 /** World the player is on or near, from the game's own location list. */
 export function currentWorld(f: Frame) {
-  return [...f.locations].reverse().map(resolve).find(p => p?.kind === 'planet' || p?.kind === 'moon')
+  const places = [...f.locations].reverse().map(resolve)
+  const world = places.find(p => p?.kind === 'planet' || p?.kind === 'moon')
+  if (world) return world
+  // Inside a city or outpost the game may leave its world out. Stations above one are not on it.
+  for (const p of places) {
+    const on = p?.localKm && p.containerId ? getBody(p.containerId) : undefined
+    if (on && (on.kind === 'planet' || on.kind === 'moon') && isSurfaceOffset(p!.localKm!, on)) return on
+  }
 }
 
 /** Live conditions for one world. Null for every world except the one the player is at. */
@@ -105,7 +134,57 @@ export function advance(local: Vec, i: NonNullable<Frame['flight']>, dt: number)
 export type Confidence = 'FIXED' | 'TRACKING' | 'ESTIMATED' | 'QUANTUM' | 'APPROXIMATE' | 'LOST'
 export type Result = { course?: number; confidence: Confidence; pos?: Vec; progress?: number; drift?: number }
 
+/**
+ * Direction of travel in open space, where the game reports a speed but no heading or altitude.
+ * It comes from two fixes, and only if they are as far apart as the ship has flown between them.
+ */
+class SpaceCourse {
+  private from?: Vec
+  private flown = 0
+  private clock?: number
+  private ship?: string
+  private way?: Vec
+  /** Share of the distance flown that the estimate may be out by. */
+  error = 0
+  /** Metres flown since the frame before, for every frame whether or not a position is known. */
+  step(f: Frame) {
+    const now = f.gameAt ?? f.at
+    const dt = this.clock == null ? 0 : (now-this.clock)/1000
+    this.clock = now
+    if (!f.actor || f.reset || !f.flight || f.flight.speed < 0 || f.qt?.state === 4 || f.ship !== this.ship || dt < 0 || dt > 1.5) {
+      this.ship = f.ship
+      this.from = this.way = undefined
+      return 0
+    }
+    const metres = f.flight.speed*dt
+    this.flown += metres
+    return metres
+  }
+  fix(pos: Vec, speed: number) {
+    const gap = this.from && pos.map((v,k) => v-this.from![k]) as Vec
+    const apart = gap ? Math.hypot(...gap) : 0
+    const miss = Math.abs(apart-this.flown)
+    // Half a second of slack, as a fix and a frame are never taken at quite the same moment.
+    const straight = gap && apart > 100 && miss < this.flown*0.1+speed*0.5
+    this.way = straight ? gap.map(v => v/apart) as Vec : undefined
+    this.error = straight ? 0.05+miss/apart : 0
+    this.from = pos
+    this.flown = 0
+  }
+  move(pos: Vec, metres: number) {
+    return this.way && pos.map((v,k) => v+this.way![k]*metres) as Vec
+  }
+}
+
+/** Slower than this, a ship is hovering in place. */
+export const HOVER_MPS = 2
+/** Slower than this, a ship that could be going any way has not gone far, so its last spot still means something. */
+const CREEP_MPS = 30
+/** How far it may have gone before that spot is given up. */
+const CREEP_M = 1000
+
 export class Tracker {
+  private space = new SpaceCourse()
   private pos?: Vec
   private last = 0
   private anchor = 0
@@ -118,6 +197,8 @@ export class Tracker {
   private altitude?: number
   private heading?: number
   private uncertainty = 0
+  /** Milliseconds spent moving since the fix. Hovering does not wear a position out. */
+  private moving = 0
   // Only the latest correction and a smoothed fractional error survive between fixes.
   private errorRate = 0.025
   private correction?: number
@@ -147,12 +228,13 @@ export class Tracker {
     this.match = this.held = this.lastCoursePoint = undefined
     this.terrainOnly = this.parked = false
     this.forgetCalibration()
-    this.anchor = 0
+    this.anchor = this.moving = 0
     this.blockedAt = at
     this.last = 0
   }
   update(f: Frame, fix: PlayerFix | null, target?: MapPlace): Result {
     const now = f.at
+    const flown = this.space.step(f)
     const fallback: Result = { confidence: f.locations.length ? 'APPROXIMATE' : 'LOST' }
     if (!f.actor || f.reset || (this.last && now - this.last > 1500)) this.reset(now)
     if (!f.actor || f.reset) return fallback
@@ -188,10 +270,11 @@ export class Tracker {
         }
       }
       this.canCompare = Boolean(usable)
+      this.space.fix(measured,flight?.speed ?? 0)
       this.pos = measured
       this.anchor = fix.at
       this.last = now
-      this.distance = this.uncertainty = this.verticalVariance = this.verticalResidual = 0
+      this.moving = this.distance = this.uncertainty = this.verticalVariance = this.verticalResidual = 0
       this.sessionShip = f.ship
       this.world = world?.id
       this.held = this.lastCoursePoint = undefined
@@ -229,6 +312,22 @@ export class Tracker {
     }
     if (this.jump) { this.reset(now); return fallback }
     const i = f.flight
+    const hovering = !!i && !i.landed && i.speed >= 0 && i.speed < HOVER_MPS
+    if (!fresh && !hovering) this.moving += dt*1000
+    // Which way a creeping ship goes is not always known, but how far it can have gone is.
+    const creeping = !!i && !i.landed && i.speed >= 0 && i.speed < CREEP_MPS && this.uncertainty+flown < CREEP_M
+    if (!fresh && i && i.altitude == null && !i.landed && this.moving < 120000 && this.sessionShip === f.ship) {
+      const course = hovering ? undefined : this.space.move(this.pos,flown)
+      const next = course ?? (hovering || creeping ? this.pos : undefined)
+      if (next) {
+        this.pos = next
+        this.uncertainty += course ? flown*this.space.error + dt*0.5 : flown
+        // Ready to carry on over the ground once the game reports an altitude.
+        this.world = containerForPoint(next)?.id
+        this.held = this.heading = this.altitude = this.match = undefined
+        return { pos:next, drift:this.uncertainty, confidence:hovering && this.uncertainty <= 250 ? 'TRACKING' : 'ESTIMATED' }
+      }
+    }
     const body = containerForPoint(this.pos)
     const named = currentWorld(f)
     if (!body || !i || body.id !== this.world || (named && named.id !== body.id) ||
@@ -258,7 +357,21 @@ export class Tracker {
       this.pos = localKmToGlobal(local,body,now)
       return { pos:this.pos, drift:this.uncertainty, confidence:this.uncertainty>250?'ESTIMATED':'TRACKING' }
     }
-    if (this.parked || i.landed || now-this.anchor > 120000 || this.distance > 50000) {
+    // Mining is minutes of hovering, often decoupled. Hold the spot over the turning ground.
+    if (!this.parked && !this.match && !this.terrainOnly && (hovering || (creeping && i.coupled !== true))) {
+      const rise = i.altitude-(this.altitude ?? i.altitude)
+      if (Math.abs(rise) <= flown+40) {
+        const r = Math.hypot(...local)
+        this.held = local.map(v => v*(r+rise/1000)/r) as Vec
+        this.altitude = i.altitude
+        this.heading = i.heading
+        this.distance += flown
+        this.uncertainty += flown
+        this.pos = localKmToGlobal(this.held,body,now)
+        return { pos:this.pos, drift:this.uncertainty, confidence:this.uncertainty>250?'ESTIMATED':'TRACKING' }
+      }
+    }
+    if (this.parked || i.landed || this.moving > 120000 || this.distance > 50000) {
       this.reset(now)
       return fallback
     }
@@ -299,6 +412,6 @@ export class Tracker {
       Math.abs(vertical-i.climb*dt)*0.2 + dt*0.5
     const drift = blind ? Math.max(50,this.distance*0.35) : this.uncertainty
     return { pos:this.pos, drift, course:blind ? match?.course : undefined,
-      confidence:blind || drift > 250 || now-this.anchor > 30000 ? 'ESTIMATED' : 'TRACKING' }
+      confidence:blind || drift > 250 || this.moving > 30000 ? 'ESTIMATED' : 'TRACKING' }
   }
 }

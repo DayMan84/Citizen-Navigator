@@ -29,11 +29,13 @@ import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 import { startTrail } from '@/store/trailStore'
+import { startOreFinds } from '@/store/oreFindStore'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
 import { CardPlacer } from '@/components/CardPlacer'
+import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
 type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'display' | 'overlay'
@@ -77,6 +79,7 @@ export default function App() {
   useTelemetryBridge()
   useArrivalTitles()
   useEffect(startTrail, [])
+  useEffect(startOreFinds, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -106,9 +109,10 @@ export default function App() {
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
+  const shape = useOverlayStore((s) => s.cardStyle)
   useEffect(() => {
-    void window.scNav?.setSettings?.({ gameCard: { strip } })
-  }, [strip])
+    void window.scNav?.setSettings?.({ gameCard: { strip, shape } })
+  }, [strip, shape])
   const [mapHotkey, setMapHotkey] = useState('Ctrl+Shift+N')
   useEffect(() => {
     if (!inGame) return
@@ -259,6 +263,7 @@ export default function App() {
       </div>
       {interactive && <MarkerEditor />}
       <LoadingSplash />
+      <UpdatePrompt />
     </div>
   )
 }

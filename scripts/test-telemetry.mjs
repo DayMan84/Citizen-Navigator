@@ -132,6 +132,16 @@ test('a jump shows where it goes, how far along it is and the real speed', () =>
   assert.equal(at(8000,{state:4}).travelling,true)
   assert.equal(at(9000,{state:1}),null)
 })
+test('a jump under way never reads 100%',()=>{
+  const { jumpPercent, TripMeter } = mod.exports
+  assert.deepEqual([0,.29,.46,.994,.9951,.99999,1].map(jumpPercent),[0,29,46,99,99,99,99])
+  // The game can report nothing left to go while the drive is still running.
+  const meter = new TripMeter(), at = (at,remaining) => meter.update({at,locations:[],qt:{state:4,target:{id:'',name:'Hurston'},remaining}})
+  at(0,4e10)
+  assert.equal(jumpPercent(at(1000,1e8).progress),99)
+  assert.equal(jumpPercent(at(2000,0).progress),99)
+  assert.equal(meter.update({at:3000,locations:[],qt:{state:0}}),null)
+})
 test('jump points match by either end', async () => {
   const { resolve } = mod.exports
   const load = async (id) => {
@@ -180,10 +190,11 @@ test('the card folds at stations and cities, once the title is over', () => {
   assert.equal(at(21,base),true)
   assert.equal(at(22,port),true)
   assert.equal(at(30,base),true)
-  assert.equal(at(32.1,base),false)
+  assert.equal(at(39.9,base),true)
+  assert.equal(at(40,base),false)
   // Back again with no title this time: only the usual wait.
-  assert.equal(at(40,port),false)
-  assert.equal(at(46.6,port),true)
+  assert.equal(at(40.1,port),false)
+  assert.equal(at(46.7,port),true)
   // A jump opens it at once, and the place it reports early does not fold it.
   assert.equal(at(47,port,0,4),false)
   assert.equal(at(60,port,0,4),false)
@@ -204,6 +215,66 @@ test('the card folds at stations and cities, once the title is over', () => {
     assert.equal(at(33,port),true)
     assert.equal(at(34,port,0,0,vehicle),false)
   }
+})
+test('a busy menu that stops the readings does not open the card', () => {
+  const { HubFold } = mod.exports
+  const names = ['Stanton System','Stanton','Hurston','Lorville']
+  const fold = new HubFold()
+  const at = (s,places=names,actor=true,vehicle) => fold.update({...frame,vehicle,flight:undefined,locomotion:1,actor,at:s*1000,qt:undefined,locations:places.map(name => ({id:'',name}))},6000,0)
+  assert.equal(at(0),true)
+  // Searching the lift: no place, then no player, then nothing at all for a while.
+  for (const t of [10,12,15]) assert.equal(at(t,[]),true)
+  for (const t of [16,20,29]) assert.equal(at(t,[],false),true)
+  assert.equal(at(31),true)
+  assert.equal(at(55),true)
+  // Gone for good.
+  assert.equal(at(84,[]),true)
+  assert.equal(at(85.1,[]),false)
+  // Taking off still opens it at once.
+  assert.equal(at(90),false)
+  assert.equal(at(97),true)
+  assert.equal(at(97.2,names,true,1),false)
+  fold.open()
+  assert.equal(fold.folded,false)
+})
+test('the card folds in a ship landed at a station or city, and opens on takeoff', () => {
+  const { HubFold } = mod.exports
+  const base = ['Stanton System','Stanton','Hurston'], port = [...base,'Everus Harbor']
+  const run = () => {
+    const fold = new HubFold()
+    return (s,names,{landed=true,vehicle=1,locomotion=3,titleEnds=0,state}={}) => fold.update({...frame,vehicle,locomotion,actor:true,at:s*1000,
+      flight:vehicle == null ? undefined : {...frame.flight,landed},qt:state && {state},locations:names.map(name => ({id:'',name}))},6000,titleEnds*1000)
+  }
+  for (const place of [port,[...base,'Lorville']]) {
+    const at = run()
+    assert.equal(at(0,base,{landed:false}),false)
+    // The title shows on the way in. Folding waits for touchdown, and for it to last.
+    assert.equal(at(1,place,{landed:false}),false)
+    assert.equal(at(30,place,{landed:false}),false)
+    assert.equal(at(31,place),false)
+    assert.equal(at(32,place,{landed:false}),false)
+    assert.equal(at(33,place),false)
+    assert.equal(at(34.5,place),false)
+    assert.equal(at(35.1,place),true)
+    // Out of the seat, walking about, back in the seat and the ship: still folded.
+    for (const [i,o] of [{vehicle:undefined},{vehicle:undefined,locomotion:1},{vehicle:undefined,locomotion:1},{vehicle:undefined},{}].entries()) assert.equal(at(40+i*5,place,o),true,String(i))
+    assert.equal(at(70,place,{landed:false}),false)
+  }
+  // Down before the title is over: it waits for that.
+  let at = run()
+  at(0,base,{landed:false}); at(1,port)
+  assert.equal(at(5,port),false)
+  assert.equal(at(8,port,{titleEnds:13}),false)
+  assert.equal(at(13.1,port,{titleEnds:13}),true)
+  // Landed on open ground, a ground vehicle in a city and a jump all leave it open.
+  at = run(); at(0,base)
+  assert.equal(at(60,base),false)
+  at = run(); at(0,base); at(1,port,{vehicle:2})
+  assert.equal(at(60,port,{vehicle:2}),false)
+  at = run(); at(0,base); at(1,port,{state:4})
+  assert.equal(at(60,port,{state:4}),false)
+  // Starting the overlay while already landed there needs no wait.
+  assert.equal(run()(0,port),true)
 })
 test('each situation has its mode, and its own readouts', () => {
   const { modeOf, rowsFor, Settled } = mod.exports
@@ -407,4 +478,41 @@ test('duplicate or missing telemetry freezes motion, expires the last point and 
     else global.window=previous
   }
   assert(cleared && !send)
+})
+test('the map follows the player between star systems, but leaves browsing and planned routes alone', () => {
+  const { SystemFollower } = mod.exports
+  const f = new SystemFollower()
+  const card = { inGame:true, hasRoute:false }, browsing = { inGame:false, hasRoute:false }
+  // Mining in Pyro, a gap in the jump tunnel, then out in Stanton with a route left over.
+  assert.equal(f.update('pyro',{map:'pyro',...card}),undefined)
+  assert.equal(f.update(undefined,{map:'pyro',...card}),undefined)
+  assert.equal(f.update('stanton',{map:'pyro',...card,hasRoute:true}),'stanton')
+  assert.equal(f.update('stanton',{map:'stanton',...card}),undefined)
+  // Looking at Nyx on the map stays put, until going back to the card.
+  assert.equal(f.update('stanton',{map:'nyx',...browsing}),undefined)
+  assert.equal(f.update('stanton',{map:'nyx',...card}),'stanton')
+  // A route planned in Pyro is kept, also on arrival.
+  assert.equal(f.update('stanton',{map:'pyro',...card,hasRoute:true}),undefined)
+  assert.equal(f.update('pyro',{map:'pyro',...card,hasRoute:true}),undefined)
+  // Starting the overlay with last night's map.
+  assert.equal(new SystemFollower().update('stanton',{map:'pyro',...browsing}),'stanton')
+})
+
+test('standing in a city hangar is on foot, not aboard a ship', async () => {
+  const { loadSystemDump, modeOf, currentWorld, currentStation } = mod.exports
+  const original = global.fetch
+  const dump = createRequire(import.meta.url)('../public/data/systems/stanton.json')
+  global.fetch = async () => ({ok:true,json:async () => dump})
+  try { await loadSystemDump('stanton') } finally { global.fetch = original }
+  const indoors = {temperature:21,pressure:1,breathable:true,radiation:0,gravity:1}
+  const at = (...names) => ({...frame,actor:true,vehicle:undefined,flight:undefined,qt:undefined,locomotion:1,air:indoors,
+    locations:['Stanton System','Stanton',...names].map(name => ({id:'',name}))})
+  for (const names of [['Hurston','Lorville'],['Hurston','Lorville','Hangar'],['Lorville','Hangar'],['Lorville']]) {
+    assert.equal(modeOf(at(...names),false),'foot-planet',names.join())
+    assert.equal(currentWorld(at(...names)).id,'hurston')
+  }
+  // Walking about in a ship in space still counts as aboard, and a station is not its planet.
+  assert.equal(modeOf(at(),false),'foot-ship')
+  assert.equal(currentWorld(at('Everus Harbor')),undefined)
+  assert.equal(modeOf(at('Everus Harbor'),Boolean(currentStation(at('Everus Harbor')))),'foot-station')
 })

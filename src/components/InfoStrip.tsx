@@ -1,4 +1,5 @@
 import { STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { useHub } from '@/hooks/useFold'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { isGroundVehicle } from '@/nav/mode'
 import { airSource } from '@/nav/telemetry'
@@ -12,8 +13,9 @@ export function stripSide(s: OverlayDisplay): Strip {
   return ITEMS.some((k) => s[k]) ? s.infoSide : 'off'
 }
 
-function useCells(preview: boolean) {
-  const f = useTelemetry((s) => s.frame)
+export function useInfoCells(preview: boolean) {
+  const current = useTelemetry((s) => s.frame)
+  const f = useHub((s) => s.held) ?? current
   const shown = useOverlayStore()
   const air = f?.air
   // In a sealed ship the game measures the cabin, so say whose air this is.
@@ -42,7 +44,7 @@ function useCells(preview: boolean) {
 }
 
 /** Largest size up to `most` at which the text fits. */
-const fit = (text: string, room: number, most: number, wide = 0.58) => Math.min(most, room / Math.max(text.length * wide, 1))
+export const fit = (text: string, room: number, most: number, wide = 0.58) => Math.min(most, room / Math.max(text.length * wide, 1))
 
 function twoLines(text: string) {
   const words = text.split(' ')
@@ -58,7 +60,7 @@ function twoLines(text: string) {
 
 /** Extra readouts along one side of the flight card. */
 export function InfoStrip({ side, fill, merged = 0, preview = false }: { preview?: boolean; side: Exclude<Strip, 'off'>; fill: number; /** 1 once the card's own panel lies behind it. */ merged?: number }) {
-  const cells = useCells(preview)
+  const cells = useInfoCells(preview)
   const { width: W, height: H } = cardLayout(side).strip
   const column = W === STRIP.column
   // Ship names are the longest text, so they get more room in a row.

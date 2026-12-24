@@ -18,8 +18,9 @@ import { hologramFor, LEVSKI_SCALE, StationHologram } from '@/map/stationHologra
 import { SelectionRing } from '@/map/selectionRing'
 import { hasClouds } from '@/map/lushWorld'
 import { ReliefBall } from '@/map/surfaceRelief'
-import { useOreHeat } from '@/components/OreFinder'
-import { OreRing, OreTint } from '@/map/oreTint'
+import { useMyFinds, useOreHeat } from '@/components/OreFinder'
+import { ENOUGH } from '@/nav/findHeat'
+import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -823,6 +824,7 @@ function PlanetBody({
   const showRelief = useOverlayStore((s) => s.showRelief)
   const live = useLiveConditions(body.id)
   const heat = useOreHeat(body.id)
+  const finds = useMyFinds(body.id)
   const nameColor = heat === undefined ? undefined : heat?.color ?? '#8a949d'
   const name = heat ? `${body.name}  ·  ${heat.share}%` : body.name
   const liveName = live ? `${name}  ·  LIVE ${live}` : name
@@ -893,11 +895,12 @@ function PlanetBody({
         {heat?.zones && (
           <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
         )}
-        {showClouds && !heat?.zones && style === 'textured' && hasClouds(body.id) && (
+        {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
+        {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
       </group>
-      {heat && !heat.zones && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
+      {heat && !heat.zones && finds.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
       {body.atmosphere && style === 'textured' && showAtmosphere && (
         <AtmosphereShell
           radius={Math.max(r, 0.00005)}

@@ -1,11 +1,15 @@
 import type { Frame } from '../../electron/services/telemetry'
 import { resolve } from './telemetry'
+import type { Wormhole } from './wormhole'
 
 /** Where the quantum drive is set to go. The figures are only known while travelling. */
-export type Trip = { name: string | null; travelling: boolean; progress: number; speed: number | null }
+export type Trip = { name: string | null; travelling: boolean; progress: number; speed: number | null; /** Set inside a wormhole, where the game gives no progress. */ wormhole?: Wormhole }
 
 /** Speed is measured over this long, as the distance left arrives in small steps. */
 const SPEED_MS = 1500
+
+/** Whole percent of a jump under way. Never 100, as the last stretch is slow and the game says when it is over. */
+export const jumpPercent = (progress: number) => Math.max(0, Math.min(99, Math.floor(progress * 100 + 1e-6)))
 
 /** The name the game gives a destination, or ours if the game sent an internal one. */
 export function targetName(f: Frame): string | null {

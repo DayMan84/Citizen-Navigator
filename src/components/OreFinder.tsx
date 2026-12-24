@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
 import { HEAT_GRADIENT, METHOD_LABELS, clusterReadings, findOres, hasOreZones, heatColor, oresAt, topShare, useOres, type MiningMethod, type Ore, type OrePlace } from '@/data/ores'
 import { systemName } from '@/data/systems'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
+import { clearFinds, logOre, undoFind, useFindsAt, useOreFinds } from '@/store/oreFindStore'
+import { HOT } from '@/nav/findHeat'
 import { useSystemStore } from '@/store/systemStore'
 
 function useChosenOre() {
@@ -29,6 +31,11 @@ export function useMappedOre() {
   return on ? ore : undefined
 }
 
+/** The player's finds of the mapped ore on one world. Empty while the map is off. */
+export function useMyFinds(bodyId: string) {
+  return useFindsAt(useMappedOre()?.name, bodyId)
+}
+
 function Scale({ top }: { top: number }) {
   return (
     <div className="ore-scale">
@@ -48,6 +55,33 @@ function Signature({ ore }: { ore: Ore }) {
       <span>Signature <strong>{ore.signature}</strong></span>
       {clusterReadings(ore).map((r) => <span key={r.rocks}>×{r.rocks} <strong>{r.reading}</strong></span>)}
       {method !== 'ship' && <small>Same for every {method === 'hand' ? 'hand-mined' : 'ground vehicle'} gem</small>}
+    </div>
+  )
+}
+
+/** Log the chosen ore, and take back mistakes. */
+function MyFinds({ ore }: { ore: string }) {
+  const finds = useOreFinds((s) => s.finds)
+  const note = useOreFinds((s) => s.note)
+  const [asking, setAsking] = useState(false)
+  useEffect(() => setAsking(false), [ore])
+  const mine = finds.filter((f) => f.ore === ore).length
+  const last = finds.at(-1)
+  return (
+    <div className="ore-finds">
+      <span>Your finds <strong>{mine}</strong></span>
+      <div className="ovl-chips">
+        <button type="button" className="ovl-chip" onClick={() => void logOre()}>Log {ore} here</button>
+        {last && <button type="button" className="ovl-chip" onClick={undoFind}>Undo last ({last.ore})</button>}
+        {mine > 0 && !asking && <button type="button" className="ovl-chip" onClick={() => setAsking(true)}>Clear {ore}</button>}
+        {mine > 0 && asking && (
+          <>
+            <button type="button" className="ovl-chip" onClick={() => { clearFinds(ore); setAsking(false) }}>Delete all {mine}</button>
+            <button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep</button>
+          </>
+        )}
+      </div>
+      {note && <small role="status">{note.text}</small>}
     </div>
   )
 }
@@ -108,6 +142,7 @@ export function OreFinder() {
       {on && ore && (
         <>
           <Signature ore={ore} />
+          <MyFinds ore={ore.name} />
           <Scale top={topShare(ore)} />
           <ul className="ore-places">
             {places.map((p) => {
@@ -127,7 +162,7 @@ export function OreFinder() {
         </>
       )}
       <p className="ovl-note">
-        Shares count rocks of the same mining type. A ring means the ore is on that world, but not where. Only Arial and Hurston have known areas, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours. {data && `From the Star Citizen Wiki, game version ${data.version}.`}
+        Shares count rocks of the same mining type. A ring means the ore is on that world, but not where. Log rocks as you find them and those areas are shaded, from blue for one find to red for {HOT} or more close together. They show where you have looked as much as where the ore is. Apart from that, only Arial and Hurston have known areas, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours. {data && `From the Star Citizen Wiki, game version ${data.version}.`}
       </p>
     </PanelSection>
   )
@@ -135,11 +170,14 @@ export function OreFinder() {
 
 /** Key for the ore colours, over the map. */
 export function OreLegend() {
+  const finds = useOreFinds((s) => s.finds)
+  const note = useOreFinds((s) => s.note)
   const { on, ore } = useChosenOre()
   const system = useSystemStore((s) => s.systemId)
   const set = useOverlayStore((s) => s.set)
   if (!on || !ore) return null
   const here = ore.places.some((p) => p.system === system)
+  const mine = finds.filter((f) => f.ore === ore.name && f.system === system).length
   return (
     <div className="ore-legend">
       <div>
@@ -149,6 +187,8 @@ export function OreLegend() {
       <Signature ore={ore} />
       {here ? <Scale top={topShare(ore)} /> : <small>Not found in {systemName(system)}</small>}
       {here && <small>Share of rocks · ring: place unknown</small>}
+      {mine > 0 && <small className="ore-legend-finds">White dots: your {mine} {mine === 1 ? 'find' : 'finds'}. Shaded blue for one, red for {HOT}+ close together</small>}
+      {note && <small className="ore-legend-finds" role="status">{note.text}</small>}
     </div>
   )
 }

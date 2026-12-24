@@ -13,6 +13,7 @@ const code = buildSync({
       export { OverlaySettingsPanel } from './src/components/OverlaySettingsPanel'
       export { FlightCard, cardSceneKey, cardTransition } from './src/components/GameCard'
       export { demos, previewFrame } from './src/components/TransitionPreview'
+      export { useOverlayStore } from './src/store/overlayStore'
       export { loadSystemDump } from './src/data/stanton'
     `,
   },
@@ -29,6 +30,7 @@ const { OverlaySettingsPanel } = mod.exports
 
 const groups = {
   map: ['Background &amp; orbits', 'Planet surfaces'],
+  appearance: ['Overlay style', 'Rectangle', 'Circle', 'Telemetry location'],
   mini: ['Flight card behaviour', 'Card readouts', 'Test transitions', 'Zoom by surface height', 'Zoom card to trail'],
   navigation: ['Player marker', 'Nav trail'],
   telemetry: ['Live instruments', 'Recordings &amp; history'],
@@ -37,7 +39,7 @@ const groups = {
 for (const section of Object.keys(groups)) {
   test('settings show only the ' + section + ' controls', () => {
     const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section, onSection() {} }))
-    assert.equal(html.match(/role="tab"/g)?.length, 5)
+    assert.equal(html.match(/role="tab"/g)?.length, 6)
     assert.equal(html.match(/aria-selected="true"/g)?.length, 1)
     assert.ok(html.includes('id="settings-tab-' + section + '" aria-selected="true"'))
     for (const [id, labels] of Object.entries(groups)) {
@@ -53,6 +55,7 @@ test('mini map previews render both ends of each transition without a live fix',
     open: ['flight', 'flight'], land: ['flight', 'landed'],
     station: ['flight', 'foot-station'], jump: ['flight', 'quantum'],
     return: ['quantum', 'flight'], moon: ['quantum', 'flight'], dock: ['quantum', 'space'],
+    wormhole: ['flight', 'wormhole'], exit: ['wormhole', 'space'],
     fold: ['flight', 'compact'], expand: ['compact', 'flight'],
   }
   for (const [id] of demos) {
@@ -65,11 +68,30 @@ test('mini map previews render both ends of each transition without a live fix',
         return 'compact'
       }
       assert.ok(html.includes('game-card-disc'))
-      assert.equal(html.includes('visibility:hidden'), frame.card.mode === 'quantum')
+      assert.equal(html.includes('visibility:hidden'), frame.card.mode === 'quantum' || frame.card.mode === 'wormhole')
       return frame.card.mode
     })
     assert.deepEqual(states, expected[id], id)
   }
+})
+
+test('the circle has no telemetry location, and holds every readout in its ring', () => {
+  const { FlightCard, previewFrame, useOverlayStore } = mod.exports
+  // Server rendering reads the store's first state, so change that one.
+  const first = useOverlayStore.getInitialState()
+  const before = { ...first }
+  Object.assign(first, { cardStyle: 'ring', infoSide: 'off', infoShip: true, infoTemperature: true, infoAir: true, infoPressure: true, infoDensity: true })
+  try {
+    const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section: 'appearance', onSection() {} }))
+    assert.ok(html.includes('Circle') && !html.includes('Telemetry location'))
+    for (const after of [false, true]) {
+      const card = renderToStaticMarkup(createElement(FlightCard, previewFrame('fold', after)))
+      assert.equal(card.match(/<textPath/g).length, 20)
+      for (const label of ['HDG', 'SPEED', 'HEIGHT AGL', 'DISTANCE', 'Gladius', 'Breathable', 'OUTSIDE DENSITY']) assert.ok(card.includes('>' + label + '<'), label)
+      assert.doesNotMatch(card, /NaN|card-panel|game-card-info/)
+      assert.equal(card.includes('PREVIEW'), !after)
+    }
+  } finally { Object.assign(first, before) }
 })
 
 test('only scene changes trigger a fade, never ordinary flight updates', () => {

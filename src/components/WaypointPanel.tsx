@@ -1,5 +1,6 @@
 import { PanelSection } from '@/components/PanelSection'
 import { currentGlobalPosition } from '@/nav/frames'
+import { toSurfaceM } from '@/nav/liveNav'
 import { getBody, distanceMeters, formatDistance } from '@/data/stanton'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -77,7 +78,7 @@ export function WaypointPanel() {
           {legs.map((leg, i) => {
             const place = getBody(leg.id)
             const position = place ? currentGlobalPosition(place) : leg.position
-            const dist = prev ? formatDistance(distanceMeters(prev, position)) : '—'
+            const dist = prev ? formatDistance(toSurfaceM(place, distanceMeters(prev, position))) : '—'
             prev = position
             return (
               <li key={`${leg.kind}-${leg.id}`} className={`leg-item ${leg.kind}`}>

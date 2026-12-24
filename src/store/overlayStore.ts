@@ -31,6 +31,8 @@ export type OverlayDisplay = {
   opacity: number
   /** How solid the background of the in-game card is. Its text stays fully opaque. */
   gameCardOpacity: number
+  /** The rectangular flight card, or the round one with its readouts in a ring. */
+  cardStyle: 'card' | 'ring'
   renderStyle: RenderStyle
   /** Tint used by the outline / wireframe / color styles. */
   styleColor: string
@@ -59,6 +61,14 @@ export type OverlayDisplay = {
   infoDensity: boolean
   /** Climb and sink rate in the corner of the flight card's map. */
   showClimb: boolean
+  /** Ask GitHub at startup whether there is a newer version. */
+  checkUpdates: boolean
+  /** Version the player chose not to be asked about. */
+  skippedVersion: string
+  /** Bullets on the flight card: green where weapons may be used, red and crossed out in an armistice zone. */
+  showArmistice: boolean
+  /** Emblem of whoever polices the place, or a skull where nobody does. */
+  showLaw: boolean
   /** Show the station you are at on the flight card instead of the globe. */
   showStation: boolean
   /** Change the card's readouts to suit what the player is doing. */
@@ -94,6 +104,8 @@ export type OverlayDisplay = {
   hudCorner: 'tl' | 'tr' | 'bl' | 'br'
   /** Mirror in-game QT destinations parsed from game.log onto the overlay route. */
   syncGameRoute: boolean
+  /** Change the map to the star system the game says the player is in. */
+  autoSystem: boolean
   uiScale: number
   /** Survey: evenly lit bodies. Stellar: day/night from the star. */
   lighting: 'survey' | 'stellar'
@@ -127,6 +139,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   showOrbits: true,
   opacity: 1,
   gameCardOpacity: 0.86,
+  cardStyle: 'card',
   renderStyle: 'textured',
   styleColor: '#3dd6ff',
   routeColor: '#39ff9c',
@@ -147,6 +160,10 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   infoPressure: true,
   infoDensity: false,
   showClimb: true,
+  showArmistice: true,
+  checkUpdates: true,
+  skippedVersion: '',
+  showLaw: true,
   showStation: true,
   autoMode: true,
   cardMotion: true,
@@ -166,6 +183,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   navHudPlacement: 'bottom',
   hudCorner: 'tl',
   syncGameRoute: true,
+  autoSystem: true,
   uiScale: 1,
   lighting: 'survey',
   nightScan: true,

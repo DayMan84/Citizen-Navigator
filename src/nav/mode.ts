@@ -4,12 +4,12 @@ import { airSource, currentWorld } from './telemetry'
 
 /** What the player is doing, as far as the game's telemetry tells. */
 export type Mode =
-  | 'space' | 'flight' | 'landed' | 'quantum'
+  | 'space' | 'flight' | 'landed' | 'quantum' | 'wormhole'
   | 'vehicle' | 'vehicle-planet'
   | 'foot-station' | 'foot-planet' | 'foot-ship' | 'eva' | 'seated'
 
 export const MODE_LABELS: Record<Mode, string> = {
-  space: 'SPACE', flight: 'FLIGHT', landed: 'LANDED', quantum: 'QUANTUM',
+  space: 'SPACE', flight: 'FLIGHT', landed: 'LANDED', quantum: 'QUANTUM', wormhole: 'WORMHOLE',
   vehicle: 'VEHICLE', 'vehicle-planet': 'DRIVING',
   'foot-station': 'STATION', 'foot-planet': 'ON FOOT', 'foot-ship': 'ABOARD', eva: 'EVA', seated: 'SEATED',
 }
@@ -58,6 +58,8 @@ export type Readings = {
   height: Row
   /** Null with no destination. */
   distance: Row | null
+  /** Seconds since going into a wormhole. */
+  inside?: number
 }
 
 const LOW = '#ffb02e'
@@ -67,6 +69,9 @@ function level(title: string, share?: number): Row {
   if (share == null) return { title, value: '—' }
   return { title, value: String(Math.round(share * 100)), unit: '%', colour: share < 0.1 ? EMPTY : share < 0.25 ? LOW : undefined }
 }
+
+/** Minutes and seconds, like 1:05. */
+export const formatElapsed = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** The card's four large readouts for a mode. The last is the distance whenever there is a destination. */
 export function rowsFor(mode: Mode | null, r: Readings): Row[] {
@@ -94,6 +99,8 @@ export function rowsFor(mode: Mode | null, r: Readings): Row[] {
     case 'flight': return [heading, speed, r.height, r.distance ?? h2]
     case 'landed': return [hull, h2, qt, r.distance ?? level('SHIELDS', f?.shields)]
     case 'quantum': return [{ title: 'QT ETA', value: formatEta(f?.qt?.eta ?? null) }, speed, qt, goal]
+    // The speed reading is stuck in there, so it is left out.
+    case 'wormhole': return [{ title: 'TIME INSIDE', value: r.inside == null ? '—' : formatElapsed(r.inside) }, qt, h2, hull]
     case 'vehicle': return [speed, hull, h2, r.distance ?? gravity]
     case 'vehicle-planet': return [heading, speed, hull, r.distance ?? h2]
     case 'foot-station': return [food, water, oxygen, r.distance ?? gravity]

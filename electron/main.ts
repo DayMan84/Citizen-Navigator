@@ -14,9 +14,11 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { GameChat } from './services/gameChat'
-import { CARD_MIN, cardRect, dragCard, placeOf, sizingWidth, type Grip, type Strip } from './services/cardPlacement'
+import { CARD_MIN, cardRect, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
 import { ClipboardWatcher } from './services/clipboardWatcher'
 import { GameLogWatcher } from './services/gameLogWatcher'
+import { RELEASES_PAGE, Updater } from './services/updater'
+import { JumpRecorder } from './services/jumpRecorder'
 import { loadSettings, saveSettings, type OverlaySettings, type SettingsPatch } from './services/settings'
 import { closeTitle, showTitle } from './services/titleWindow'
 import { promptShowLocation } from './services/showLocationPrompt'
@@ -68,6 +70,8 @@ let maximized = false
 let preMaximizeBounds: Electron.Rectangle | null = null
 const clipboardWatcher = new ClipboardWatcher()
 const gameLogWatcher = new GameLogWatcher()
+const jumpRecorder = new JumpRecorder(path.join(app.getPath('userData'), 'jumps'))
+gameLogWatcher.onLine = (line) => jumpRecorder.line(line)
 const gameChat = new GameChat((state) => {
   if (win && !win.isDestroyed()) win.webContents.send('chat:state', state)
 })
@@ -106,7 +110,9 @@ let mapWindow: { bounds: Electron.Rectangle; fullscreen: boolean } | null = null
 /** The card preview is open: it takes the mouse so it can be dragged and resized. */
 let placing = false
 let cardDragStart: Electron.Rectangle | null = null
-let cardDragStrip: Strip = 'off'
+let cardDragStrip: Frame = 'off'
+/** Where the round card's box lies along its window, from 0 at the left end to 1. */
+let cardAt = 0
 
 /** Where the in-game card sits. Uses the whole screen, since the game covers the taskbar. */
 function cardBounds(from: Electron.Rectangle, card: OverlaySettings['gameCard']) {
@@ -115,7 +121,12 @@ function cardBounds(from: Electron.Rectangle, card: OverlaySettings['gameCard'])
     : card.screen === 'current'
       ? screen.getDisplayMatching(from)
       : screen.getPrimaryDisplay()
-  return cardRect(display.bounds, card)
+  const box = cardRect(display.bounds, card)
+  // While it is being placed the window is just the box, so the handles sit on the ring.
+  if (card.shape !== 'ring' || placing) return box
+  const { rect, at } = ringWindow(box, display.bounds)
+  cardAt = at
+  return rect
 }
 
 /** Turns the card preview on or off. Turning it off leaves the card in place, in game mode. */
@@ -124,6 +135,8 @@ function setPlacing(next: boolean) {
   if (next && interactive) setInteractive(false)
   // Still interactive means game mode was refused.
   placing = next && !interactive
+  const { gameCard } = loadSettings()
+  if (!interactive && gameCard.shape === 'ring') win.setBounds(cardBounds(mapWindow?.bounds ?? win.getBounds(), gameCard))
   if (placing) gameChat.stop()
   cardDragStart = null
   win.setIgnoreMouseEvents(!interactive && !placing, { forward: true })
@@ -134,7 +147,7 @@ function dragCardWindow({ phase, grip, dx, dy }: CardDrag) {
   if (!win || win.isDestroyed() || !placing) return
   if (phase === 'start') {
     cardDragStart = win.getBounds()
-    cardDragStrip = loadSettings().gameCard.strip
+    cardDragStrip = frameOf(loadSettings().gameCard)
     return
   }
   if (!cardDragStart) return
@@ -172,6 +185,7 @@ function windowState() {
     pinned,
     hudMode,
     placing,
+    cardAt,
     onTop: effectiveOnTop(),
     maximized,
     fullscreen: Boolean(win && !win.isDestroyed() && win.isFullScreen()),
@@ -378,7 +392,7 @@ function setInteractive(next: boolean) {
   if (changed && !next) {
     const target = cardBounds(mapWindow!.bounds, settings.gameCard)
     if (mapWindow!.fullscreen) {
-      win.once('leave-full-screen', () => { if (!interactive) win?.setBounds(target) })
+      win.once('leave-full-screen', () => { if (!interactive) win?.setBounds(cardBounds(mapWindow!.bounds, loadSettings().gameCard)) })
       win.setFullScreen(false)
     }
     win.setBounds(target)
@@ -450,6 +464,8 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.miniZoomIn, () => sendCommand('mini-zoom-in'))
   bind(settings.hotkeys.miniZoomOut, () => sendCommand('mini-zoom-out'))
   bind(settings.hotkeys.miniZoomReset, () => sendCommand('mini-zoom-reset'))
+  bind(settings.hotkeys.logOre, () => sendCommand('log-ore'))
+  bind(settings.hotkeys.nextOre, () => sendCommand('next-ore'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
@@ -486,6 +502,7 @@ app.on('will-quit', () => {
   closeTitle()
   globalShortcut.unregisterAll()
   clipboardWatcher.stop()
+  jumpRecorder.save()
   gameLogWatcher.stop()
   gameChat.stop()
 })
@@ -515,6 +532,27 @@ ipcMain.handle('textures:ensure', async (_e, tier: TextureJob) => {
 })
 
 ipcMain.handle('textures:ensure-8k', async () => ensureTexturePack('8k', broadcastTextureProgress))
+
+/** Only a packaged app can replace itself. Run from source, it just says there is a newer version. */
+const updater = new Updater({
+  version: app.getVersion(),
+  folder: app.isPackaged ? path.dirname(process.execPath) : null,
+  report: path.join(app.getPath('userData'), 'update-failed.txt'),
+  send: (state) => { if (win && !win.isDestroyed()) win.webContents.send('update:state', state) },
+  quit: () => app.quit(),
+})
+let lastUpdate: Promise<string | null> | undefined
+
+ipcMain.handle('update:check', async () => {
+  const failed = await (lastUpdate ??= updater.tidy())
+  if (failed) {
+    lastUpdate = Promise.resolve(null)
+    win?.webContents.send('nav:hint', { message: `The last update was not installed. ${failed}` })
+  }
+  return updater.check()
+})
+ipcMain.handle('update:install', () => updater.install())
+ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
 
 ipcMain.handle('settings:get', () => loadSettings())
 
@@ -719,7 +757,7 @@ function connectTelemetry(event: Electron.IpcMainEvent, key: unknown) {
   if (typeof key !== 'string' || !/^[ -~]{1,128}$/.test(key) || !key.trim()) {
     return notify({ active: false, status: 'Enter a printable passphrase' })
   }
-  const stop = stream(key, notify)
+  const stop = stream(key, notify, undefined, (bytes, frame) => jumpRecorder.frame(bytes, frame))
   const cleanup = () => {
     sender.removeListener('did-start-loading', cleanup)
     sender.removeListener('destroyed', cleanup)

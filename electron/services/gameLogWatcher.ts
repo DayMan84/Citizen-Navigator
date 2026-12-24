@@ -50,6 +50,8 @@ export class GameLogWatcher {
   private offset = 0
   private filePath = ''
   private onEvent: ((event: LogEvent) => void) | null = null
+  /** Sees every line, whether or not it means anything here. */
+  onLine?: (line: string) => void
   private buffer = ''
   private lastRouteKey = ''
   private hadRoute = false
@@ -199,6 +201,7 @@ export class GameLogWatcher {
 
   private parseLine(line: string) {
     if (!line.trim()) return
+    this.onLine?.(line)
     const at = Date.now()
 
     const system = SYSTEM_RE.exec(line)

@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import * as THREE from 'three'
 import { NO_ORE } from '@/data/ores'
+import { HEAT_SIZE, heatPixels } from '@/nav/findHeat'
+import { toGlobe } from '@/nav/globeView'
+import type { OreFind } from '@/store/oreFindStore'
 
 const masks = new Map<string, Promise<THREE.Texture | null>>()
 
@@ -71,5 +74,39 @@ export function OreRing({ radius, color }: { radius: number; color: string }) {
         <meshBasicMaterial color={color} transparent opacity={0.9} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
     </Billboard>
+  )
+}
+
+/** The player's own finds, shaded from blue for a lone one to red where several are close together. */
+export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds: OreFind[]; radius: number; opacity?: number; dots?: boolean }) {
+  const spots = useMemo(() => finds.map((f) => toGlobe(f.localKm)), [finds])
+  const map = useMemo(() => {
+    const tex = new THREE.DataTexture(heatPixels(spots), HEAT_SIZE.width, HEAT_SIZE.height)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.wrapS = THREE.RepeatWrapping
+    tex.minFilter = tex.magFilter = THREE.LinearFilter
+    tex.needsUpdate = true
+    return tex
+  }, [spots])
+  useEffect(() => () => map.dispose(), [map])
+  const points = useMemo(() => new Float32Array(spots.flatMap((p) => p.clone().multiplyScalar(radius * 1.004).toArray())), [spots, radius])
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [map, opacity, invalidate])
+  return (
+    <>
+      {/* Above the night side's shading, which would hide the colours. */}
+      <mesh raycast={() => undefined} renderOrder={6}>
+        <sphereGeometry args={[radius * 1.003, 96, 64]} />
+        <meshBasicMaterial map={map} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
+      </mesh>
+      {dots && (
+        <points key={finds.length} raycast={() => undefined} renderOrder={7} frustumCulled={false}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[points, 3]} />
+          </bufferGeometry>
+          <pointsMaterial color="#ffffff" size={4} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
+        </points>
+      )}
+    </>
   )
 }

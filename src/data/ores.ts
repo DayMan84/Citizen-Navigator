@@ -28,7 +28,7 @@ export const METHOD_LABELS: Record<MiningMethod, string> = { ship: 'Ship', vehic
 let loading: Promise<OreData> | null = null
 let loaded: OreData | null = null
 
-function load() {
+export function loadOres() {
   loading ??= fetch('/data/ores.json')
     .then((res) => {
       if (!res.ok) throw new Error(`Ore data: ${res.status}`)
@@ -48,7 +48,7 @@ export function useOres() {
   useEffect(() => {
     if (data) return
     let on = true
-    load().then((d) => on && setData(d), (err) => console.warn(err))
+    loadOres().then((d) => on && setData(d), (err) => console.warn(err))
     return () => { on = false }
   }, [data])
   return data

@@ -2,7 +2,7 @@ import { recordSample, stopRecording, useLab } from '@/nav/flightLab'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { Feed, Frame } from '../../electron/services/telemetry'
-import { Tracker, currentSystem, liveConditions, resolve, type Confidence } from '@/nav/telemetry'
+import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence } from '@/nav/telemetry'
 import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
@@ -27,11 +27,16 @@ function save(history: Entry[]) {
 }
 export const useTelemetry = create<Feed & {
   measuredAt?: number; correction?: number; course?: number; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
-  clear: () => void; autoSystem: boolean; range?: number; hud: boolean
+  clear: () => void; range?: number; hud: boolean
 }>(() => ({
   active: false, status: 'Disconnected', confidence: 'LOST', history: load(),
-  clear: () => save([]), autoSystem: false, hud: true,
+  clear: () => save([]), hud: true,
 }))
+
+const currentFrameSystem = () => {
+  const { frame } = useTelemetry.getState()
+  return frame && currentSystem(frame)
+}
 
 /** Real readings for the world the player is at. Null elsewhere, where the map is illustrative. */
 export const useLiveConditions = (bodyId: string) => useTelemetry(s => liveConditions(s.frame,bodyId))
@@ -39,6 +44,7 @@ export const useLiveConditions = (bodyId: string) => useTelemetry(s => liveCondi
 export function useTelemetryBridge() {
   useEffect(() => {
     const tracker = new Tracker()
+    const follower = new SystemFollower()
     let activeGrid = useLab.getState().grid
     tracker.setGrid(activeGrid)
     let last = 0, published = 0, previousSystem = useSystemStore.getState().systemId
@@ -48,7 +54,7 @@ export function useTelemetryBridge() {
     const unsubscribe = useNavStore.subscribe((s, prev) => {
       const p = s.player
       if (p && p !== prev.player && p.source === 'clipboard' && p.label !== 'LAST KNOWN' && useTelemetry.getState().active) {
-        save([...useTelemetry.getState().history, { ...p, system: useSystemStore.getState().systemId }].slice(-100))
+        save([...useTelemetry.getState().history, { ...p, system: currentFrameSystem() ?? useSystemStore.getState().systemId }].slice(-100))
       }
     })
     // Preserve one body-relative point. Old velocity must never drive a
@@ -96,7 +102,9 @@ export function useTelemetryBridge() {
       if (f.sequence === lastSequence) return
       const sys = useSystemStore.getState()
       const detected = currentSystem(f)
-      if (detected && detected !== sys.systemId && ui.autoSystem) sys.setSystem(detected)
+      const wanted = follower.update(detected, { map: sys.systemId, inGame: !nav.interactive,
+        hasRoute: Boolean(nav.destination || nav.waypoints.length) })
+      if (wanted && useOverlayStore.getState().autoSystem) sys.setSystem(wanted)
       const changed = previousSystem !== useSystemStore.getState().systemId
       previousSystem = useSystemStore.getState().systemId
       if (f.died && !changed && nav.ready && (!detected || detected === sys.systemId)) recordDeath(nav.player, f.at)

@@ -2,7 +2,7 @@ import { connect } from 'node:http2'
 
 // Read-only subset of cig-oss/starcitizen-sdk sc-5.0.4, sc.game.telemetry.v1.
 // Decode only navigation fields. Never forward player identity, balances or contracts.
-class Message {
+export class Message {
   fields = new Map<number, (number | Buffer)[]>()
   constructor(data: Buffer = Buffer.alloc(0)) {
     let p = 0
@@ -72,6 +72,7 @@ export function decodeFrame(bytes: Buffer) {
   }
   const location = actor?.sub(6)
   const ship = frame.sub(3)?.sub(2)
+  const law = location?.sub(2)
   const flight = ship?.sub(8)
   const state = flight?.sub(1)
   const coupled = flight?.sub(2)?.sub(1)
@@ -83,7 +84,10 @@ export function decodeFrame(bytes: Buffer) {
     died: frame.sub(5)?.all(1).some(e => e.num(1) === 2) ?? false,
     reset: frame.sub(5)?.all(1).some(e => [1, 2, 5].includes(e.num(1))) ?? false,
     actor: !!actor, locomotion: actor?.num(1), locations: location?.all(1).map(place) ?? [],
-    armistice: !!location?.num(3), ship: ship?.str(1),
+    armistice: !!location?.num(3),
+    /** Whose law applies here. Left out where nobody's does. */
+    jurisdiction: law && place(law),
+    ship: ship?.str(1),
     /** Set while controlling a vehicle: 1 ship, 2 ground, 3 gravlev, 4 boat, 0 unclassified. */
     vehicle: ship?.num(4), hull: ship?.optional(11),
     shields: ship?.sub(10)?.num(1), master: ship?.sub(12)?.num(1),
@@ -109,7 +113,10 @@ export type Frame = ReturnType<typeof decodeFrame>
 export type Feed = { status: string; frame?: Frame; active: boolean; /** A passphrase is stored on this computer. */ saved?: boolean }
 
 // gRPC DATA chunks can split a record or carry several records.
-export function records(emit: (frame: Frame) => void) {
+/** Sees each frame as the game sent it. */
+export type Tap = (bytes: Buffer, frame: Frame) => void
+
+export function records(emit: (frame: Frame) => void, tap?: Tap) {
   let pending = Buffer.alloc(0)
   return (chunk: Buffer) => {
     pending = Buffer.concat([pending, chunk])
@@ -117,13 +124,17 @@ export function records(emit: (frame: Frame) => void) {
       const size = pending.readUInt32BE(1)
       if (pending[0] || size > 1048576) throw Error('Unsupported record')
       if (pending.length < size + 5) break
-      emit(decodeFrame(pending.subarray(5, size + 5)))
+      const bytes = pending.subarray(5, size + 5)
+      const frame = decodeFrame(bytes)
+      emit(frame)
+      // Recording must never cost the live connection.
+      try { tap?.(bytes, frame) } catch (err) { console.error('Telemetry tap failed', err) }
       pending = pending.subarray(size + 5)
     }
   }
 }
 
-export function stream(key: string, send: (feed: Feed) => void, port = 2942) {
+export function stream(key: string, send: (feed: Feed) => void, port = 2942, tap?: Tap) {
   let stopped = false, delay = 1000
   let retry: NodeJS.Timeout | undefined
   let close = () => {}
@@ -158,7 +169,7 @@ export function stream(key: string, send: (feed: Feed) => void, port = 2942) {
     const read = records(frame => {
       delay = 1000
       if (!done) send({ status: 'Live', active: true, frame })
-    })
+    }, tap)
     req.on('response', status).on('trailers', status)
     req.on('data', (b: Buffer) => {
       try { read(b) } catch { finish('Unsupported telemetry data', true) }

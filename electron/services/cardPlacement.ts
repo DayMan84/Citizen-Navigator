@@ -3,6 +3,10 @@ export type Rect = { x: number; y: number; width: number; height: number }
 export type Grip = 'move' | 'tl' | 'tr' | 'bl' | 'br'
 /** Side of the card the extra readouts sit on. */
 export type Strip = 'off' | 'top' | 'bottom' | 'left' | 'right'
+/** The card with its readouts beside it, or the round one with them in a ring. */
+export type Shape = 'card' | 'ring'
+/** What the card's box is made of: the card with its strip, or the ring alone. */
+export type Frame = Strip | 'ring'
 export type CardSettings = {
   corner: 'tl' | 'tr' | 'bl' | 'br'
   /** Share of the screen width (ultrawides count as 16:9). Measures the card without its strip. */
@@ -11,16 +15,28 @@ export type CardSettings = {
   /** Top-left of the card itself, set by hand in the preview. Null puts the card in its corner. */
   place: { x: number; y: number } | null
   strip: Strip
+  shape: Shape
 }
 
 /** The card's own layout units, and the strip beside it with a small gap. */
 export const CARD = { width: 604, height: 415 }
 export const STRIP = { row: 58, column: 150, gap: 6 }
+/**
+ * The round card's box, and the line its ring opens into. The box is what the player places. The window is as
+ * wide as the line, so it reaches past the box on the side with room.
+ */
+export const RING = { size: 548, line: 1240 }
 export const CARD_MIN = { width: 200, height: Math.round((200 * CARD.height) / CARD.width) }
 const MAX_SHARE = 0.6
 
 /** Whole window in layout units, with where the card and the strip start inside it. */
-export function cardLayout(strip: Strip) {
+export const frameOf = (card: Pick<CardSettings, 'shape' | 'strip'>): Frame => (card.shape === 'ring' ? 'ring' : card.strip)
+
+export function cardLayout(strip: Frame) {
+  if (strip === 'ring') {
+    const box = { x: 0, y: 0, width: RING.size, height: RING.size }
+    return { width: RING.size, height: RING.size, card: box, strip: box }
+  }
   const w = strip === 'left' || strip === 'right' ? STRIP.column + STRIP.gap : 0
   const h = strip === 'top' || strip === 'bottom' ? STRIP.row + STRIP.gap : 0
   return {
@@ -44,8 +60,10 @@ export function sizingWidth(area: { width: number; height: number }) {
 }
 
 /** Window size for a card of this width, strip included. */
-function windowSize(cardWidth: number, area: Rect, strip: Strip) {
-  const scale = clamp(cardWidth, CARD_MIN.width, sizingWidth(area) * MAX_SHARE) / CARD.width
+function windowSize(cardWidth: number, area: Rect, strip: Frame) {
+  // The line has to fit on the screen too.
+  const most = strip === 'ring' ? Math.min(sizingWidth(area) * MAX_SHARE, (area.width * CARD.width) / RING.line, (area.height * CARD.width) / RING.size) : sizingWidth(area) * MAX_SHARE
+  const scale = clamp(cardWidth, CARD_MIN.width, most) / CARD.width
   const layout = cardLayout(strip)
   return { width: Math.round(layout.width * scale), height: Math.round(layout.height * scale) }
 }
@@ -59,24 +77,25 @@ function keepInside(rect: Rect, area: Rect): Rect {
 }
 
 export function cardRect(area: Rect, card: CardSettings): Rect {
-  const size = windowSize(sizingWidth(area) * card.width, area, card.strip)
+  const frame = frameOf(card)
+  const size = windowSize(sizingWidth(area) * card.width, area, frame)
   if (card.place) {
     // Changing the strip's side leaves the card where it was, if there is room.
-    const layout = cardLayout(card.strip)
+    const layout = cardLayout(frame)
     const scale = size.width / layout.width
     return keepInside({ x: card.place.x - layout.card.x * scale, y: card.place.y - layout.card.y * scale, ...size }, area)
   }
   const edge = Math.round(area.width * 0.01)
   const lift = Math.round(area.height * 0.06)
-  return {
+  return keepInside({
     x: card.corner[1] === 'l' ? area.x + edge : area.x + area.width - size.width - edge,
     y: card.corner[0] === 't' ? area.y + lift : area.y + area.height - size.height - lift,
     ...size,
-  }
+  }, area)
 }
 
 /** Settings that bring a dragged window back to the same spot. */
-export function placeOf(rect: Rect, area: Rect, strip: Strip) {
+export function placeOf(rect: Rect, area: Rect, strip: Frame) {
   const layout = cardLayout(strip)
   const scale = rect.width / layout.width
   return {
@@ -86,7 +105,7 @@ export function placeOf(rect: Rect, area: Rect, strip: Strip) {
 }
 
 /** The window after a drag of (dx, dy) from `start`. Resizing keeps its shape and holds the opposite corner still. */
-export function dragCard(start: Rect, grip: Grip, dx: number, dy: number, area: Rect, strip: Strip = 'off'): Rect {
+export function dragCard(start: Rect, grip: Grip, dx: number, dy: number, area: Rect, strip: Frame = 'off'): Rect {
   if (grip === 'move') return keepInside({ ...start, x: start.x + dx, y: start.y + dy }, area)
   const layout = cardLayout(strip)
   const shape = layout.height / layout.width
@@ -101,4 +120,11 @@ export function dragCard(start: Rect, grip: Grip, dx: number, dy: number, area: 
   const width = Math.min(start.width + grow, roomX, roomY / shape)
   const size = windowSize((width * CARD.width) / layout.width, area, strip)
   return keepInside({ x: left ? right - size.width : start.x, y: top ? bottom - size.height : start.y, ...size }, area)
+}
+
+/** The window for a round card in this box, and how far along the window the box lies, from 0 at its left end to 1. */
+export function ringWindow(box: Rect, area: Rect): { rect: Rect; at: number } {
+  const width = Math.min(Math.round((RING.line * box.width) / RING.size), area.width)
+  const x = Math.round(clamp(box.x + (box.width - width) / 2, area.x, area.x + area.width - width))
+  return { rect: { x, y: box.y, width, height: box.height }, at: clamp((box.x - x) / Math.max(width - box.width, 1), 0, 1) }
 }
