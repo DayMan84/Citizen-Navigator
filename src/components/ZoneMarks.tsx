@@ -17,7 +17,7 @@ export function useZone(preview = false): Zone {
   const f = useHub((s) => s.held) ?? current
   const showArmistice = useOverlayStore((s) => s.showArmistice)
   const showLaw = useOverlayStore((s) => s.showLaw)
-  const zone = preview ? { armistice: false, law: { emblem: 'uee', name: 'UEE', short: 'UEE' } as Law } : { armistice: armisticeOf(f), law: lawOf(f) }
+  const zone = preview ? { armistice: false, law: { emblem: 'uee', name: 'UEE' } as Law } : { armistice: armisticeOf(f), law: lawOf(f) }
   return { armistice: showArmistice ? zone.armistice : undefined, law: showLaw ? zone.law : undefined }
 }
 
@@ -106,13 +106,15 @@ export function LawMark({ law }: { law: Law }) {
   )
 }
 
-/** Both icons side by side, centred on the origin. */
-export function ZoneIcons({ zone, gap = 30 }: { zone: Zone; gap?: number }) {
-  const both = zone.armistice !== undefined && zone.law
+/** Both icons side by side, with their right edge at the origin. */
+export function ZoneIcons({ zone, size = 1.35 }: { zone: Zone; size?: number }) {
+  const icons = [
+    zone.armistice !== undefined && <Bullets key="armistice" armistice={zone.armistice} />,
+    zone.law && <LawMark key="law" law={zone.law} />,
+  ].filter(Boolean)
   return (
-    <>
-      {zone.armistice !== undefined && <g transform={`translate(${both ? -gap / 2 : 0} 0)`}><Bullets armistice={zone.armistice} /></g>}
-      {zone.law && <g transform={`translate(${both ? gap / 2 : 0} 0)`}><LawMark law={zone.law} /></g>}
-    </>
+    <g className="zone-marks" transform={`scale(${size})`}>
+      {icons.map((icon, i) => <g key={i} transform={`translate(${(i + 1 - icons.length) * 28 - 12} 0)`}>{icon}</g>)}
+    </g>
   )
 }

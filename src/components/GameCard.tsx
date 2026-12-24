@@ -690,7 +690,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         </g>}
         {pose.marks > 0 && <g className={`card-disc-overlay ${ring ? 'card-corners' : ''}`} opacity={fold ? pose.marks : undefined}>
         <g transform={corner(-66, -35)}><ChatMark /></g>
-        {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? -11 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
+        {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? 20 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}
         {!station && !travelling && <OreMark bodyId={card.body?.id} corner={ring} />}
@@ -700,19 +700,21 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           <g className="card-sun">
             {ring ? (
               <g textAnchor="end" fontWeight={600}>
-                <text x={489} y={-43} fontSize={18} fill="#fff"><tspan fontSize={12} fill="#a3adb6">LOCAL </tspan>{formatClock(sun)}</text>
-                <text x={489} y={-26} fontSize={13} fill={sun.up ? '#ffd35a' : '#9db8ff'}><tspan fontSize={11} fill="#a3adb6">{sun.up ? 'DARK ' : 'LIGHT '}</tspan>{formatWait(card.change)}</text>
+                <text x={489} y={-10} fontSize={18} fill="#fff"><tspan fontSize={12} fill="#a3adb6">LOCAL </tspan>{formatClock(sun)}</text>
+                <text x={489} y={6} fontSize={13} fill={sun.up ? '#ffd35a' : '#9db8ff'}><tspan fontSize={11} fill="#a3adb6">{sun.up ? 'DARK ' : 'LIGHT '}</tspan>{formatWait(card.change)}</text>
               </g>
             ) : (
               <>
-                <text x={414} y={24} textAnchor="end" fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">LOCAL</text>
-                <text x={414} y={44} textAnchor="end" fontSize={19} fontWeight={600} fill="#fff">{formatClock(sun)}</text>
+                <text x={20} y={340} fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">LOCAL</text>
+                <text x={20} y={359} fontSize={17} fontWeight={600} fill="#fff">{formatClock(sun)}</text>
                 <text x={20} y={380} fontSize={12} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">{sun.up ? 'DARK IN' : 'LIGHT IN'}</text>
                 <text x={20} y={399} fontSize={17} fontWeight={600} fill={sun.up ? '#ffd35a' : '#9db8ff'}>{formatWait(card.change)}</text>
               </>
             )}
           </g>
         )}
+        {/* Opposite the mode. */}
+        <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} /></g>
         <circle className="card-confidence" cx={ring ? -39 : 27} cy={ring ? -50 : 23} r={6.5} fill={dot} />
         {ring ? card.position.text.split(' · ').map((part, i) => (
           <text key={i} className="card-confidence" x={-46} y={-26 + i * 14} fontSize={11.5} fontWeight={600} letterSpacing={0.5} fill={dot}>{part}</text>
@@ -816,9 +818,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             </g>
           )
         })}
-        {/* In the corner of the open card, and beside the last readout once it has folded. */}
-        {!ring && pose.marks > 0 && <g transform="translate(47 345)" opacity={fold ? pose.marks : undefined}><ZoneIcons zone={zone} gap={28} /></g>}
-        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 36} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} gap={27} /></g>}
+        {/* Beside the last readout once the card has folded. */}
+        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
         {!preview && pose.marks > 0 && <OreNote />}
         {showHint && hotkey && (
           <g className="game-card-hint" opacity={fold ? pose.marks : undefined}>

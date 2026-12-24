@@ -1,17 +1,17 @@
 import type { Frame } from '../../electron/services/telemetry'
 
 export type Emblem = 'uee' | 'hurston' | 'microtech' | 'crusader' | 'arccorp' | 'local' | 'none'
-/** Whose law applies. `short` fits on the flight card. */
-export type Law = { emblem: Emblem; name: string; short: string }
+/** Whose law applies. */
+export type Law = { emblem: Emblem; name: string }
 
-const POLICED: [RegExp, Emblem, string][] = [
-  [/^uee$|united empire|klescher/i, 'uee', 'UEE'],
-  [/hurston/i, 'hurston', 'HURSTON'],
-  [/micro ?tech/i, 'microtech', 'MICROTECH'],
-  [/crusader/i, 'crusader', 'CRUSADER'],
-  [/arc ?corp/i, 'arccorp', 'ARCCORP'],
+const POLICED: [RegExp, Emblem][] = [
+  [/^uee$|united empire|klescher/i, 'uee'],
+  [/hurston/i, 'hurston'],
+  [/micro ?tech/i, 'microtech'],
+  [/crusader/i, 'crusader'],
+  [/arc ?corp/i, 'arccorp'],
 ]
-const LAWLESS: Law = { emblem: 'none', name: 'Uncontrolled space', short: 'LAWLESS' }
+const LAWLESS: Law = { emblem: 'none', name: 'Uncontrolled space' }
 
 /** Undefined while the game says nothing about where the player is, which is not the same as lawless space. */
 export function lawOf(f: Pick<Frame, 'actor' | 'locations' | 'jurisdiction'> | undefined): Law | undefined {
@@ -21,7 +21,7 @@ export function lawOf(f: Pick<Frame, 'actor' | 'locations' | 'jurisdiction'> | u
   if (/ungoverned|lawless/i.test(name)) return LAWLESS
   const known = POLICED.find(([words]) => words.test(name))
   // Groups such as Rough & Ready keep their own order in the places they hold.
-  return known ? { emblem: known[1], name, short: known[2] } : { emblem: 'local', name, short: name.toUpperCase() }
+  return { emblem: known ? known[1] : 'local', name }
 }
 
 /** Whether weapons are forbidden here. Undefined while it is not known. */

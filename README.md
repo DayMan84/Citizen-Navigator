@@ -123,7 +123,7 @@ Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. 
 
 ![Green bullets, red crossed-out bullets, seven emblems and a grey skull](docs/images/zone-icons.svg)
 
-Two icons on the flight card tell you about the space you are in. They need game telemetry.
+Two icons at the top right of the flight card tell you about the space you are in. They need game telemetry.
 
 - **Bullets** are green where weapons can be used. They turn red with a line through them in an armistice zone.
 - **System control** shows an emblem for whoever polices the place: the UEE, Hurston, Crusader, ArcCorp, microTech or another group. A grey skull means uncontrolled space, where nobody enforces the law and any player may attack.

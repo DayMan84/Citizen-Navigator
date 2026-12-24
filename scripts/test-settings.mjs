@@ -86,7 +86,7 @@ test('the circle has no telemetry location, and holds every readout in its ring'
     assert.ok(html.includes('Circle') && !html.includes('Telemetry location'))
     for (const after of [false, true]) {
       const card = renderToStaticMarkup(createElement(FlightCard, previewFrame('fold', after)))
-      assert.equal(card.match(/<textPath/g).length, 20)
+      assert.equal(card.match(/<textPath/g).length, 18)
       for (const label of ['HDG', 'SPEED', 'HEIGHT AGL', 'DISTANCE', 'Gladius', 'Breathable', 'OUTSIDE DENSITY']) assert.ok(card.includes('>' + label + '<'), label)
       assert.doesNotMatch(card, /NaN|card-panel|game-card-info/)
       assert.equal(card.includes('PREVIEW'), !after)

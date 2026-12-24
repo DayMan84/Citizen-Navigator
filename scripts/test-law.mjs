@@ -19,7 +19,7 @@ test('every jurisdiction the game log names gets its own emblem', () => {
   const got = ['UEE', 'Hurston Dynamics', 'microTech', 'Crusader Industries', 'ArcCorp', 'Klescher Rehabilitation', 'Rough & Ready', "People's Alliance", 'Ungoverned']
     .map((n) => lawOf(at(n)).emblem)
   assert.deepEqual(got, ['uee', 'hurston', 'microtech', 'crusader', 'arccorp', 'uee', 'local', 'local', 'none'])
-  assert.equal(lawOf(at('Rough & Ready')).short, 'ROUGH & READY')
+  assert.equal(lawOf(at('Rough & Ready')).name, 'Rough & Ready')
 })
 test('no jurisdiction means lawless only when the game says where you are', () => {
   assert.equal(lawOf(at(null)).emblem, 'none')
