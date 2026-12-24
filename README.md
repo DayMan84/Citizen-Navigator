@@ -14,9 +14,12 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Shows your position.** See your spot on the map, with latitude, longitude and height near a planet or moon.
 - **Guides you there.** Get the distance, bearing and arrival time, and plan routes with several stops and quantum jumps.
 - **Stays out of the way.** Game mode shrinks the map to a flight card, and your clicks go to the game.
+- **Warns you about the zone.** See at a glance whether weapons are allowed, and who polices the space you are in.
+- **Follows you between systems.** The card changes in quantum travel and inside wormholes.
 - **Remembers spots.** Mark a crash site, a mining spot or the weather, and add your own notes.
 - **Finds ores.** Pick an ore to see which planets and moons have it and its scanner signature.
 - **Tells local time.** See how long until dark or light where you are.
+- **Keeps itself up to date.** The app asks when there is a new version, and installs it if you say yes.
 
 ## Get started
 
@@ -49,14 +52,51 @@ The app then reconnects by itself each time it starts.
 
 ## Pictures
 
+### Quantum travel on the flight card
+
+![The rectangular flight card during a quantum jump](docs/images/quantum.jpg)
+
+The card names your destination and shows how far along you are, with the time left, distance, speed and fuel.
+
+### The circle style
+
+![The circular flight card in a cockpit](docs/images/circle-card.jpg)
+
+The same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Appearance**.
+
+### Inside a wormhole
+
+![The circular flight card inside a wormhole to Stanton](docs/images/wormhole.jpg)
+
+Fly through a jump point and the card changes to a tunnel, with the system you are heading for and your time inside. The arrival title waits until you are out.
+
+### In orbit
+
+![The flight card showing a planet from orbit](docs/images/orbit.jpg)
+
+The disc shows the planet or moon you are at, with its day and night sides. You can put the extra ship and cabin readouts on any side of the card.
+
+### At a station
+
+![The flight card showing a station while landed](docs/images/station.jpg)
+
+Landed at a station, the disc shows the station, and the readouts change to hull, fuel and shields.
+
+### On foot
+
+![The compact bar while on foot](docs/images/on-foot.jpg)
+
+At stations and cities the card can fold into a small bar. On foot it shows food, water, blood oxygen and the air around you.
+
+### The map
+
+![A station on the full map, over the game](docs/images/station-map.jpg)
+
+The full map opens over the game. Zoom from the whole system down to a single station.
+
 ![Searching for a place](docs/images/search.png)
 
-<!-- Add your pictures and GIFs to docs/images, then remove the comment marks around a line below to show it. -->
-
-<!-- ![The flight card over the game](docs/images/flight-card.gif) -->
-<!-- ![Setting a destination](docs/images/set-destination.gif) -->
-<!-- ![A quantum jump on the flight card](docs/images/quantum-travel.gif) -->
-<!-- ![Finding an ore](docs/images/ore-map.png) -->
+Search for any place to see its details and set a route.
 
 ## Using the app
 
@@ -79,11 +119,30 @@ Type a name in **Search** and select a result to see its details. **Start route*
 
 Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Mini Map**.
 
+### Zone icons
+
+![Green bullets, red crossed-out bullets, seven emblems and a grey skull](docs/images/zone-icons.svg)
+
+Two icons on the flight card tell you about the space you are in. They need game telemetry.
+
+- **Bullets** are green where weapons can be used. They turn red with a line through them in an armistice zone.
+- **System control** shows an emblem for whoever polices the place: the UEE, Hurston, Crusader, ArcCorp, microTech or another group. A grey skull means uncontrolled space, where nobody enforces the law and any player may attack.
+
+If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Mini Map → Card readouts**.
+
 ### Markers
 
 Select the pin on the map to mark where you are, or right-click the ground to mark that point. Your markers are under **Bookmarks**.
 
-### Automatic updates
+### App updates
+
+![The app asking whether to update](docs/images/update.png)
+
+The app looks for a newer version on GitHub when it starts, and asks before installing it. If you say yes, it downloads the new version, checks that the file is intact, closes, replaces its own files and opens again. Your settings and markers are kept. If something goes wrong, the old version is put back.
+
+To check at any time, or to turn this off, open **Settings → Overlay → App updates**.
+
+### Automatic position updates
 
 Turn on **Settings → Navigation → Auto /showlocation** and the app types the command in chat for you while Star Citizen is the active window. It pauses while you chat. It is off until you turn it on.
 
@@ -104,6 +163,8 @@ The app draws simple planets at first. Under **Settings → Map → Optional dow
 | `Ctrl+Shift+B` | Map background on or off |
 | `Ctrl+Alt+Page Up` / `Page Down` | Zoom the flight card's map |
 | `Ctrl+Alt+Home` | Reset that zoom |
+| `Ctrl+Alt+O` | Save the chosen ore where you are |
+| `Ctrl+Alt+I` | Choose the next ore |
 
 Change them under **Settings → Overlay → Hotkeys**.
 
@@ -242,7 +303,7 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 `Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
 
-Your position, markers and notes stay on your computer. The app goes online to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers and notes stay on your computer. The app goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 
@@ -253,6 +314,8 @@ Your position, markers and notes stay on your computer. The app goes online to l
 | You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
 | A shortcut does nothing | Another program may use it. Change it under **Settings → Overlay → Hotkeys** |
 | The map is slow | Turn off **Volumetric clouds** and **Surface relief** under **Settings → Map** |
+| There are no zone icons | They need game telemetry. Connect it under **Settings → Telemetry** |
+| An update won't install | Windows may not let the app change its folder. Move the folder to Documents, or download the new version yourself |
 | Telemetry won't connect | Check that Game Telemetry is on in the game, and enter the passphrase again |
 
 Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issues).
@@ -261,6 +324,8 @@ Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issue
 
 Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
 
-This is an unofficial fan project. It is not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries.
+The emblems on the flight card are our own drawings, not official logos.
+
+This is an unofficial Star Citizen fan project. Pictures show the game Star Citizen, made by Cloud Imperium. It is not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries.
 
 The code is available under the [MIT License](LICENSE). To build or change the app, see the [development notes](docs/DEVELOPMENT.md).
