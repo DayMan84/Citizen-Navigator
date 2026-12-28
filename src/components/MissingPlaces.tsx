@@ -52,7 +52,7 @@ export function PlaceEditor() {
 
 function Editor({ draft }: { draft: NonNullable<ReturnType<typeof usePlaces.getState>['draft']> }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [words, setWords] = useState<{ name: string; type: PlaceType; note: string }>({ name: '', type: 'Cave', note: '' })
+  const [words, setWords] = useState<{ name: string; type: PlaceType; note: string }>({ name: '', type: 'Cave', note: draft.how ?? '' })
   const [error, setError] = useState('')
   useEffect(() => {
     const el = dialog.current!

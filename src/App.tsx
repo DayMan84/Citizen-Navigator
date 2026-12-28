@@ -41,6 +41,9 @@ import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
+import { SurveyView } from '@/components/SurveyView'
+import { SurveySwitch } from '@/components/SurveyPanel'
+import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
@@ -116,6 +119,7 @@ export default function App() {
   const chrome = showChrome
   // Game mode swaps the whole map for the flight card.
   const inGame = !interactive
+  const surveying = useSurvey((s) => s.bodyId !== null)
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -164,19 +168,21 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame} />
+            <StantonMap paused={inGame || surveying} />
           </ErrorBoundary>
-          {showBackground && <div className="map-vignette" />}
-          {(chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
+          {interactive && <SurveySwitch />}
+          {showBackground && !surveying && <div className="map-vignette" />}
+          {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
           {!chrome && <BareToolbar />}
-          {chrome && interactive && <MapToolbar />}
+          {chrome && interactive && !surveying && <MapToolbar />}
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
           {interactive && <MapDanger />}
           {interactive && <MapHolds />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
-          {interactive && canEnterOrbit && (
+          {interactive && !surveying && canEnterOrbit && (
             <button
               type="button"
               className="map-system-btn"
@@ -185,12 +191,12 @@ export default function App() {
               Fly to
             </button>
           )}
-          {interactive && inLocalView && (
+          {interactive && !surveying && inLocalView && (
             <button type="button" className="map-system-btn" onClick={() => clearFocus()}>
               System view
             </button>
           )}
-          {chrome && (
+          {chrome && !surveying && (
             <div className="map-hint">
               {inLocalView
                 ? 'Scroll to zoom · drag to orbit · System view returns to the star'

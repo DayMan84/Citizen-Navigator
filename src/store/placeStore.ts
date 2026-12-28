@@ -12,7 +12,8 @@ import { isId, type Km } from '../../server/rules'
 /** One of this player's own places, and what became of it. */
 export type MyPlace = PlaceReport & { state: PlaceState | 'unsent' }
 type Saved = { reporter: string; mine: MyPlace[]; live: PlaceReport[] }
-type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'>
+/** `how` is offered as the first words of the note. */
+type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'> & { how?: string }
 type State = Saved & {
   /** Goes up when the places on the map change. */
   rev: number
@@ -93,8 +94,8 @@ export function alreadyMapped(p: PlaceReport): { name: string; km: number } | nu
 const draftOf = (d: Omit<Draft, 'id' | 'system'>): Draft => ({ id: crypto.randomUUID(), system: useSystemStore.getState().systemId, ...d })
 
 /** Starts a place at the ground under a right-click. */
-export function submitSurface(pick: SurfacePick) {
-  usePlaces.setState({ draft: draftOf({ body: pick.bodyId, frame: 'ground', km: pick.localKm, source: 'map', at: pick.at }) })
+export function submitSurface(pick: SurfacePick, how?: string) {
+  usePlaces.setState({ draft: draftOf({ body: pick.bodyId, frame: 'ground', km: pick.localKm, source: 'map', at: pick.at, how }) })
 }
 
 /** Starts a place where the player is. */

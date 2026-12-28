@@ -18,13 +18,14 @@ import { hologramFor, LEVSKI_SCALE, StationHologram } from '@/map/stationHologra
 import { SelectionRing } from '@/map/selectionRing'
 import { hasClouds } from '@/map/lushWorld'
 import { ReliefBall } from '@/map/surfaceRelief'
+import { SurveyWatch } from '@/map/surveyWatch'
 import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
 import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
-import { placePassesFilters } from '@/map/poiFilters'
+import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
 import { UniverseBackdrop } from '@/map/milkyWay'
 import { GatewayNebulae } from '@/map/gatewayNebula'
@@ -78,19 +79,6 @@ const CLOSE_OFF = 14
 function locationHostCandidates(): MapPlace[] {
   const bodies = getRenderableBodies()
   return bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && (b.kind !== 'moon' || b.parentId))
-}
-
-/** Cities, outposts, mines, facilities, comm arrays, and stations. The rest are close-in sites. */
-function isLandmarkPoi(place: MapPlace) {
-  const kind = classifyPoi(place)
-  return (
-    kind === 'city' ||
-    kind === 'outpost' ||
-    kind === 'mining' ||
-    kind === 'facility' ||
-    kind === 'comm' ||
-    kind === 'station'
-  )
 }
 
 /**
@@ -268,6 +256,7 @@ function BodySurface({
   bodyColor,
   kind = 'rocky',
   relief = false,
+  bodyId,
   star = false,
   starColor = '#ffb347',
   starGlow = '#ff9a3c',
@@ -279,6 +268,7 @@ function BodySurface({
   bodyColor: string
   kind?: string
   relief?: boolean
+  bodyId?: string
   star?: boolean
   starColor?: string
   starGlow?: string
@@ -345,7 +335,7 @@ function BodySurface({
     )
   }
   return (
-    <ReliefBall radius={radius} map={map} kind={kind} enabled={relief} />
+    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} />
   )
 }
 
@@ -906,6 +896,7 @@ function PlanetBody({
             bodyColor={body.color}
             kind={texKind}
             relief={showRelief}
+            bodyId={body.id}
           />
         )}
         {body.atmosphere && body.haze && style === 'textured' && showAtmosphere && (
@@ -2641,6 +2632,7 @@ function SceneContent() {
       ))}
       {showOrbits && <AxisCross />}
       <CameraController bodies={bodies} />
+      <SurveyWatch />
 
       {showOrbits &&
         star &&

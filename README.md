@@ -212,6 +212,17 @@ The place is checked before anyone else sees it. Once it is approved, it appears
 
 On a world where the app does not know yet how it turns, such as Nyx I, a place you measured with `/showlocation` has to wait until it does.
 
+### Survey mode
+
+Go to a planet or moon and turn on **Survey mode** at the top of the map. The world unrolls into a flat map with its latitude, longitude and orbital markers. Turn it off to go back to the globe, which then faces the same ground.
+
+- **Place** puts a location on the map: click the ground, type a latitude and longitude, use your last `/showlocation`, or give the distances the game shows to three orbital markers. Save it as your own marker, move one of your markers there, or submit it for everyone's map.
+- **Measure** gives distances, headings and areas over the ground.
+- **Biome** paints water, swamp, forest, grass, desert, rock, tundra and snow.
+- **Terrain** raises, lowers and levels the ground. It changes the shading on the map, not the shape of the globe.
+
+What you paint also shows on the globe and the flight card. It stays on your computer. **Export** saves it as a file that another player can **Import**.
+
 ### App updates
 
 ![The app asking whether to update](docs/images/update.png)

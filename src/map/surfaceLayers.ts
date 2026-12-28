@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BIOMES as KINDS, BIOME_IDS, type BiomeId } from '../data/biomes'
 import { fbm3, paint } from './lushWorld'
 
 /**
@@ -8,15 +9,12 @@ import { fbm3, paint } from './lushWorld'
  * The map is 2:1, north up, with OM-5 in the centre, so column 0 is longitude -180. Longitude is
  * atan2(y, x) of body-local km. The game's own readout is 90 degrees lower.
  */
-export type Biome = 'water' | 'swamp' | 'forest' | 'grass' | 'desert' | 'rock' | 'tundra' | 'snow'
+export type Biome = BiomeId
 export type SurfaceLayer = { id: string; biome: Biome; ring: [number, number][] }
 export type SurfaceFile = { version: number; body: string; radiusKm: number; layers: SurfaceLayer[] }
 
-export const BIOMES: Biome[] = ['water', 'swamp', 'forest', 'grass', 'desert', 'rock', 'tundra', 'snow']
-export const BIOME_COLORS: Record<Biome, string> = {
-  water: '#1d4a63', swamp: '#2f6b57', forest: '#3c5a34', grass: '#74894a',
-  desert: '#b98d5a', rock: '#7d776f', tundra: '#8fa5ad', snow: '#eef2f4',
-}
+export const BIOMES: Biome[] = BIOME_IDS
+export const BIOME_COLORS = Object.fromEntries(BIOME_IDS.map((id) => [id, KINDS[id].color])) as Record<Biome, string>
 const SHALLOWS = '#3f7f88'
 
 /** Fills the shapes into a grid of biome numbers. Later layers cover earlier ones. */
