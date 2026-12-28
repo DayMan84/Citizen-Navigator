@@ -29,7 +29,12 @@
 .survey-panel summary { cursor:pointer }
 .survey-panel details form { display:grid; gap:8px; padding-top:8px }
 .survey-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
-.survey-tools[aria-label='Terrain brush'] { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.survey-layers summary { color:var(--accent); cursor:pointer; padding:4px 0 }
+.survey-layers > div { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:3px 12px; padding:5px 0 }
+.survey-layers input[type=range] { grid-column:1/-1; margin:0 }
+.survey-layers input[type=checkbox] { vertical-align:middle; accent-color:var(--accent) }
+.survey-profile { display:grid; gap:4px; padding:8px 0; width:100% }
+.survey-profile svg { width:100%; background:#031420; cursor:crosshair }
 .survey-tools button { flex:1 1 auto; padding:6px 5px }
 .survey-row { display:flex; gap:6px; align-items:end }
 .survey-row > * { flex:1 1 0; min-width:0 }

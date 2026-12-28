@@ -11,7 +11,7 @@ import { angleBetween, greatCircle, groundKm, MAX_METRES, onPatch, patchAt, plai
  * larger than the view. The closer the view, the finer the square, down to centimetres. Nothing of it is stored.
  */
 export type Wanted = { centre: LatLon; /** Half the width of ground needed, as a share of the world's radius. */ reach: number }
-type Survey = { bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; /** The shared map that the first strokes belong to. */ base?: unknown; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
+type Survey = { controls: NonNullable<ReturnType<typeof import('@/store/surveyStore').surveyNow>>['controls']; bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; /** The shared map that the first strokes belong to. */ base?: unknown; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
 type Frame = Patchwork & { bodyId: string; /** Half the width of the square. */ half: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
 type Sheet = { paint: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
@@ -62,6 +62,9 @@ uniform float uHalf;
 uniform float uBlend;
 uniform float uStrength;
 uniform bool uSoft;
+uniform float uProfile;
+uniform float uFlow;
+uniform mat3 uBasis;
 varying vec2 vAt;
 varying vec3 vA;
 varying vec3 vB;
@@ -78,7 +81,17 @@ void main() {
   float d = (half2 > 0.01 ? 2.0 * asin(half2) / uHalf : chord) / uRadius;
   if (d >= 1.0) discard;
   float f = uBlend > 0.001 ? min(1.0, (1.0 - d) / uBlend) : 1.0;
-  f = uSoft ? pow(1.0 - (1.0 - f) * (1.0 - f), 2.0) : f * f * (3.0 - 2.0 * f);
+  if (uFlow > 0.0) {
+    vec3 q = uBasis * (p * uHalf + vec3(0.0, 0.0, 1.0)) * uFlow;
+    float a = dot(q, vec3(4.,7.,-3.)), b = dot(q, vec3(-2.,5.,6.)), c = dot(q, vec3(7.,2.,9.));
+    float variation = sin(a + sin(b)) * cos(c) + 0.38 * sin(2.3 * b + cos(1.7 * c));
+    float tFlow = clamp((d + 0.10 * variation * d * (1.0 - d) - (1.0 - uBlend)) / uBlend, 0.0, 1.0);
+    f = pow(max(0.0, 1.0 - tFlow * tFlow), uProfile == 2.0 ? 7.0 : uProfile == 4.0 ? 2.5 : 5.5);
+  } else if (uProfile > 0.0) {
+    f = f * f * f * (10.0 + f * (6.0 * f - 15.0));
+    if (uProfile == 2.0) f *= f;
+    if (uProfile == 3.0) f *= 0.5;
+  } else f = uSoft ? pow(1.0 - (1.0 - f) * (1.0 - f), 2.0) : f * f * (3.0 - 2.0 * f);
   gl_FragColor = vec4(f * uStrength);
 }
 `
@@ -131,10 +144,11 @@ export class SurveyDetail {
   private readonly brush = new THREE.ShaderMaterial({
     vertexShader: SEGMENT, fragmentShader: COVER, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false } },
+    uniforms: { uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
   })
-  private readonly apply: Record<'paint' | 'rub' | 'raise' | 'level', THREE.ShaderMaterial>
+  private readonly apply: Record<'paint' | 'rub' | 'crater' | 'raise' | 'level', THREE.ShaderMaterial>
   private readonly copy = flatMaterial('uniform sampler2D uFrom; varying vec2 vAt; void main() { gl_FragColor = texture2D(uFrom, vAt * 0.5 + 0.5); }', { uFrom: { value: null } }, { blending: THREE.NoBlending })
+  private readonly fade = flatMaterial('uniform float uOpacity; void main() { gl_FragColor = vec4(uOpacity); }', { uOpacity: { value: 1 } }, { ...over, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcAlphaFactor })
   private readonly stamp: THREE.ShaderMaterial
 
   private frame: Frame | null = null
@@ -143,6 +157,7 @@ export class SurveyDetail {
   private next = 0
   /** What still has to be drawn again after a stroke was taken back. */
   private area = WHOLE
+  private controls?: Survey['controls']
   private stale = true
   private objects: SurveyObject[] | null = null
   private liveRev = -1
@@ -162,18 +177,19 @@ export class SurveyDetail {
     this.apply = {
       paint: mix('vec4(uColor * f, f)', {}),
       rub: mix('vec4(0.0, 0.0, 0.0, f)', { blendSrc: THREE.ZeroFactor }),
+      crater: mix('vec4(uMetres * f * (1.8 - 2.8 * f))', { blendDst: THREE.OneFactor }),
       raise: mix('vec4(uMetres * f)', { blendDst: THREE.OneFactor }),
       level: mix('vec4(uMetres * f, 0.0, 0.0, f)', {}),
     }
     this.stamp = new THREE.ShaderMaterial({
-      ...over, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { uPictures: { value: this.pictures } },
+      ...over, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { uObjects: { value: 1 }, uPictures: { value: this.pictures } },
       vertexShader: `attribute vec4 spot; attribute vec3 look; varying vec2 vUv;
 void main() {
   vec2 part = position.xy * spot.zw;
   vUv = vec2((look.z + position.x + 0.5) / ${OBJECT_KINDS.length}.0, position.y + 0.5);
   gl_Position = vec4(spot.xy + vec2(part.x * look.x + part.y * look.y, part.y * look.x - part.x * look.y), 0.0, 1.0);
 }`,
-      fragmentShader: 'uniform sampler2D uPictures; varying vec2 vUv; void main() { vec4 c = texture2D(uPictures, vUv); gl_FragColor = vec4(c.rgb * c.a, c.a); }',
+      fragmentShader: 'uniform float uObjects; uniform sampler2D uPictures; varying vec2 vUv; void main() { vec4 c = texture2D(uPictures, vUv); gl_FragColor = uObjects * vec4(c.rgb * c.a, c.a); }',
     })
     for (const [geometry, buffer, names] of [[this.segments, this.ends, [['a', 3, 0], ['b', 3, 3]]], [this.sprites, this.placed, [['spot', 4, 0], ['look', 3, 4]]]] as const) {
       geometry.index = this.quad.index
@@ -213,7 +229,7 @@ void main() {
     }
     this.base = survey.base
     const ready = this.next >= this.strokes.length
-    if (ready && !this.stale && survey.objects === this.objects && survey.liveRev === this.liveRev && this.shown === this.frame) return false
+    if (ready && this.controls === survey.controls && !this.stale && survey.objects === this.objects && survey.liveRev === this.liveRev && this.shown === this.frame) return false
 
     const r = this.renderer
     const before = { target: r.getRenderTarget(), auto: r.autoClear, alpha: r.getClearAlpha(), color: r.getClearColor(new THREE.Color()) }
@@ -243,11 +259,18 @@ void main() {
   }
 
   private compose(survey: Survey) {
+    this.controls = survey.controls
+    const { biome, object } = survey.controls
+    this.stamp.uniforms.uObjects.value = object.visible ? object.opacity : 0
     for (const [from, to] of [[this.done.paint, this.show.paint], [this.done.heights, this.show.heights]]) {
       this.copy.uniforms.uFrom.value = from.texture
       this.run(this.quad, this.copy, to, WHOLE)
     }
     if (survey.live) this.draw(survey.live, this.show, survey.radiusKm)
+    if (!biome.visible || biome.opacity < 1) {
+      this.fade.uniforms.uOpacity.value = biome.visible ? biome.opacity : 0
+      this.run(this.quad, this.fade, this.show.paint, WHOLE)
+    }
     this.objects = survey.objects
     this.liveRev = survey.liveRev
     this.drawObjects(survey.objects, survey.radiusKm)
@@ -302,8 +325,20 @@ void main() {
     u.uRadius.value = radius
     u.uHalf.value = f.half
     u.uBlend.value = s.blend ?? plainBlend(s.kind)
-    u.uStrength.value = real / radius
+    const crater = s.kind === 'height' && s.profile === 'crater'
+    // Attenuate a subpixel crater after shaping, or the bowl turns into a mound.
+    const flow = s.kind === 'height' && s.flow
+    this.brush.blendEquation = flow ? THREE.AddEquation : THREE.MaxEquation
+    this.brush.blendDst = flow ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor
+    u.uFlow.value = flow ? Math.min(10000, 0.48 * radiusKm / s.radiusKm) : 0
+    if (flow) {
+      u.uBlend.value = Math.max(0.15, u.uBlend.value)
+      u.uBasis.value.fromArray([...f.east, ...f.north, ...f.up])
+    }
+    u.uStrength.value = crater || flow ? 1 : real / radius
     u.uSoft.value = s.kind === 'height'
+    const profile = s.kind === 'height' && s.profile
+    u.uProfile.value = crater ? 4 : profile === 'ridge' ? 2 : profile === 'smooth' ? 3 : profile ? 1 : 0
     this.clear(this.cover, area)
     const data = this.ends.array as Float32Array
     let n = 0
@@ -329,8 +364,13 @@ void main() {
     const longest = Math.min(0.3, Math.sqrt(0.16 * radius * f.half))
     const { points } = strokeWay(s.path)
     let last = scaled(points[0])
-    if (points.length === 1) add(last, last)
-    for (let i = 1; i < points.length; i++) {
+    if (flow) {
+      for (const point of points) {
+        const centre = scaled(point)
+        add(centre, centre)
+      }
+    } else if (points.length === 1) add(last, last)
+    else for (let i = 1; i < points.length; i++) {
       const to = scaled(points[i])
       if (Math.hypot(to[0] - last[0], to[1] - last[1], to[2] - last[2]) * f.half <= longest) add(last, to)
       else {
@@ -341,9 +381,9 @@ void main() {
       last = to
     }
     flush()
-    const how = s.kind === 'biome' ? (s.biome ? 'paint' : 'rub') : s.op, m = this.apply[how]
+    const how = s.kind === 'biome' ? (s.biome ? 'paint' : 'rub') : s.profile === 'crater' ? 'crater' : s.op, m = this.apply[how]
     if (s.kind === 'biome') { if (s.biome) m.uniforms.uColor.value.copy(color(BIOMES[s.biome].color)) }
-    else m.uniforms.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres))
+    else m.uniforms.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres)) * (crater || flow ? real / radius : 1)
     m.uniforms.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
     this.run(this.quad, m, s.kind === 'biome' ? sheet.paint : sheet.heights, area)
     return ((area.x1 - area.x0) * (area.y1 - area.y0)) / 4
@@ -379,7 +419,7 @@ void main() {
 
   dispose() {
     for (const t of [this.done.paint, this.done.heights, this.show.paint, this.show.heights, this.cover]) t.dispose()
-    for (const m of [this.brush, this.copy, this.stamp, ...Object.values(this.apply)]) m.dispose()
+    for (const m of [this.brush, this.copy, this.fade, this.stamp, ...Object.values(this.apply)]) m.dispose()
     for (const g of [this.quad, this.segments, this.sprites]) g.dispose()
     this.pictures.dispose()
     this.uniforms.uFine.value.set(0, 0)

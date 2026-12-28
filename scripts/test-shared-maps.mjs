@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster } from './src/nav/survey'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS, suggestedBiomes } from './src/data/biomes'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -294,6 +294,147 @@ test('more than fits is sent in parts', async () => {
   assert.equal(a.m.unsentOf('hurston').length, 6000 - first.items)
   await until(() => a.m.useSharedMaps.getState().mine[0].state === 'waiting', 'sent')
   a.m.stop()
+})
+
+test('terrain brushes change only surveyed elevation, including after levelling to zero', async () => {
+  const { m } = await player(service())
+  try {
+    paint(m, A, { biome: 'basalt' })
+    const layer = m.surveyLayer('hurston')
+    const version = layer.paint.version
+    const stroke = (mode, levelM = 0) => {
+      m.useSurvey.setState({ tool: 'height', heightMode: mode, levelM, heightBlend: 0 })
+      assert.ok(m.startStroke(A))
+      m.endStroke()
+      assert.equal(layer.paint.version, version)
+      assert.equal(layer.raster.biomeAt(A), 'basalt')
+      return layer.raster.metresAt(A)
+    }
+    m.useSurvey.setState({ metres: 125 })
+    assert.equal(stroke('level'), 0)
+    assert.equal(stroke('raise'), 125)
+    assert.equal(stroke('raise'), 250)
+    assert.equal(stroke('lower'), 125)
+    assert.equal(stroke('level', -300), -300)
+    assert.equal(stroke('raise'), -175)
+    assert.equal(stroke('restore'), 0)
+    m.undoStroke()
+    assert.equal(layer.raster.metresAt(A), -175)
+    m.redoStroke()
+    assert.equal(layer.raster.metresAt(A), 0)
+    assert.equal(layer.paint.version, version)
+    assert.ok(layer.relief.version > 1)
+    const relief = layer.relief.version
+    paint(m, A, { biome: 'ice' })
+    assert.equal(layer.relief.version, relief)
+    assert.equal(layer.raster.biomeAt(A), 'ice')
+  } finally { m.stop() }
+})
+
+test('every biome appears once in the palette and survives map sharing', async () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch })
+  assert.deepEqual(Object.values(m.BIOME_GROUPS).flat().sort(), [...m.BIOME_IDS].sort())
+  assert.deepEqual(m.BIOME_IDS.slice(0, 8), ['water','swamp','forest','grass','desert','rock','tundra','snow'])
+  const strokes = m.BIOME_IDS.map(biome => ({ kind: 'biome', biome, radiusKm: 5, path: [10, 20], id: crypto.randomUUID(), at: 0 }))
+  const data = await m.pack({ strokes, objects: [] })
+  assert.deepEqual((await m.unpack(data, 1000)).strokes, strokes)
+})
+
+test('sculpting samples local heights and replays crater rims and ridges after packing', async () => {
+  const { m } = await player(service())
+  try {
+    const radius = m.getBody('hurston').radiusKm
+    const strokes = () => m.surveyNow('hurston').strokes
+    const height = (p) => m.surveyAt(strokes(), p, radius).metres
+    const dab = (heightMode, at, to = at) => {
+      m.useSurvey.setState({ tool: 'height', brushKm: 50, metres: 200, heightMode, heightBlend: 1 })
+      assert.ok(m.startStroke(at))
+      m.moveStroke(to)
+      m.endStroke()
+    }
+    dab('raise', A)
+    dab('smooth', A)
+    assert.ok(height(A) > 100 && height(A) < 200)
+    const h = height(A)
+    dab('erode', A)
+    assert.ok(height(A) < h && height(A) >= 0)
+    const target = height(A), end = m.groundCircle(A, 100 / radius)[0]
+    dab('flatten', A, end)
+    assert.ok(Math.abs(height(end) - target) < 0.01)
+    dab('crater', B)
+    assert.equal(strokes().at(-1).path.length, 2)
+    assert.ok(Math.abs(height(B) + 200) < 0.01)
+    assert.ok(height(m.groundCircle(B, 30 / radius)[0]) > 40)
+    assert.ok(m.surveyLayer('hurston').raster.metresAt(B) < -190)
+    dab('ridge', { lat: 0, lon: 179 }, { lat: 0, lon: -179 })
+    assert.ok(height({ lat: 0, lon: 180 }) > 199)
+    const copy = await m.unpack(await m.pack({ strokes: strokes(), objects: [] }), radius)
+    assert.deepEqual(copy.strokes.map(s => s.profile), strokes().map(s => s.profile))
+    assert.equal(m.readStroke({ ...strokes()[0], profile: 'bad' }), null)
+    assert.ok(m.brushShare(0.999, 'height', 1, 'soft') < 1e-7)
+    assert.ok(m.brushShare(0.001, 'height', 1, 'soft') > 0.9999999)
+    assert.equal(m.brushShare(0.5, 'height', 1, 'ridge'), 0.25)
+  } finally { m.stop() }
+})
+
+test('layer protection keeps edits intact and suggested palettes are independent', async () => {
+  const { m } = await player(service())
+  try {
+    paint(m, A)
+    m.changeLayer('biome', { locked: true })
+    m.undoStroke()
+    m.clearSurvey()
+    assert.equal(looks(m, A)[0], 'snow')
+    assert.equal(m.startStroke(B), false)
+    raise(m, B, 100)
+    m.undoStroke()
+    m.changeLayer('height', { visible: false })
+    m.redoStroke()
+    assert.equal(looks(m, B)[1], 0)
+    m.changeLayer('height', { visible: true, opacity: 0.25 })
+    m.redoStroke()
+    assert.ok(looks(m, B)[1] > 95)
+    m.changeLayer('object', { locked: true })
+    m.placeObject(A)
+    assert.equal(m.surveyNow('hurston').objects.length, 0)
+    assert.ok(m.suggestedBiomes('Yela').includes('ice'))
+    assert.ok(m.suggestedBiomes('Pyro I').includes('lavaFlow'))
+    assert.ok(m.suggestedBiomes('Delamar').includes('regolith'))
+  } finally { m.stop() }
+})
+
+test('dragging sampled brushes follows the terrain and undoes the whole gesture', async () => {
+  const { m } = await player(service())
+  try {
+    const radius = m.getBody('hurston').radiusKm
+    const height = p => m.surveyAt(m.surveyNow('hurston').strokes, p, radius).metres
+    const start = { lat: 0, lon: 176 }, end = { lat: 0, lon: -176 }
+    const peak = { lat: 0, lon: 180 }
+    m.useSurvey.setState({ tool: 'height', heightMode: 'raise', metres: 300, brushKm: 25 })
+    assert.ok(m.startStroke(peak))
+    m.endStroke()
+    for (const heightMode of ['smooth', 'erode', 'crater']) {
+      m.useSurvey.setState({ heightMode, brushKm: 30 })
+      assert.ok(m.startStroke(start))
+      m.moveStroke(end)
+      m.endStroke()
+      const lower = height(peak)
+      assert.ok(lower < 295, heightMode + ' missed the peak at the seam')
+      if (heightMode === 'crater') assert.ok(height(end) < -290)
+      assert.equal(m.useSurvey.getState().past.length, 2)
+      m.undoStroke()
+      assert.ok(Math.abs(height(peak) - 300) < 0.01)
+      assert.equal(m.surveyNow('hurston').strokes.length, 1)
+      m.redoStroke()
+      assert.equal(height(peak), lower)
+      assert.ok(Math.abs(m.surveyLayer('hurston').raster.metresAt(peak) - lower) < 20)
+      m.undoStroke()
+    }
+    m.useSurvey.setState({ heightMode: 'erode' })
+    assert.ok(m.startStroke(A))
+    m.endStroke()
+    assert.equal(m.useSurvey.getState().past.length, 1)
+  } finally { m.stop() }
 })
 
 test('a map that is too large for the service is cut, and nothing of it is lost', async () => {

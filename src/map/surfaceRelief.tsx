@@ -5,7 +5,8 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { detailUniforms, SurveyDetail } from '@/map/surveyDetail'
 import { groundInView } from '@/map/surveyWant'
 import { toGlobe } from '@/nav/globeView'
-import { surveyNow, useSurveyLayer } from '@/store/surveyStore'
+import { BIOMES, BIOME_IDS, type BiomeId } from '@/data/biomes'
+import { useSurvey, weight, surveyNow, useSurveyLayer } from '@/store/surveyStore'
 
 /**
  * Relief shading for planets and moons, worked out on the graphics card in two layers:
@@ -61,8 +62,47 @@ vec4 noiseSlope(vec3 p) {
  * plain texture on a sphere. `at` is the place in the sharp square round the view (see surveyDetail.ts), from -1 to 1.
  * Shared by the globe and the flat map.
  */
+// Family, angular frequency and contrast. Use the unpremultiplied pigment so old maps
+// get the same materials without another world-sized texture or a file migration.
+const materials: Record<BiomeId, [number, number, number]> = {
+  water: [0, 490, .13], swamp: [2, 270, .25], forest: [2, 650, .32], grass: [3, 850, .18],
+  desert: [1, 360, .17], rock: [4, 330, .26], tundra: [2, 185, .17], snow: [3, 470, .09],
+  regolith: [3, 320, .21], basalt: [4, 580, .32], ash: [3, 760, .13], lavaFlow: [5, 245, .47],
+  iron: [3, 410, .26], sulfur: [5, 460, .27], salt: [4, 220, .13], dunes: [1, 165, .34],
+  ice: [4, 170, .23], frost: [3, 930, .12], methane: [1, 275, .2], brine: [0, 340, .2],
+  acid: [0, 620, .29], oil: [0, 180, .23], jungle: [2, 450, .42], moss: [2, 915, .21],
+  savanna: [2, 155, .22], scrub: [2, 380, .28], alien: [5, 370, .38], crystal: [4, 850, .41],
+}
+const materialLookup = BIOME_IDS.map(id => {
+  const rgb = [1, 3, 5].map(i => (parseInt(BIOMES[id].color.slice(i, i + 2), 16) / 255).toFixed(6))
+  return `delta = pigment - vec3(${rgb}); dist2 = dot(delta, delta);
+    if (dist2 < best) { best = dist2; params = vec3(${materials[id].map(n => n.toFixed(3))}); }`
+}).join('\n')
+
 export const SURVEY_GLSL = /* glsl */ `
+uniform float uHeightAlpha;
+uniform float uBiomeAlpha;
 uniform sampler2D uPaint;
+float biomeGrain(vec3 pigment, vec2 uv, float footprint, out float affinity) {
+  affinity = 0.0;
+  if (footprint > 0.005) return 1.0;
+  vec3 params = vec3(0.0), delta;
+  float best = 0.0064, dist2;
+  ${materialLookup}
+  affinity = 1.0 - smoothstep(0.0004, 0.0064, best);
+  float visibility = (1.0 - smoothstep(0.12, 0.7, footprint * params.y)) * affinity;
+  if (visibility <= 0.0) return 1.0;
+  vec2 a = (uv - 0.5) * vec2(6.2831853, 3.14159265);
+  vec3 p = vec3(cos(a.x) * cos(a.y), sin(a.y), sin(a.x) * cos(a.y)) * params.y;
+  float n = noiseSlope(p).x, g = noiseSlope(p * 2.75).x;
+  float pattern = n + g - 1.0;
+  if (params.x == 0.0) pattern = sin(p.y * 2.3 + n * 5.0) * 0.65 + 0.35 * pattern;
+  if (params.x == 1.0) pattern = sin(p.x + p.z * 1.6 + noiseSlope(p * 0.25).x * 6.0);
+  if (params.x == 2.0) pattern = smoothstep(0.32, 0.68, 0.65 * n + 0.35 * g) * 2.0 - 1.0;
+  if (params.x == 4.0) pattern = smoothstep(0.0, 0.13, abs(n - 0.5)) - 0.8 + g * 0.4;
+  if (params.x == 5.0) pattern = 1.0 - 1.65 * smoothstep(0.0, 0.16, abs(n + 0.14 * g - 0.57));
+  return 1.0 + visibility * params.z * pattern;
+}
 uniform sampler2D uHeights;
 /** Ground covered by one cell of the layers, in metres. 0 without a survey. */
 uniform float uCell;
@@ -77,19 +117,45 @@ float surveyFine(vec2 at) {
 vec3 surveyPaint(vec3 ground, float detail, vec2 uv, vec2 at, float footprint) {
   float lod = max(log2(max(footprint, 1e-9) * float(textureSize(uPaint, 0).x) / 6.2831853), 0.0);
   float fine = surveyFine(at);
-  vec4 paint = textureLod(uPaint, uv, lod);
+  vec4 paint = uBiomeAlpha * textureLod(uPaint, uv, lod);
   if (fine > 0.0) paint = mix(paint, textureLod(uFinePaint, at * 0.5 + 0.5, 0.0), fine);
   if (paint.a < 0.004) return ground;
-  return mix(ground, pow(paint.rgb / paint.a, vec3(2.2)) * detail, paint.a);
+  vec3 pigment = paint.rgb / paint.a;
+  float affinity;
+  float grain = biomeGrain(pigment, uv, footprint, affinity);
+  float coverage = paint.a;
+  // Vary the transition only inside the feathered portion of a painted biome.
+  // A solid fill, layer opacity and isolated object sprites keep their alpha.
+  if (affinity > 0.0 && uBiomeAlpha > 0.0 && paint.a < uBiomeAlpha && footprint < 0.003) {
+    float t = paint.a / uBiomeAlpha;
+    vec2 a = (uv - 0.5) * vec2(6.2831853, 3.14159265);
+    vec3 p = vec3(cos(a.x) * cos(a.y), sin(a.y), sin(a.x) * cos(a.y));
+    float broken = noiseSlope(p * 148.0).x - 0.5;
+    broken += (noiseSlope(p * 569.0).x - 0.5) * 0.48 * (1.0 - smoothstep(0.0003, 0.001, footprint));
+    coverage += affinity * uBiomeAlpha * t * (1.0 - t) * broken * (1.0 - smoothstep(0.001, 0.003, footprint));
+  }
+  return mix(ground, pow(pigment, vec3(2.2)) * detail * grain, coverage);
 }
 float surveyRise(vec2 uv, vec2 at) {
   float rise = textureLod(uHeights, uv, 0.0).r, fine = surveyFine(at);
-  return fine > 0.0 ? mix(rise, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).r, fine) : rise;
+  return (fine > 0.0 ? mix(rise, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).r, fine) : rise);
 }
 /** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
 vec2 surveySteep(vec2 rise, float metres) {
-  rise *= clamp(40.0 * sqrt(metres / 3000.0), 1.5, 40.0) / (2.0 * metres);
-  return rise / (1.0 + length(rise) * 0.7);
+  rise *= clamp(8.0 * sqrt(metres / 3000.0), 1.0, 8.0) / (2.0 * metres);
+  return rise * inversesqrt(1.0 + 3.0 * dot(rise, rise));
+}
+// Blend the centre gradient with wider diagonal differences. This filters
+// lighting across old stroke joins without moving the measured contour lines.
+vec2 terrainGradient(sampler2D field, vec2 mid, vec2 d) {
+  vec2 x = vec2(d.x, 0.0), y = vec2(0.0, d.y);
+  vec2 axial = vec2(
+    textureLod(field, mid + x, 0.0).r - textureLod(field, mid - x, 0.0).r,
+    textureLod(field, mid + y, 0.0).r - textureLod(field, mid - y, 0.0).r);
+  vec2 a = (x + y) * 1.75, b = (x - y) * 1.75;
+  float first = textureLod(field, mid + a, 0.0).r - textureLod(field, mid - a, 0.0).r;
+  float second = textureLod(field, mid + b, 0.0).r - textureLod(field, mid - b, 0.0).r;
+  return mix(axial, vec2(first + second, first - second) / 3.5, 0.62);
 }
 /** Rise to the east and north made by the survey. */
 vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
@@ -99,26 +165,20 @@ vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
     float cells = float(textureSize(uHeights, 0).x);
     float step = max(1.0, footprint * cells / 6.2831853);
     vec2 d = vec2(step / cells / max(ring, 0.05), step * 2.0 / cells);
-    slope = surveySteep(vec2(
-      textureLod(uHeights, uv + vec2(d.x, 0.0), 0.0).r - textureLod(uHeights, uv - vec2(d.x, 0.0), 0.0).r,
-      textureLod(uHeights, uv + vec2(0.0, d.y), 0.0).r - textureLod(uHeights, uv - vec2(0.0, d.y), 0.0).r
-    ), step * uCell);
+    slope = surveySteep(terrainGradient(uHeights, uv, d), step * uCell);
   }
   if (fine > 0.0) {
     float cells = float(textureSize(uFineHeights, 0).x);
     float step = max(1.0, footprint * cells / (2.0 * uFine.x));
     vec2 mid = at * 0.5 + 0.5;
     float d = step / cells;
-    slope = mix(slope, surveySteep(vec2(
-      textureLod(uFineHeights, mid + vec2(d, 0.0), 0.0).r - textureLod(uFineHeights, mid - vec2(d, 0.0), 0.0).r,
-      textureLod(uFineHeights, mid + vec2(0.0, d), 0.0).r - textureLod(uFineHeights, mid - vec2(0.0, d), 0.0).r
-    ), step * uFine.y), fine);
+    slope = mix(slope, surveySteep(terrainGradient(uFineHeights, mid, vec2(d)), step * uFine.y), fine);
   }
   return slope;
 }
 /** Raised ground is lighter, lowered ground and steep sides darker, as a ridge along the light would not show at all. */
 float surveyTone(float rise, vec2 slope) {
-  return (1.0 + 0.9 * rise / (abs(rise) + 1200.0)) * (1.0 - 0.5 * min(length(slope), 1.0));
+  return (1.0 + 0.30 * rise / (abs(rise) + 1500.0)) * (1.0 - 0.10 * dot(slope, slope));
 }
 /** Light and dark that is finer than the brush, from the ground's own picture. */
 float surveyDetail(sampler2D ground, vec2 uv, float footprint) {
@@ -132,19 +192,32 @@ float surveyDetail(sampler2D ground, vec2 uv, float footprint) {
 /** Stands in where there is no survey. */
 const NO_PAINT = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 NO_PAINT.needsUpdate = true
-export const surveyUniforms = () => ({ uPaint: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
+export const surveyUniforms = () => ({ uHeightAlpha: { value: 1 }, uBiomeAlpha: { value: 1 }, uPaint: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
 export function setSurvey(u: ReturnType<typeof surveyUniforms>, layer: Pick<NonNullable<ReturnType<typeof useSurveyLayer>>, 'raster' | 'paint' | 'relief'> | null) {
+  const { biome, height } = useSurvey.getState().controls
+  u.uHeightAlpha.value = weight(height)
+  u.uBiomeAlpha.value = weight(biome)
   u.uPaint.value = layer?.paint ?? NO_PAINT
   u.uHeights.value = layer?.relief ?? NO_PAINT
   u.uCell.value = layer ? layer.raster.cellKm * 1000 : 0
 }
 
 const VERTEX_HEAD = /* glsl */ `
+uniform sampler2D uHeights;
+uniform float uCell;
+uniform float uHeightAlpha;
 varying vec3 vBall;
 varying vec4 vMapAxes;
 `
 const VERTEX_BODY = /* glsl */ `
 vBall = normalize(position);
+if (uCell > 0.0 && uHeightAlpha > 0.0) {
+  float worldM = uCell * float(textureSize(uHeights, 0).x) / 6.2831853;
+  vec2 coord = uv;
+  if (abs(vBall.y) > 0.9999999) coord.x = 0.5;
+  float offsetM = textureLod(uHeights, coord, 0.0).r;
+  transformed += position * uHeightAlpha * clamp(offsetM / worldM, -0.05, 0.05);
+}
 vMapAxes = vec4((mapTransform * vec3(1.0, 0.0, 0.0)).xy, (mapTransform * vec3(0.0, 1.0, 0.0)).xy);
 `
 const FRAGMENT_HEAD = /* glsl */ `
@@ -244,9 +317,9 @@ if (uCell > 0.0) {
   vec2 at = surveyAt(up);
   vec2 rise = surveySlope(surveyUv(up), at, ring, length(fwidth(up)));
   float lit = dot(rise, vec2(0.75, -0.66));
-  diffuseColor.rgb *= surveyTone(surveyRise(surveyUv(up), at), rise) * clamp(1.0 + max(uHill, 0.7) * lit / (1.0 + abs(lit)), 0.35, 1.7);
+  diffuseColor.rgb *= mix(1.0, surveyTone(surveyRise(surveyUv(up), at), rise) * clamp(1.0 + clamp(uHill, 0.45, 0.85) * lit / (1.0 + abs(lit)), 0.35, 1.7), uHeightAlpha);
   vec3 tilt = (vec3(up.z, 0.0, -up.x) * rise.x + vec3(-up.y * up.x, ring * ring, -up.y * up.z) * rise.y) / ring;
-  normal = normalize(normal - normalMatrix * tilt * 0.7 / max(length(normalMatrix * up), 1e-9));
+  normal = normalize(normal - normalMatrix * tilt * uHeightAlpha * 0.48 / max(length(normalMatrix * up), 1e-9));
 }
 `
 
@@ -313,7 +386,7 @@ if (uCell > 0.0) {
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-8'
+    m.customProgramCacheKey = () => 'surface-relief-9'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,6 +404,10 @@ const _at = new THREE.Vector3()
 /** The ground itself. Close views get a rounder ball, because the coarse one shows flat facets there. */
 export function ReliefBall({ radius, ...material }: { radius: number } & Surface) {
   const mesh = useRef<THREE.Mesh>(null)
+  const sculpted = useSurvey(s => {
+    const id = material.bodyId
+    return !!(id && s.shown && weight(s.controls.height) && (s.strokes[id]?.some(t => t.kind === 'height') || s.shared[id]?.strokes.some(t => t.kind === 'height')))
+  })
   const [near, setNear] = useState(false)
   useFrame(({ camera }) => {
     if (!mesh.current) return
@@ -339,7 +416,7 @@ export function ReliefBall({ radius, ...material }: { radius: number } & Surface
   })
   return (
     <mesh ref={mesh} raycast={() => undefined}>
-      <sphereGeometry args={near ? [radius, 384, 192] : [radius, 64, 64]} />
+      <sphereGeometry args={near && sculpted ? [radius, 768, 384] : near ? [radius, 384, 192] : [radius, 64, 64]} />
       <ReliefMaterial ball={mesh} radius={radius} {...material} />
     </mesh>
   )

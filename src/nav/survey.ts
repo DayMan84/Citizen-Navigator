@@ -32,6 +32,22 @@ export function angleBetween(a: LatLon, b: LatLon) {
   return 2 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
+/** Uniform ground spacing independent of pointer frequency. The caller retains the last emitted point. */
+export function sculptPoints(a: LatLon, b: LatLon, spacing: number, limit: number, finish: boolean): LatLon[] {
+  const length = angleBetween(a, b)
+  if (length < spacing * (finish ? 0.35 : 1) || !limit) return []
+  const start = groundKm(a, 1), end = groundKm(b, 1)
+  const count = Math.min(limit, Math.floor(length / spacing))
+  const out: LatLon[] = []
+  for (let i = 1; i <= count; i++) {
+    const t = i * spacing
+    const left = Math.sin(length - t), right = Math.sin(t)
+    out.push(latLon([left * start[0] + right * end[0], left * start[1] + right * end[1], left * start[2] + right * end[2]]))
+  }
+  if (finish && count < limit && length - count * spacing > spacing * 0.35) out.push(b)
+  return out
+}
+
 /** Points along the shortest way over the ground from a to b, at most `step` radians apart. Starts with a. */
 export function greatCircle(a: LatLon, b: LatLon, step: number): LatLon[] {
   const angle = angleBetween(a, b)
@@ -141,11 +157,36 @@ export type Stroke = {
 } & (
   | { kind: 'biome'; biome: BiomeId | null }
   /** `raise` adds metres, or takes them away below zero. `level` brings the change in height to that many metres. */
-  | { kind: 'height'; op: 'raise' | 'level'; metres: number }
+  | { kind: 'height'; op: 'raise' | 'level'; metres: number; profile?: Shape; flow?: true }
 )
 export type Brush = Stroke extends infer S ? (S extends Stroke ? Omit<S, 'id' | 'at' | 'path'> : never) : never
 
 export const MAX_METRES = 20_000
+type Shape = 'soft' | 'ridge' | 'crater' | 'smooth'
+export type HeightMode = 'ridge' | 'crater' | 'smooth' | 'flatten' | 'erode' | 'raise' | 'lower' | 'level' | 'restore'
+
+/** Deltas and target offsets use independent controls. Level zero must never disable the next raise. */
+export function terrainBrush(mode: HeightMode, stepM: number, levelM: number, radiusKm: number, blend: number, sample?: { at: LatLon; strokes: Stroke[]; worldKm: number }): Brush {
+  const profile: Shape = mode === 'ridge' || mode === 'crater' || mode === 'smooth' ? mode : 'soft'
+  const base = { kind: 'height', radiusKm, blend: Math.max(0.15, blend), profile } as const
+  // Bake sampled targets into the stroke so replay never depends on zoom or raster resolution.
+  if (mode === 'smooth' || mode === 'flatten' || mode === 'erode') {
+    const read = (p: LatLon) => sample ? surveyAt(sample.strokes, p, sample.worldKm).metres : 0
+    const centre = sample ? read(sample.at) : 0
+    if (!sample || mode === 'flatten') return { ...base, op: 'level', metres: centre }
+    const ring = (r: number) => groundCircle(sample.at, Math.min(Math.PI, radiusKm / sample.worldKm) * r, 12).slice(1).map(read)
+    const neighbours = [...ring(0.35), ...ring(0.75)]
+    const mean = neighbours.reduce((a, b) => a + b, 0) / neighbours.length
+    if (mode === 'smooth') return { ...base, op: 'level', metres: clamp(mean, -MAX_METRES, MAX_METRES) }
+    return { ...base, op: 'raise', metres: -clamp(centre - mean, 0, Math.min(5000, Math.abs(stepM))) }
+  }
+  if (mode === 'restore' || mode === 'level') {
+    return { ...base, op: 'level', metres: mode === 'restore' ? 0 : clamp(levelM, -MAX_METRES, MAX_METRES) }
+  }
+  const step = clamp(Math.abs(stepM), 0.5, 5000)
+  return { ...base, flow: true, op: 'raise', metres: mode === 'lower' ? -step : step }
+}
+
 export const MAX_POINTS = 4_000
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -158,17 +199,39 @@ export function readStroke(v: unknown): Stroke | null {
   if (!s.path.every((n, i) => finite(n) && Math.abs(n) <= (i % 2 ? 360 : 90))) return null
   const base = { id: s.id, at: s.at, radiusKm: s.radiusKm, path: [...s.path], ...(s.blend === undefined ? {} : { blend: s.blend }) }
   if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome } : null
-  if (s.kind === 'height') return (s.op === 'raise' || s.op === 'level') && finite(s.metres) && Math.abs(s.metres) <= MAX_METRES ? { ...base, kind: 'height', op: s.op, metres: s.metres } : null
+  if (s.kind === 'height' && s.flow !== undefined && (s.flow !== true || s.op !== 'raise' || !s.profile || s.profile === 'smooth')) return null
+  if (s.kind === 'height' && s.profile !== undefined && !['soft', 'ridge', 'smooth', 'crater'].includes(s.profile)) return null
+  if (s.kind === 'height' && s.profile === 'crater' && s.op !== 'raise') return null
+  if (s.kind === 'height') return (s.op === 'raise' || s.op === 'level') && finite(s.metres) && Math.abs(s.metres) <= MAX_METRES ? { ...base, kind: 'height', op: s.op, metres: s.metres, ...(s.profile ? { profile: s.profile } : {}), ...(s.flow ? { flow: true as const } : {}) } : null
   return null
 }
 
 /** How strongly a brush works at `d` of its radius. The graphics card has the same sum in surveyDetail.ts. */
-export function brushShare(d: number, kind: Stroke['kind'], blend = plainBlend(kind)) {
+export function brushShare(d: number, kind: Stroke['kind'], blend = plainBlend(kind), profile?: Shape) {
   if (d >= 1) return 0
   const t = blend > 1e-3 ? Math.min(1, (1 - d) / blend) : 1
-  // Ground bulges up without a crease. Paint only needs a smooth fade.
+  // Zero first and second derivatives at both joins. Legacy surveys retain their original curve.
+  if (profile) {
+    const f = t ** 3 * (10 + t * (6 * t - 15))
+    return profile === 'ridge' ? f * f : profile === 'smooth' ? 0.5 * f : f
+  }
   return kind === 'height' ? (1 - (1 - t) ** 2) ** 2 : t * t * (3 - 2 * t)
 }
+// New sculpt strokes are spaced dabs. Each fills a fraction of the remaining
+// influence, so intersecting shoulders meet smoothly and never exceed one step.
+// The same world-fixed modulation is evaluated in the close-up shader.
+function flowShare(d: number, blend: number, profile: Shape, x: number, y: number, z: number, angle: number) {
+  if (d >= 1) return 0
+  const scale = Math.min(0.48 / angle, 10000)
+  const a = (x * 4 + y * 7 - z * 3) * scale
+  const b = (y * 5 + z * 6 - x * 2) * scale
+  const c = (z * 9 + x * 7 + y * 2) * scale
+  const variation = Math.sin(a + Math.sin(b)) * Math.cos(c) + 0.38 * Math.sin(2.3 * b + Math.cos(1.7 * c))
+  const t = clamp((d + 0.10 * variation * d * (1 - d) - (1 - blend)) / blend, 0, 1)
+  return (1 - t * t) ** (profile === 'ridge' ? 7 : profile === 'crater' ? 2.5 : 5.5)
+}
+// Apply the rim once, after combining the entire stroke.
+const crater = (f: number) => f * (1.8 - 2.8 * f)
 export const plainBlend = (kind: Stroke['kind']) => (kind === 'height' ? 1 : 0.15)
 
 type Way = { points: Vec3[]; middle: Vec3; reach: number }
@@ -198,10 +261,19 @@ export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { bio
   for (const s of strokes) {
     const angle = Math.min(s.radiusKm / radiusKm, Math.PI), { points, middle, reach } = strokeWay(s.path)
     if (apart(p, middle) > reach + angle) continue
-    let least = Infinity
-    points.forEach((b, i) => { least = Math.min(least, i ? fromLine(p, points[i - 1], b) : apart(p, b)) })
-    const f = brushShare(least / angle, s.kind, s.blend)
+    let f = 0
+    if (s.kind === 'height' && s.flow) {
+      for (const q of points) {
+        const share = flowShare(apart(p, q) / angle, Math.max(0.15, s.blend ?? 1), s.profile!, ...p, angle)
+        f += (1 - f) * share
+      }
+    } else {
+      let least = Infinity
+      points.forEach((b, i) => { least = Math.min(least, i ? fromLine(p, points[i - 1], b) : apart(p, b)) })
+      f = brushShare(least / angle, s.kind, s.blend, s.kind === 'height' ? s.profile : undefined)
+    }
     if (f <= 0) continue
+    if (s.kind === 'height' && s.profile === 'crater') f = crater(f)
     if (s.kind === 'biome') { if (f >= 0.5) biome = s.biome }
     else metres = clamp(s.op === 'raise' ? metres + s.metres * f : metres + (s.metres - metres) * f, -MAX_METRES, MAX_METRES)
   }
@@ -319,7 +391,7 @@ export class SurveyRaster {
     // A brush thinner than a cell would fall between them. It is drawn a cell wide and fainter instead.
     const angle = Math.max(real, (Math.PI * 2 * 0.75) / this.width)
     this.strength = real / angle
-    this.sweep(this.last ?? p, p, angle)
+    this.sweep(this.brush.kind === 'height' && this.brush.flow ? p : this.last ?? p, p, angle)
     this.last = p
   }
   end(): Patch {
@@ -348,7 +420,8 @@ export class SurveyRaster {
   /** Touches everything within `angle` of the shortest way from `a` to `b`. */
   private sweep(a: LatLon, b: LatLon, angle: number) {
     const { width: w, height: h } = this
-    const { kind, blend } = this.brush!
+    const brush = this.brush!
+    const { kind, blend } = brush
     // Which cells to look at in each row: those near points along the way, a little wider as the points are apart.
     const spans = new Map<number, [number, number]>()
     const start = this.column(a.lon), wide = Math.min(angle * 1.04, Math.PI), cosWide = Math.cos(wide)
@@ -383,7 +456,11 @@ export class SurveyRaster {
         const beside = moves && dot(p, afterA) > 0 && dot(p, beforeB) > 0
         const d = (beside ? Math.asin(Math.min(1, Math.abs(dot(p, side)))) : Math.acos(clamp(Math.max(dot(p, A), dot(p, B)), -1, 1))) / angle
         if (d >= 1) continue
-        this.touch(row * w + col, brushShare(d, kind, blend) * this.strength)
+        // Raster x and y point opposite the axes used by groundKm.
+        const share = brush.kind === 'height' && brush.flow
+          ? flowShare(d, Math.max(0.15, blend ?? 1), brush.profile!, -p[0], -p[1], p[2], angle * this.strength)
+          : brushShare(d, kind, blend, brush.kind === 'height' ? brush.profile : undefined)
+        this.touch(row * w + col, share * this.strength)
       }
     }
   }
@@ -395,7 +472,7 @@ export class SurveyRaster {
     return [Math.cos(lat * RAD) * Math.cos(turn), Math.cos(lat * RAD) * Math.sin(turn), Math.sin(lat * RAD)]
   }
 
-  /** A stroke that crosses itself counts once: only the strongest touch matters, always against the ground before it. */
+  /** Combine coverage against the original cell so the stroke stays bounded. */
   private touch(cell: number, f: number) {
     const { patch, brush } = this
     let slot = this.slot.get(cell)
@@ -408,9 +485,14 @@ export class SurveyRaster {
       patch.metres.push(this.metres[cell])
       this.reach.push(0)
     }
+    if (brush?.kind === 'height' && brush.flow) {
+      const old = this.reach[slot]
+      f = old + (1 - old / this.strength) * f
+    }
     if (f <= this.reach[slot]) return
     this.reach[slot] = f
     if (brush!.kind === 'height') {
+      if (brush!.profile === 'crater') f = crater(f / this.strength) * this.strength
       const was = patch.metres[slot]
       this.setMetres(cell, brush!.op === 'raise' ? was + brush!.metres * f : was + (brush!.metres - was) * f)
       return

@@ -201,3 +201,28 @@ test('objects are found where they are drawn, and bad ones are refused', () => {
   assert.equal(m.readStroke(paint({ blend: 2 })), null)
   assert.deepEqual(m.readStroke(paint({ blend: 0.3 })).blend, 0.3)
 })
+
+test('a tight sculpt bend blends both shoulders without a sharp fold', () => {
+  const path = [-4, -1.5]
+  for (const [lat, lon] of [[2, -1.5], [3, -1], [3.5, 0], [3, 1], [2, 1.5], [-4, 1.5]]) {
+    const start = { lat: path.at(-2), lon: path.at(-1) }
+    for (const p of m.sculptPoints(start, { lat, lon }, 0.18 * 0.05, 4000, true)) path.push(p.lat, p.lon)
+  }
+  const stroke = { ...m.terrainBrush('raise', 500, 0, 50, 1), path, at: 1, id: id() }
+  const old = { ...stroke }
+  delete old.flow
+  const sample = (s, lon, lat = 0) => m.surveyAt([s], { lat, lon }, 1000).metres
+  // Compare the jump between left and right slopes at the old nearest-segment seam.
+  const crease = s => Math.abs(sample(s, -0.01) + sample(s, 0.01) - 2 * sample(s, 0))
+  assert.ok(crease(stroke) < 0.05 * crease(old))
+  assert.deepEqual(m.readStroke(stroke), stroke)
+  assert.equal(m.readStroke({ ...stroke, flow: 'yes' }), null)
+  const raster = new m.SurveyRaster(1000, 1024)
+  raster.apply(stroke)
+  for (let k = -10; k <= 10; k++) {
+    const lon = (k + 0.5) * 360 / 1024, lat = 0.5 * 360 / 1024
+    const h = sample(stroke, lon, lat)
+    assert.ok(h >= 0 && h <= 500)
+    close(raster.metresAt({ lat, lon }), h, 0.001)
+  }
+})

@@ -38,6 +38,7 @@ uniform vec3 uView;
 uniform float uHills;
 /** Metres between contour lines, or 0 for none. */
 uniform float uContours;
+uniform bool uHeightOnly;
 uniform vec2 uSize;
 uniform float uRatio;
 /** Longitude and latitude from the middle of the sharp square to the middle of the view, and the square's latitude. */
@@ -98,18 +99,26 @@ void main() {
       grit = clamp(1.0 + grain * 0.42 + 0.5 * side / (1.0 + abs(side)), 0.6, 1.4);
     }
   }
-  if (uCell > 0.0) {
+  if (uHeightOnly) {
+    // Signed logarithmic display of survey offsets only. No albedo, grain or biome colours.
+    float h = uCell > 0.0 ? surveyRise(place, at) : 0.0;
+    float grey = 0.5 + 0.5 * sign(h) * log(1.0 + abs(h)) / log(20001.0);
+    color = vec3(pow(mix(0.5, grey, uHeightAlpha), 2.2));
+    grit = 1.0;
+  } else if (uCell > 0.0) {
     color = surveyPaint(color, surveyDetail(uGround, uv, footprint), place, at, footprint);
+    vec3 baseColor = color;
     vec2 slope = surveySlope(place, at, ring, footprint);
     float lit = dot(slope, vec2(0.75, -0.66)), rise = surveyRise(place, at);
-    color *= surveyTone(rise, slope) * clamp(1.0 + 1.5 * lit / (1.0 + abs(lit)), 0.3, 1.8);
-    // While shaping terrain: raised ground in amber, lowered in blue, with contour lines.
+    color *= surveyTone(rise, slope) * clamp(1.0 + 0.85 * lit / (1.0 + abs(lit)), 0.3, 1.8);
+    // Draw isolines only on slopes. A plateau exactly on a contour is not a filled polygon.
     if (uContours > 0.0) {
       float lines = rise / uContours, wide = max(fwidth(lines), 1e-5);
       float line = (1.0 - smoothstep(0.8, 1.6, abs(fract(lines - 0.5) - 0.5) / wide)) * (1.0 - smoothstep(0.2, 0.5, wide)) * step(uContours * 0.2, abs(rise));
-      vec3 tint = rise > 0.0 ? vec3(0.9, 0.42, 0.06) : vec3(0.05, 0.3, 0.85);
-      color = mix(color, tint, 0.55 * abs(rise) / (abs(rise) + uContours) + 0.35 * line);
+      vec3 ink = rise > 0.0 ? vec3(1.0, 0.72, 0.34) : vec3(0.28, 0.76, 1.0);
+      color = mix(color, ink, 0.82 * line * smoothstep(0.0001, 0.001, wide));
     }
+    color = mix(baseColor, color, uHeightAlpha);
   }
   color *= grit;
   gl_FragColor = vec4(color, 1.0);
@@ -125,7 +134,7 @@ export class FlatMap {
   private readonly survey = surveyUniforms()
   private readonly uniforms = {
     ...this.survey, uGround: { value: null as THREE.Texture | null }, uGroundPlace: { value: new THREE.Matrix3() },
-    uView: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(1, 1) }, uFlat: { value: 0 }, uHills: { value: 1 }, uContours: { value: 0 },
+    uView: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(1, 1) }, uFlat: { value: 0 }, uHills: { value: 1 }, uContours: { value: 0 }, uHeightOnly: { value: false },
     uRatio: { value: 1 }, uFineView: { value: new THREE.Vector4() }, uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() },
   }
   private readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
@@ -166,12 +175,12 @@ export class FlatMap {
   }
 
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number) {
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number, heightOnly = false) {
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
     this.detail?.update(survey, want)
     // Painted worlds fill in bit by bit, which only shows in the version of their texture.
-    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.version, this.detail?.version, hills, contours].join()
+    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.relief.version, this.detail?.version, hills, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
     if (now === this.drawn) return
     this.drawn = now
     const u = this.uniforms
@@ -182,6 +191,7 @@ export class FlatMap {
     u.uFlat.value = flat
     u.uHills.value = hills ? 1 : 0
     u.uContours.value = contours
+    u.uHeightOnly.value = heightOnly
     const square = this.detail?.shown ?? (want && patchAt(want.centre))
     if (square) {
       const turn = ((((view.lon - square.centre.lon + 180) % 360) + 360) % 360) - 180

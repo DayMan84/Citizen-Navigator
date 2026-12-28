@@ -4,17 +4,31 @@ import type { BiomeId } from '@/data/biomes'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
-import { MAX_POINTS, MAX_SIZE, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject } from '@/nav/survey'
+import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject } from '@/nav/survey'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
 import { readSurveys, writeSurvey, type Change } from '@/store/surveyDb'
 import { useSystemStore } from '@/store/systemStore'
 
+export type SheetName = 'height' | 'biome' | 'object'
+type Display = { visible: boolean; locked: boolean; opacity: number }
+const defaults = () => ({ visible: true, locked: false, opacity: 1 })
+export const weight = (layer: Display) => layer.visible ? layer.opacity : 0
+export function editable(key: SheetName) {
+  const layer = get().controls[key]
+  return !layer.locked && weight(layer) > 0
+}
+export function changeLayer(key: SheetName, patch: Partial<Display>) {
+  endStroke()
+  const { controls, rev } = get()
+  set({ controls: { ...controls, [key]: { ...controls[key], ...patch } }, rev: rev + 1 })
+}
+
 export type SurveyTool = 'move' | 'place' | 'measure' | 'biome' | 'height' | 'object'
-export type HeightMode = 'raise' | 'lower' | 'level' | 'restore'
+export type { HeightMode } from '@/nav/survey'
 type Strokes = Record<string, Stroke[]>
 /** One step that can be taken back. */
-type Step = { stroke: Stroke } | { before: SurveyObject[]; after: SurveyObject[] }
+type Step = { stroke: Stroke; batch?: Stroke[] } | { before: SurveyObject[]; after: SurveyObject[] }
 type Shared = { strokes: Stroke[]; objects: SurveyObject[]; /** All of its strokes, painted. */ raster: SurveyRaster }
 type State = {
   /** The world that is flattened, or null for the globe. */
@@ -25,10 +39,13 @@ type State = {
   biome: BiomeId | null
   heightMode: HeightMode
   metres: number
+  levelM: number
+  terrainView: 'relief' | 'contours' | 'height'
   brushKm: number
   /** Share of the brush that fades into what is around it, for each brush. */
   biomeBlend: number
   heightBlend: number
+  levelBlend: number
   objectKind: ObjectKind
   /** What a new object of each kind is like: metres, and degrees clockwise from north. */
   sizes: Record<ObjectKind, { long: number; wide: number; turn: number }>
@@ -44,6 +61,7 @@ type State = {
   past: Step[]
   redo: Step[]
   /** Goes up whenever the painted layers of a world change. */
+  controls: Record<SheetName, Display>
   rev: number
 }
 
@@ -56,7 +74,8 @@ const readOld = (): { shown?: boolean; strokes?: Record<string, unknown> } => { 
 const old = readOld()
 
 export const useSurvey = create<State>(() => ({
-  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, brushKm: 50, biomeBlend: 0.4, heightBlend: 1,
+  controls: { height: defaults(), biome: defaults(), object: defaults() },
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, heightBlend: 1, levelBlend: 0.65,
   objectKind: 'building',
   sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
 }))
@@ -107,7 +126,11 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const radiusKm = getBody(bodyId)?.radiusKm
   if (!radiusKm || (!strokes.length && !objects.length && !blank)) return null
   const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm)
-  const patches = strokes.slice(base?.strokes.length ?? 0).map((s) => ({ id: s.id, patch: raster.apply(s) })).slice(-QUICK_UNDO)
+  const patches: Layer['patches'] = []
+  for (let i = base?.strokes.length ?? 0; i < strokes.length; i++) {
+    const patch = raster.apply(strokes[i])
+    if (i >= strokes.length - QUICK_UNDO) patches.push({ id: strokes[i].id, patch })
+  }
   const layer = {
     raster, patches,
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
@@ -116,9 +139,9 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   layers.set(bodyId, layer)
   return layer
 }
-function refresh(layer: Layer) {
-  layer.paint.needsUpdate = true
-  layer.relief.needsUpdate = true
+function refresh(layer: Layer, kind: Brush['kind']) {
+  if (kind === 'height') layer.relief.needsUpdate = true
+  else layer.paint.needsUpdate = true
 }
 function drop(bodyId: string) {
   const layer = layers.get(bodyId)
@@ -173,7 +196,8 @@ export function surveyNow(bodyId: string) {
   if (!radiusKm) return null
   const mine = live?.bodyId === bodyId ? live : null
   return {
-    bodyId, radiusKm, ...drawnOn(bodyId), base: get().shared[bodyId],
+    bodyId, radiusKm, controls: get().controls, ...drawnOn(bodyId), base: get().shared[bodyId],
+    ...(mine?.trail ? { strokes: mine.trail.preview } : {}),
     live: mine?.path.length ? { ...mine.brush, id: 'live', at: 0, path: mine.path } as Stroke : null, liveRev,
   }
 }
@@ -207,35 +231,102 @@ useNavStore.subscribe((s, prev) => { if (prev.ready && !s.ready) { closeSurvey()
 
 // ---------------------------------------------------------------- painting
 
-export function brushNow(): Brush | null {
-  const { tool, biome, heightMode, metres, brushKm: radiusKm, biomeBlend, heightBlend } = get()
+export function brushNow(at?: LatLon): Brush | null {
+  const { tool, biome, heightMode, metres, levelM, brushKm: radiusKm, biomeBlend, heightBlend, levelBlend } = get()
   if (tool === 'biome') return { kind: 'biome', biome, radiusKm, blend: biomeBlend }
   if (tool !== 'height') return null
-  const base = { kind: 'height', radiusKm, blend: heightBlend } as const
-  if (heightMode === 'restore') return { ...base, op: 'level', metres: 0 }
-  if (heightMode === 'level') return { ...base, op: 'level', metres }
-  return { ...base, op: 'raise', metres: heightMode === 'raise' ? Math.abs(metres) : -Math.abs(metres) }
+  const blend = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend
+  const id = get().bodyId
+  const worldKm = id && getBody(id)?.radiusKm
+  return terrainBrush(heightMode, metres, levelM, radiusKm, blend, at && id && worldKm ? { at, worldKm, strokes: drawnOn(id).strokes } : undefined)
 }
 
-let live: { bodyId: string; brush: Brush; path: number[] } | null = null
+// Smooth and erode need a fresh target at each dab. Keep them as ordinary strokes
+// for replay and sharing, but commit the whole gesture as one history entry.
+type Trail = {
+  mode: 'smooth' | 'erode'; step: number; last: LatLon; batch: Stroke[]; preview: Stroke[]
+}
+let live: { bodyId: string; brush: Brush; path: number[]; endpoint?: LatLon; trail?: Trail } | null = null
 let liveRev = 0
 /** A millionth of a degree is less than two centimetres on a world with a radius of 1,000 km. */
 const round = (v: number) => Math.round(v * 1e6) / 1e6
 
 export function startStroke(at: LatLon) {
-  const brush = brushNow(), { bodyId } = get()
+  const brush = brushNow(at), { bodyId } = get()
   const layer = bodyId && surveyLayer(bodyId, true)
-  if (!brush || !layer) return false
+  if (!brush || !layer || !editable(brush.kind)) return false
+  const { heightMode, metres } = get()
   live = { bodyId, brush, path: [] }
-  layer.raster.begin(brush)
-  moveStroke(at)
+  if (brush.kind === 'height' && (heightMode === 'smooth' || heightMode === 'erode')) {
+    const trail: Trail = { mode: heightMode, step: metres, last: at, batch: [], preview: drawnOn(bodyId).strokes }
+    live.trail = trail
+    dab(layer, trail, at, brush)
+    if (trail.batch.length) refresh(layer, brush.kind)
+  } else {
+    layer.raster.begin(brush)
+    moveStroke(at)
+  }
   return true
 }
-export function moveStroke(at: LatLon) {
+
+function dab(layer: Layer, trail: Trail, at: LatLon, brush: Brush) {
+  trail.last = at
+  // Flat ground may lead to a peak later in the same drag.
+  if (brush.kind !== 'height' || (brush.op === 'raise' && !brush.metres)) return
+  const stroke: Stroke = { ...brush, id: crypto.randomUUID(), at: Date.now(), path: [round(at.lat), round(at.lon)] }
+  keepPatch(layer, stroke.id, layer.raster.apply(stroke))
+  trail.batch.push(stroke)
+  trail.preview = [...trail.preview, stroke]
+  liveRev++
+}
+
+export function moveStroke(at: LatLon, finishing = false) {
   const layer = live && layers.get(live.bodyId)
   if (!live || !layer) return
   const p = { lat: round(at.lat), lon: round(at.lon) }
+  const { trail, brush } = live
+  if (trail) {
+    const worldKm = layer.raster.radiusKm
+    const distance = angleBetween(trail.last, p)
+    const spacing = brush.radiusKm * 0.35 / worldKm
+    if (distance < spacing * (finishing ? 0.4 : 1)) return
+    // Fill fast pointer jumps along the shortest arc, even across the longitude seam.
+    const count = Math.max(1, Math.floor(distance / spacing))
+    const step = distance / count
+    const before = trail.batch.length
+    for (const point of greatCircle(trail.last, p, step * (1 + 1e-10)).slice(1)) {
+      if (trail.batch.length >= MAX_POINTS) break
+      // Cull once per dab before the 25 neighbourhood probes.
+      const centre = groundKm(point, 1)
+      const nearby = trail.preview.filter(s => {
+        if (s.kind !== 'height') return false
+        const { middle, reach } = strokeWay(s.path)
+        return apart(centre, middle) <= reach + (s.radiusKm + brush.radiusKm) / worldKm
+      })
+      if (!nearby.length) { trail.last = point; continue }
+      const next = terrainBrush(trail.mode, trail.step, 0, brush.radiusKm, brush.blend ?? 1,
+        { at: point, strokes: nearby, worldKm })
+      dab(layer, trail, point, next)
+    }
+    if (trail.batch.length !== before) refresh(layer, 'height')
+    return
+  }
   const n = live.path.length
+  if (n && brush.kind === 'height' && brush.flow) {
+    const [lat, lon] = live.path.slice(-2)
+    live.endpoint = finishing ? undefined : p
+    const spacing = brush.radiusKm * 0.18 / layer.raster.radiusKm
+    const points = sculptPoints({ lat, lon }, p, spacing, MAX_POINTS - n / 2, finishing)
+    if (!points.length) return
+    for (const point of points) {
+      const dab = { lat: round(point.lat), lon: round(point.lon) }
+      live.path.push(dab.lat, dab.lon)
+      layer.raster.extend(dab)
+    }
+    liveRev++
+    refresh(layer, brush.kind)
+    return
+  }
   // Steps much smaller than the brush would only fill the storage.
   if (n) {
     const [lat, lon] = live.path.slice(-2)
@@ -245,14 +336,19 @@ export function moveStroke(at: LatLon) {
   live.path.push(p.lat, p.lon)
   liveRev++
   layer.raster.extend(p)
-  refresh(layer)
+  refresh(layer, live.brush.kind)
 }
 export function endStroke() {
+  if (live?.endpoint) moveStroke(live.endpoint, true)
   const layer = live && layers.get(live.bodyId)
   if (!live || !layer) return
-  const { bodyId, brush, path } = live
+  const { bodyId, brush, path, trail } = live
   live = null
   liveRev++
+  if (trail) {
+    if (trail.batch.length) addStroke(bodyId, trail.batch[0], trail.batch)
+    return
+  }
   const patch = layer.raster.end()
   keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path } as Stroke), patch)
 }
@@ -260,20 +356,20 @@ function keepPatch(layer: Layer, id: string, patch: Patch) {
   layer.patches.push({ id, patch })
   if (layer.patches.length > QUICK_UNDO) layer.patches.shift()
 }
-function addStroke(bodyId: string, stroke: Stroke) {
+function addStroke(bodyId: string, stroke: Stroke, batch = [stroke]) {
   const { strokes, past, rev } = get()
-  save({ put: [{ id: stroke.id, body: bodyId, stroke }] })
-  set({ strokes: { ...strokes, [bodyId]: [...(strokes[bodyId] ?? []), stroke] }, past: [...past, { stroke }], redo: [], rev: rev + 1 })
+  save({ put: batch.map(s => ({ id: s.id, body: bodyId, stroke: s })) })
+  set({ strokes: { ...strokes, [bodyId]: [...(strokes[bodyId] ?? []), ...batch] }, past: [...past, { stroke, batch }], redo: [], rev: rev + 1 })
   return stroke.id
 }
-function removeStroke(bodyId: string, stroke: Stroke) {
+function removeStroke(bodyId: string, stroke: Stroke, batch = [stroke]) {
   const { strokes } = get(), list = strokes[bodyId] ?? []
-  save({ drop: [stroke.id] })
-  set({ strokes: { ...strokes, [bodyId]: list.slice(0, -1) } })
-  const layer = layers.get(bodyId), quick = layer?.patches.pop()
-  if (layer && quick?.id === stroke.id) {
-    layer.raster.revert(quick.patch)
-    refresh(layer)
+  save({ drop: batch.map(s => s.id) })
+  set({ strokes: { ...strokes, [bodyId]: list.slice(0, -batch.length) } })
+  const layer = layers.get(bodyId)
+  if (layer && batch.every((s, i) => layer.patches.at(i - batch.length)?.id === s.id)) {
+    for (let i = batch.length; i > 0; i--) layer.raster.revert(layer.patches.pop()!.patch)
+    refresh(layer, stroke.kind)
   } else {
     drop(bodyId)
     surveyLayer(bodyId, true)
@@ -296,7 +392,7 @@ function swapObjects(bodyId: string, from: SurveyObject[], to: SurveyObject[]) {
 /** Adds, changes or takes away objects, as one step that can be undone. `join` makes it part of the step before, as while dragging. */
 export function changeObjects(before: SurveyObject[], after: SurveyObject[], join = false) {
   const { bodyId, past } = get()
-  if (!bodyId) return
+  if (!bodyId || !editable('object')) return
   swapObjects(bodyId, before, after)
   const last = past[past.length - 1]
   if (join && last && 'before' in last) {
@@ -316,7 +412,7 @@ export function placeObject(at: LatLon, join = false) {
     long: within(size.long * grow), wide: within(size.wide * grow * (some ? 0.9 + Math.random() * 0.2 : 1)), turn: some ? Math.floor(Math.random() * 360) : size.turn,
   }
   changeObjects([], [made], join)
-  set({ chosen: some ? null : made.id })
+  if (editable('object')) set({ chosen: some ? null : made.id })
   return made
 }
 /** Changes the chosen object. A run of changes to the same one is undone together. */
@@ -342,20 +438,20 @@ export function undoStroke() {
   const list = strokes[bodyId] ?? []
   // Before this world was opened there is only the order of the strokes to go by.
   const step: Step | undefined = past[past.length - 1] ?? (list.length ? { stroke: list[list.length - 1] } : undefined)
-  if (!step) return
-  if ('stroke' in step) removeStroke(bodyId, step.stroke)
+  if (!step || !editable('stroke' in step ? step.stroke.kind : 'object')) return
+  if ('stroke' in step) removeStroke(bodyId, step.stroke, step.batch)
   else swapObjects(bodyId, step.after, step.before)
   set({ past: past.slice(0, -1), redo: [...redo, step], rev: get().rev + 1 })
 }
 export function redoStroke() {
   const { bodyId, redo } = get()
   const step = redo[redo.length - 1]
-  if (!bodyId || !step || live) return
+  if (!bodyId || !step || live || !editable('stroke' in step ? step.stroke.kind : 'object')) return
   if ('stroke' in step) {
     const layer = surveyLayer(bodyId, true)!
-    keepPatch(layer, step.stroke.id, layer.raster.apply(step.stroke))
-    refresh(layer)
-    addStroke(bodyId, step.stroke)
+    for (const stroke of step.batch ?? [step.stroke]) keepPatch(layer, stroke.id, layer.raster.apply(stroke))
+    refresh(layer, step.stroke.kind)
+    addStroke(bodyId, step.stroke, step.batch)
   } else {
     swapObjects(bodyId, step.before, step.after)
     set({ past: [...get().past, step] })
@@ -365,6 +461,7 @@ export function redoStroke() {
 export function clearSurvey() {
   const { bodyId, strokes, objects } = get()
   if (!bodyId || live) return
+  if ((strokes[bodyId] ?? []).some(s => !editable(s.kind)) || (objects[bodyId]?.length && !editable('object'))) return
   save({ drop: [...(strokes[bodyId] ?? []), ...(objects[bodyId] ?? [])].map((v) => v.id) })
   drop(bodyId)
   set({ strokes: { ...strokes, [bodyId]: [] }, objects: { ...objects, [bodyId]: [] }, past: [], redo: [], chosen: null, rev: get().rev + 1 })
@@ -401,6 +498,7 @@ export function importSurvey(text: string): string {
   const own = strokes[bodyId] ?? [], things = objects[bodyId] ?? [], known = new Set([...own, ...things].map((s) => s.id))
   const fresh = readAll(v.strokes).filter((s) => !known.has(s.id) && known.add(s.id))
   const added = (Array.isArray(v.objects) ? v.objects.flatMap((o) => readObject(o) ?? []) : []).filter((o) => !known.has(o.id) && known.add(o.id))
+  if (fresh.some(s => !editable(s.kind)) || (added.length && !editable('object'))) return 'Show and unlock the affected layers before importing.'
   if (!fresh.length && !added.length) return 'Nothing new in this file.'
   save({ put: [...fresh.map((stroke) => ({ id: stroke.id, body: bodyId, stroke })), ...added.map((object) => ({ id: object.id, body: bodyId, object }))] })
   drop(bodyId)

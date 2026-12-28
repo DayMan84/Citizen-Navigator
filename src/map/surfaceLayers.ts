@@ -54,7 +54,7 @@ export function biomeAt(grid: Uint8Array, width: number, height: number, lon: nu
 }
 
 /** Share of land around each cell, 0 to 1, for the lighter water along the coasts. */
-function nearLand(grid: Uint8Array, width: number, height: number, reach: number) {
+export function nearLand(grid: Uint8Array, width: number, height: number, reach: number) {
   const across = new Float32Array(grid.length)
   const out = new Float32Array(grid.length)
   const span = reach * 2 + 1
