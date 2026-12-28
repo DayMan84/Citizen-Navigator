@@ -5,11 +5,13 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
 import { RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, type Area, type Kind, type Offender, type Report, type Snapshot } from '../../server/rules'
 
-/** Address of the shared service. Empty until there is one, and reports then stay on this computer. */
-export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? ''
+/** Address of the shared service. Build with an empty VITE_REPORT_URL to keep reports on this computer. */
+export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? 'https://citizen-navigator-reports.citizen-navigator.workers.dev'
 
 const KEY = 'sc-nav-danger-v1'
 const POLL_MS = 60_000
+/** With no new positions nobody is close to anything, and the free service has a daily limit. */
+const IDLE_POLL_MS = 5 * 60_000
 const WAIT_MS = 60_000
 const NOTE_MS = 5_000
 const WARN_MS = 20_000
@@ -283,7 +285,15 @@ export function startDanger() {
     const { alert } = useDanger.getState()
     if (alert && now > alert.until) useDanger.setState({ alert: null })
   }, 1000)
-  const poll = setInterval(() => (SERVICE ? void sync() : update({})), POLL_MS)
+  let synced = Date.now()
+  const poll = setInterval(() => {
+    const now = Date.now()
+    const playing = now - (samples.at(-1)?.at ?? 0) < IDLE_POLL_MS || useDanger.getState().own.some((a) => a.sent === false)
+    // A little early is fine: timers drift.
+    if (!SERVICE || (!playing && now - synced < IDLE_POLL_MS - 1000)) return update({}, now)
+    synced = now
+    void sync()
+  }, POLL_MS)
   void sync()
   return () => { stop(); clearInterval(tick); clearInterval(poll) }
 }

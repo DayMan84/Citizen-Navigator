@@ -145,7 +145,7 @@ When the game log says another player killed you, the app reports it for you and
 
 **What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
 
-**Reports stay on your computer for now.** Sharing them between players needs an online service that is not running yet.
+**Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the killer's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
 The reports, the players and the switches are under **Filters → PvP and griefing**. An agreed fight counts too, so use **Undo last** to take that report back.
 
@@ -325,7 +325,7 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 `Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
 
-Your position, markers, notes and reports stay on your computer. The app goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers and notes stay on your computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 

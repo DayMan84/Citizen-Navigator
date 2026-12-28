@@ -61,7 +61,7 @@ export function DangerPanel() {
         </div>
       )}
       <p className="ovl-note">
-        An area is red until a player finds it quiet, then yellow. It goes when {GONE} players have found it quiet, or after 24 hours without news. {SERVICE ? '' : 'There is no shared service yet, so reports stay on this computer. '}
+        An area is red until a player finds it quiet, then yellow. It goes when {GONE} players have found it quiet, or after 24 hours without news. {SERVICE ? '' : 'Reports stay on this computer. '}
         Names come only from the game log, which does not say why someone was killed: an agreed fight counts too, so take those reports back.
       </p>
     </PanelSection>

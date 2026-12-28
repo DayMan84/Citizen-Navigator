@@ -25,7 +25,7 @@ const APP = `export * from './src/store/dangerStore'; export * from './src/nav/d
   export { useNavStore } from './src/store/navStore'; export { useOverlayStore } from './src/store/overlayStore'
   export { loadSystemDump, getBody, getBodies } from './src/data/stanton'; export { localKmToGlobal } from './src/nav/frames'`
 const [alone, connected, server, log] = await Promise.all([
-  bundle(APP, { 'import.meta.env': '{}' }), bundle(APP, { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }),
+  bundle(APP, { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: '' }) }), bundle(APP, { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }),
   bundle("export * from './server/api'"), bundle("export * from './electron/services/deathLog'"),
 ])
 

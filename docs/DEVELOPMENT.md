@@ -52,19 +52,18 @@ scripts/             Data builders, tests and packaging
 
 ## Shared reports
 
-PvP and griefing reports stay on the player's computer until the app is built with the address of a shared service. The service in `server/` is written for Cloudflare Workers with a D1 database, and has not been deployed. `server/rules.ts` holds the rules that the app and the service both use, and `server/api.ts` works with any SQLite-like database, which is how `node scripts/test-danger.mjs` tests it.
+PvP and griefing reports go to a small service on Cloudflare Workers with a D1 database, at `https://citizen-navigator-reports.citizen-navigator.workers.dev`. `server/rules.ts` holds the rules that the app and the service both use, and `server/api.ts` works with any SQLite-like database, which is how `node scripts/test-danger.mjs` tests it. An app run from source uses the live service too: set `VITE_REPORT_URL=` (empty) in a `.env` file to keep reports on your computer.
 
-To put it online, sign in to Cloudflare and run these in `server/`:
+To change the service, sign in with `npx wrangler login` and run `npx wrangler deploy` in `server/`. `schema.sql` creates the tables. Released copies of the app have the address built in, so keep it, and keep answering `/v1`.
+
+To remove false reports about a player:
 
 ```bash
-npx wrangler d1 create citizen-navigator-reports   # copy the id it prints into wrangler.toml
-npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql
-npx wrangler deploy                                # prints the address
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM kills WHERE handle = 'Some_Pilot'"
 ```
 
-Then put `VITE_REPORT_URL=<address>` in a `.env` file before `npm run package`. Update the privacy section of the README at the same time, because reports then leave the computer: a random id for the installation, the place, the time and the killer's name.
-
-- The app asks for the list once a minute, and the service gives everyone the same copy for 30 seconds.
+- The free plan allows 100,000 requests a day, roughly 70 copies in play around the clock. After that, sharing stops until the next day, and reports wait on the player's computer.
+- The app asks for the list once a minute in play and every five minutes otherwise, and the service gives everyone the same copy for 30 seconds.
 - An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
 - `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
 
