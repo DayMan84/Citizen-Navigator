@@ -63,7 +63,7 @@ The card names your destination and shows how far along you are, with the time l
 
 ![The circular flight card in a cockpit](docs/images/circle-card.jpg)
 
-The same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Appearance**.
+The same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Overlay → Overlay style**.
 
 ### Inside a wormhole
 
@@ -118,7 +118,7 @@ Type a name in **Search** and select a result to see its details. **Start route*
 
 ### Game mode
 
-Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Mini Map**.
+Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Overlay**.
 
 ### Zone icons
 
@@ -129,7 +129,7 @@ Two icons at the top right of the flight card tell you about the space you are i
 - **Bullets** are green where weapons can be used. They turn red with a line through them in an armistice zone.
 - **System control** shows an emblem for whoever polices the place: the UEE, Hurston, Crusader, ArcCorp, microTech or another group. A grey skull means uncontrolled space, where nobody enforces the law and any player may attack.
 
-If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Mini Map → Card readouts**.
+If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Overlay → Card readouts**.
 
 ### PvP and griefing reports
 
@@ -151,11 +151,11 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 **Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
-The reports, the players and the switches are under **Filters → PvP and griefing**. An agreed fight counts too, so use **Undo last** to take that report back.
+The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last** to take that report back.
 
 ### Ore finds
 
-Choose an ore under **Filters → Ore map**. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a recent position near the ground, so send `/showlocation` or connect telemetry. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
+Choose an ore under **Filters → Ore map**. The filters open at the right of the map: drag the title to move them, or an edge to resize them. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a recent position near the ground, so send `/showlocation` or connect telemetry. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
 
 The map keeps two sources apart:
 
@@ -178,7 +178,7 @@ Select the pin on the map to mark where you are, or right-click the ground to ma
 
 The app looks for a newer version on GitHub when it starts, and asks before installing it. If you say yes, it downloads the new version, checks that the file is intact, closes, replaces its own files and opens again. Your settings and markers are kept. If something goes wrong, the old version is put back.
 
-To check at any time, or to turn this off, open **Settings → Overlay → App updates**.
+To check at any time, or to turn this off, open **Settings → App → App updates**.
 
 ### Automatic position updates
 
@@ -207,7 +207,7 @@ The app draws simple planets at first. Under **Settings → Map → Optional dow
 | `Ctrl+Alt+G` | Report griefing where you are |
 | `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Answer whether an attack is still going on |
 
-Change them under **Settings → Overlay → Hotkeys**.
+Change them under **Settings → Hotkeys**.
 
 ## How your position is calculated
 
@@ -353,7 +353,7 @@ Your position, markers and notes stay on your computer. [PvP and griefing report
 | The app is hidden behind the game | Set the game to borderless or windowed mode |
 | You are not on the map | Send `/showlocation` again, and check that the right star system is open |
 | You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
-| A shortcut does nothing | Another program may use it. Change it under **Settings → Overlay → Hotkeys** |
+| A shortcut does nothing | Another program may use it. Change it under **Settings → Hotkeys** |
 | The map is slow | Turn off **Volumetric clouds** and **Surface relief** under **Settings → Map** |
 | There are no zone icons | They need game telemetry. Connect it under **Settings → Telemetry** |
 | An update won't install | Windows may not let the app change its folder. Move the folder to Documents, or download the new version yourself |

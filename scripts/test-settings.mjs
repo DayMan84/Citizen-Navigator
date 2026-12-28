@@ -29,17 +29,18 @@ new Function('module', 'require', 'window', 'fetch', code)(mod, createRequire(im
 const { OverlaySettingsPanel } = mod.exports
 
 const groups = {
-  map: ['Background &amp; orbits', 'Planet surfaces'],
-  appearance: ['Overlay style', 'Rectangle', 'Circle', 'Telemetry location'],
-  mini: ['Flight card behaviour', 'Card readouts', 'Test transitions', 'Zoom by surface height', 'Zoom card to trail'],
-  navigation: ['Player marker', 'Nav trail'],
+  map: ['Background &amp; orbits', 'Renderer', 'Planet surfaces', 'Optional downloads'],
+  overlay: ['Overlay style', 'Rectangle', 'Circle', 'Telemetry location', 'Game mode', 'Flight card behaviour', 'Card readouts', 'Test transitions', 'Zoom by surface height', 'Zoom card to trail', 'Daylight', 'Arrival titles', 'Title exit', 'Preview title'],
+  navigation: ['Auto /showlocation', 'Player marker', 'Nav trail', 'Route drawing', 'Destination HUD'],
   telemetry: ['Live instruments', 'Recordings &amp; history'],
-  overlay: ['Arrival titles', 'Title exit', 'Preview title', 'Hotkeys'],
+  reports: ['Show PvP and griefing heatmap', 'Warn me near reported areas and players', 'Report when another player kills me', 'Share my reports with other players', 'Show finds from other players', 'Share the finds I log'],
+  hotkeys: ['Navigation and mini map'],
+  app: ['Window size &amp; position', 'App updates', 'UI scale', 'Reset all display defaults'],
 }
 for (const section of Object.keys(groups)) {
   test('settings show only the ' + section + ' controls', () => {
     const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section, onSection() {} }))
-    assert.equal(html.match(/role="tab"/g)?.length, 6)
+    assert.equal(html.match(/role="tab"/g)?.length, 7)
     assert.equal(html.match(/aria-selected="true"/g)?.length, 1)
     assert.ok(html.includes('id="settings-tab-' + section + '" aria-selected="true"'))
     for (const [id, labels] of Object.entries(groups)) {
@@ -47,6 +48,29 @@ for (const section of Object.keys(groups)) {
     }
   })
 }
+
+test('every display option is still on some settings page', () => {
+  const html = Object.keys(groups).map((section) => renderToStaticMarkup(createElement(OverlaySettingsPanel, { section, onSection() {} }))).join('')
+  for (const label of [
+    'Map background', 'Backdrop', 'Skybox image', 'Sky brightness', 'Orbit lines', 'Overview labels', 'Auto-open info panel', 'Title colour', 'Lighting', 'Night-side scan tint',
+    'Surface relief', 'Clouds', 'Volumetric clouds', 'Atmospheres', 'Use 8K up close', 'Enter game mode', 'Move and resize card', 'Corner', 'Screen', 'Card size', 'Background',
+    'Automatic modes', 'Animated transitions', 'Compact at stations', 'Local time &amp; sun', 'Night side on card', 'Ship model', 'Temperature', 'Air quality', 'Pressure', 'Outside air density',
+    'Armistice icon', 'System control icon', 'Climb / sink rate', 'Station view', 'Adaptive fixes', 'Minimum interval', 'Follow player', 'Top-down follow', 'Map heading', 'Sync game route',
+    'Match my ship', 'Marker colour', 'Trail line', '/showlocation dots', 'Trail colour', 'Clear trail', 'Route colour', 'Route width', 'Frame &amp; panels', 'Always on top (framed)', 'Opacity',
+    'Check for updates', 'Location titles', 'Title delay', 'HUD layout',
+  ]) assert.ok(html.includes('>' + label + '<'), label)
+})
+
+test('a reset keeps what the player chose about sharing', () => {
+  const { useOverlayStore } = mod.exports
+  const choices = { reportDeaths: false, shareReports: false, shareOres: false }
+  useOverlayStore.getState().set({ ...choices, showDanger: false, uiScale: 1.2 })
+  useOverlayStore.getState().reset()
+  const after = useOverlayStore.getState()
+  for (const k of Object.keys(choices)) assert.equal(after[k], false, k)
+  assert.equal(after.showDanger, true)
+  assert.equal(after.uiScale, 1)
+})
 
 test('mini map previews render both ends of each transition without a live fix', async () => {
   const { FlightCard, loadSystemDump, demos, previewFrame } = mod.exports
@@ -82,7 +106,7 @@ test('the circle has no telemetry location, and holds every readout in its ring'
   const before = { ...first }
   Object.assign(first, { cardStyle: 'ring', infoSide: 'off', infoShip: true, infoTemperature: true, infoAir: true, infoPressure: true, infoDensity: true })
   try {
-    const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section: 'appearance', onSection() {} }))
+    const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section: 'overlay', onSection() {} }))
     assert.ok(html.includes('Circle') && !html.includes('Telemetry location'))
     for (const after of [false, true]) {
       const card = renderToStaticMarkup(createElement(FlightCard, previewFrame('fold', after)))

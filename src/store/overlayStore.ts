@@ -241,7 +241,8 @@ export const useOverlayStore = create<OverlayState>()(
       ...DEFAULT_OVERLAY_DISPLAY,
       set: (patch) => set(patch),
       toggle: (key) => set((s) => ({ [key]: !s[key] }) as Partial<OverlayDisplay>),
-      reset: () => set({ ...DEFAULT_OVERLAY_DISPLAY }),
+      // What a player agreed to send is not a display option, so a reset never turns sharing back on.
+      reset: () => set(({ reportDeaths, shareReports, shareOres }) => ({ ...DEFAULT_OVERLAY_DISPLAY, reportDeaths, shareReports, shareOres })),
     }),
     {
       name: 'sc-nav-overlay-display',
