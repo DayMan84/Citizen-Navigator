@@ -108,7 +108,7 @@ export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds
             <bufferAttribute attach="attributes-position" args={[points, 3]} />
             <bufferAttribute attach="attributes-color" args={[shades, 3]} />
           </bufferGeometry>
-          <pointsMaterial vertexColors size={4} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
+          <pointsMaterial vertexColors transparent size={4} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
         </points>
       )}
     </>
