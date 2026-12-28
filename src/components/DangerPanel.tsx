@@ -3,19 +3,12 @@ import { getBody } from '@/data/stanton'
 import { DANGER, record } from '@/nav/danger'
 import { SERVICE, reportHere, undoReport, useDanger } from '@/store/dangerStore'
 import { useNavStore } from '@/store/navStore'
-import { useOverlayStore, type OverlayDisplay } from '@/store/overlayStore'
+import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
 import { GONE, RADIUS_KM, levelOf } from '../../server/rules'
 
-const SWITCHES: [keyof OverlayDisplay & ('showDanger' | 'dangerAlerts' | 'reportDeaths' | 'shareReports'), string][] = [
-  ['showDanger', 'Show on map'],
-  ['dangerAlerts', 'Warn me near reported areas and players'],
-  ['reportDeaths', 'Report when another player kills me'],
-  ['shareReports', 'Share my reports with other players'],
-]
-
 /** Reports of PvP and griefing: what is out there, and a way to add to it. */
-export function DangerPanel() {
+export function DangerPanel({ onSettings }: { onSettings: () => void }) {
   const s = useOverlayStore()
   const { areas, offenders, note, own } = useDanger()
   const system = useSystemStore((v) => v.systemId)
@@ -28,13 +21,15 @@ export function DangerPanel() {
   }
   return (
     <PanelSection title="PvP and griefing" hint={`Areas within ${RADIUS_KM} km of a reported attack.`}>
-      {SWITCHES.filter(([k]) => SERVICE || k !== 'shareReports').map(([k, label]) => (
-        <label key={k} className="ovl-toggle">
-          <input type="checkbox" className="ovl-switch-input" checked={s[k]} onChange={(e) => s.set({ [k]: e.target.checked })} />
-          <span className="ovl-switch" aria-hidden />
-          <span className="ovl-toggle-label">{label}</span>
-        </label>
-      ))}
+      <label className="ovl-toggle">
+        <input type="checkbox" className="ovl-switch-input" checked={s.showDanger} onChange={(e) => s.set({ showDanger: e.target.checked })} />
+        <span className="ovl-switch" aria-hidden />
+        <span className="ovl-toggle-label">Show heatmap</span>
+      </label>
+      <div className="ovl-row">
+        <span>Warnings are {s.dangerAlerts ? 'on' : 'off'}</span>
+        <button type="button" className="ovl-chip" onClick={onSettings}>Change in settings</button>
+      </div>
       <div className="ovl-chips danger-actions">
         <button type="button" className="ovl-chip" onClick={() => reportHere('pvp')}>Report PvP here</button>
         <button type="button" className="ovl-chip" onClick={() => reportHere('griefing')}>Report griefing here</button>

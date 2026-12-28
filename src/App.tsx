@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useMarkers } from '@/store/markerStore'
 import { MarkerEditor } from '@/components/PersonalMarkers'
 import { BookmarksPanel } from '@/components/BookmarksPanel'
+import { FloatingPanel } from '@/components/FloatingPanel'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MapContextMenu } from '@/components/MapContextMenu'
 import { MapToolbar } from '@/components/MapToolbar'
@@ -215,12 +216,12 @@ export default function App() {
             </div>
           )}
           {chrome && tab === 'display' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel panel-stack">
-              <DangerPanel />
+            <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
+              <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
               <OreFinder />
               <PoiFilterPanel />
               <NavFeedback />
-            </div>
+            </FloatingPanel>
           )}
           {chrome && tab === 'overlay' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel ark-settings-panel">

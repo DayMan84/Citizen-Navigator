@@ -326,6 +326,10 @@ export function startDanger() {
     checked = now
     warn(sample, now)
   })
+  // Turning warnings off also takes down the one on screen.
+  const mute = useOverlayStore.subscribe((s, prev) => {
+    if (prev.dangerAlerts && !s.dangerAlerts) useDanger.setState({ alert: null, sighting: null })
+  })
   // Without new positions, warnings still have to end and old areas still have to go.
   const tick = setInterval(() => {
     const now = Date.now()
@@ -343,5 +347,5 @@ export function startDanger() {
     void sync()
   }, POLL_MS)
   void sync()
-  return () => { stop(); clearInterval(tick); clearInterval(poll) }
+  return () => { stop(); mute(); clearInterval(tick); clearInterval(poll) }
 }

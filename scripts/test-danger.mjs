@@ -208,6 +208,23 @@ test('players share reports: one answer makes an area yellow and a second remove
   for (const p of [a, b, c]) { assert.equal(p.state().areas.length, 0); assert.equal(p.state().offenders[0].reports, 1, 'the record stays'); p.stop() }
   assert(!s.sent.some((body) => body.includes('TestPilot')))
 })
+test('the warning and the heatmap turn off apart from each other, and a warning on screen goes at once', async () => {
+  const remote = service()
+  const [a, b] = [await player(remote), await player(remote)]
+  await a.stand('hurston', 0); a.reportHere('pvp'); await settle()
+  await b.sync()
+  const set = b.useOverlayStore.getState().set
+  set({ showDanger: false })
+  await b.stand('hurston', 20)
+  assert.ok(b.state().alert, 'the warning works without the heatmap')
+  set({ showDanger: true, dangerAlerts: false })
+  assert.equal(b.state().alert, null)
+  await b.stand('hurston', 25)
+  assert.equal(b.state().alert, null)
+  assert.equal(b.state().areas.length, 1, 'the heatmap still has the area')
+  a.stop(); b.stop()
+})
+
 test('a typed name is marked unconfirmed, and warns others only when two players agree', async () => {
   const s = service()
   const [a, b, c] = await Promise.all([player(s), player(s), player(s)])

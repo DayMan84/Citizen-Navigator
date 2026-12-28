@@ -374,7 +374,7 @@ function setInteractive(next: boolean) {
   const settings = loadSettings()
   if (!next && !globalShortcut.isRegistered(settings.hotkeys.toggleInteractive)) {
     // The card can't be clicked, so without its hotkey there would be no way back.
-    win.webContents.send('nav:hint', { message: 'Game mode needs a working hotkey. Set one under Overlay → Hotkeys.' })
+    win.webContents.send('nav:hint', { message: 'Game mode needs a working hotkey. Set one under Settings → Hotkeys.' })
     win.webContents.send('overlay:interactive', interactive)
     return
   }
