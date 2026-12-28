@@ -141,11 +141,15 @@ When you come within 75 km of a reported area, a warning flashes red. Inside the
 - A **no** from a second player removes it.
 - A **yes** makes it red again. Without any news, an area goes after 24 hours.
 
+After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or skip it. You have 30 minutes to add a name.
+
 When the game log says another player killed you, the app reports it for you and counts it against that player. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
+
+A typed name can be misspelled or unfair, so the app marks it **unconfirmed** and counts it apart from names in the game log. One player typing a name does not set off a warning about that player for others. Two players typing the same name does, in yellow instead of red.
 
 **What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
 
-**Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the killer's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
+**Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
 The reports, the players and the switches are under **Filters → PvP and griefing**. An agreed fight counts too, so use **Undo last** to take that report back.
 

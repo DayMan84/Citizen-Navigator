@@ -2,7 +2,7 @@ import { getBody } from '@/data/stanton'
 import { localKmToGlobal } from '@/nav/frames'
 import { trackPointFor } from '@/nav/liveNav'
 import type { PlayerFix } from '@/store/navStore'
-import { RADIUS_KM, isLive, levelOf, type Area, type Km, type Offender, type Spot } from '../../server/rules'
+import { RADIUS_KM, isLive, levelOf, sameName, type Area, type Km, type Offender, type Spot } from '../../server/rules'
 
 /** Warn this far outside an area, so there is time to turn round. */
 export const WARN_KM = RADIUS_KM + 25
@@ -47,18 +47,20 @@ export function areasNear(areas: Area[], here: Sample, now: number, withinKm = W
 }
 
 const ago = (ms: number) => (ms < 60_000 ? 'just now' : ms < 3600_000 ? `${Math.floor(ms / 60_000)} min ago` : `${Math.floor(ms / 3600_000)} h ago`)
-export const times = (n: number) => (n === 1 ? 'reported once' : `reported ${n} times`)
+const times = (n: number) => (n === 1 ? 'reported once' : `reported ${n} times`)
+/** What is known against a player. Names that players typed are only their word for it. */
+export const record = (o: Pick<Offender, 'reports' | 'typed'>) => (o.reports ? times(o.reports) : `named by ${o.typed === 1 ? '1 player' : `${o.typed} players`}, unconfirmed`)
 
 /** What to tell the player about the areas around them. */
 export function describe(near: Near[], offenders: Offender[], now: number) {
   const level: 'red' | 'yellow' = near.some((n) => levelOf(n.area) === 'red') ? 'red' : 'yellow'
   const what = near.some((n) => n.area.kind === 'griefing') ? 'Griefing' : 'PvP'
   const last = Math.max(...near.map((n) => n.area.lastAt))
-  const known = near.flatMap(({ area }) => offenders.find((o) => o.handle === area.killer) ?? []).sort((a, b) => b.reports - a.reports)[0]
+  const known = near.flatMap(({ area }) => (area.killer && offenders.find((o) => sameName(o.handle, area.killer))) || []).sort((a, b) => b.reports - a.reports || b.typed - a.typed)[0]
   return {
     level,
     title: level === 'red' ? `${what} reported here` : `${what} may be over`,
     detail: `${near[0].km < 1 ? 'Under 1' : Math.round(near[0].km)} km away · ${near.length === 1 ? '1 report' : `${near.length} reports`} · ${ago(now - last)}`,
-    who: known ? `${known.handle}, ${times(known.reports)}` : undefined,
+    who: known ? `${known.handle}, ${record(known)}` : undefined,
   }
 }

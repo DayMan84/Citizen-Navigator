@@ -62,6 +62,7 @@ To remove false reports about a player:
 npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM kills WHERE handle = 'Some_Pilot'"
 ```
 
+- A name the player typed is stored with `typed = 1` and counted apart from names in the game log. The app says which it is, so someone who changes the app could still claim a typed name came from the log.
 - The free plan allows 100,000 requests a day, roughly 70 copies in play around the clock. After that, sharing stops until the next day, and reports wait on the player's computer.
 - The app asks for the list once a minute in play and every five minutes otherwise, and the service gives everyone the same copy for 30 seconds.
 - An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.

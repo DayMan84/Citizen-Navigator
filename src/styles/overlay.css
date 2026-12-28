@@ -3475,5 +3475,7 @@ button.ark-system-title:hover {
 .map-danger strong { font-size: 16px; }
 .map-danger > i { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .map-danger > div { display: flex; gap: 8px; align-items: center; }
+.map-danger-name { border-width: 1px; }
+.map-danger-name input { width: 170px; padding: 5px 8px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line); color: var(--text); font: inherit; }
 .danger-actions { margin: 8px 0; }
 .danger-players { display: grid; gap: 3px; margin: 8px 0; font: 500 12px/1.4 var(--font-body); }

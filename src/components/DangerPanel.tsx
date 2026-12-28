@@ -1,6 +1,6 @@
 import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
-import { DANGER, times } from '@/nav/danger'
+import { DANGER, record } from '@/nav/danger'
 import { SERVICE, reportHere, undoReport, useDanger } from '@/store/dangerStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore, type OverlayDisplay } from '@/store/overlayStore'
@@ -47,7 +47,7 @@ export function DangerPanel() {
             <li key={a.id}>
               <button type="button" disabled={!a.body} onClick={() => go(a.body)}>
                 <i style={{ background: DANGER[levelOf(a)] }} />
-                <span>{a.kind === 'pvp' ? 'PvP' : 'Griefing'}, {a.body ? getBody(a.body)?.name ?? a.body : 'in space'}{a.killer && <small> by {a.killer}</small>}</span>
+                <span>{a.kind === 'pvp' ? 'PvP' : 'Griefing'}, {a.body ? getBody(a.body)?.name ?? a.body : 'in space'}{a.killer && <small> by {a.killer}{a.typed && ', unconfirmed'}</small>}</span>
                 <span>{new Date(a.lastAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </button>
             </li>
@@ -57,12 +57,12 @@ export function DangerPanel() {
       {offenders.length > 0 && (
         <div className="danger-players">
           <span>Most reported players</span>
-          {offenders.slice(0, 10).map((o) => <div key={o.handle}><strong>{o.handle}</strong> {times(o.reports)}</div>)}
+          {offenders.slice(0, 10).map((o) => <div key={o.handle}><strong>{o.handle}</strong> {record(o)}</div>)}
         </div>
       )}
       <p className="ovl-note">
         An area is red until a player finds it quiet, then yellow. It goes when {GONE} players have found it quiet, or after 24 hours without news. {SERVICE ? '' : 'Reports stay on this computer. '}
-        Names come only from the game log, which does not say why someone was killed: an agreed fight counts too, so take those reports back.
+        Names from the game log count as reports, even for an agreed fight, so take those back. Names that players typed are marked unconfirmed, and only set off a warning when two players agree.
       </p>
     </PanelSection>
   )
