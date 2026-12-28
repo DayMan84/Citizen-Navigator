@@ -145,7 +145,7 @@ function PlaceFacts({ place }: { place: MapPlace }) {
             {meta.loot && <div><span>Loot</span> {meta.loot}</div>}
           </div>
         )}
-        {meta && <div className="muted fact-source">Community data · starmap.space</div>}
+        {meta && <div className="muted fact-source">Community data · {place.containerId === 'nyx-i' ? 'Quantum' : 'starmap.space'}</div>}
       </div>
       {isBody && place.kind !== 'star' && <BodySummary body={place} />}
     </>
