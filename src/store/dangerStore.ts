@@ -3,10 +3,11 @@ import { areasNear, describe, LEFT_KM, sampleOf, SPOT_MS, spotOf, type Sample } 
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
+import { ADDRESS } from '../../server/address'
 import { AGREE, NAME_MS, RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Offender, type Report, type Snapshot, type Spot } from '../../server/rules'
 
 /** Address of the shared service. Build with an empty VITE_REPORT_URL to keep reports on this computer. */
-export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? 'https://citizen-navigator-reports.citizen-navigator.workers.dev'
+export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? ADDRESS
 
 const KEY = 'sc-nav-danger-v1'
 const POLL_MS = 60_000

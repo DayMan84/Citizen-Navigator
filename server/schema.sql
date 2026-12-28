@@ -21,3 +21,11 @@ CREATE TABLE IF NOT EXISTS ore_finds (
 CREATE INDEX IF NOT EXISTS ore_finds_saved ON ore_finds (saved);
 -- The finished list, so that a request reads one row and not every find.
 CREATE TABLE IF NOT EXISTS ore_map (id INTEGER PRIMARY KEY, built INTEGER NOT NULL, changed INTEGER NOT NULL, cells TEXT NOT NULL, unplaced TEXT NOT NULL);
+-- Locations players sent in. Only those with the state 'live' are given to other players.
+CREATE TABLE IF NOT EXISTS places (
+  id TEXT PRIMARY KEY, reporter TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, note TEXT NOT NULL,
+  system TEXT NOT NULL, body TEXT, frame TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+  source TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL, decided INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS places_state ON places (state, decided);
+CREATE INDEX IF NOT EXISTS places_reporter ON places (reporter, saved);

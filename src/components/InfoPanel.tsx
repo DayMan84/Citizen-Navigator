@@ -127,6 +127,7 @@ function PlaceFacts({ place }: { place: MapPlace }) {
           />
           {meta?.nextQt && <Fact k="Nearest QT" v={meta.nextQt} />}
         </div>
+        {place.fromPlayers && <div className="muted fact-source">Sent in by a player</div>}
         {services.length > 0 && (
           <div className="info-pills">
             {services.map((s) => (

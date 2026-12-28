@@ -6,9 +6,9 @@ const SHARE_S = 30
 
 /** Entry point for Cloudflare Workers, with a D1 database bound as DB. */
 export default {
-  async fetch(request: Request, env: { DB: Database }, ctx: Context): Promise<Response> {
+  async fetch(request: Request, env: { DB: Database; /** Set with `wrangler secret`, never in a file. */ REVIEW_KEY?: string }, ctx: Context): Promise<Response> {
     try {
-      if (request.method !== 'GET') return await handle(request, env.DB)
+      if (request.method !== 'GET') return await handle(request, env.DB, Date.now(), env.REVIEW_KEY)
       const cache = (caches as unknown as { default: Cache }).default
       const hit = await cache.match(request)
       if (hit) return hit

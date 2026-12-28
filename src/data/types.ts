@@ -65,6 +65,8 @@ export type MapPlace = {
   /** starmap.space POI Type, e.g. "Cave", "Onyx Facility", "Comm Array". */
   poiType?: string
   meta?: PoiMeta
+  /** Sent in by a player and approved. */
+  fromPlayers?: true
   /** Jump points: system id on the far side of the gate (when mapped). */
   linkSystem?: string
 }

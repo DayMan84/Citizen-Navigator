@@ -4,6 +4,7 @@ import { getPois } from '@/data/stanton'
 import { POI_FILTER_LABELS, poiFilterKey, type PoiFilterKey } from '@/map/poiFilters'
 import { symbolUrl, type PoiIconType, type SymbolFrame } from '@/map/poiIcons'
 import { useNavStore } from '@/store/navStore'
+import { usePlaces } from '@/store/placeStore'
 
 /** Symbol shown beside each filter, so the list doubles as a legend. */
 const LEGEND: Partial<Record<PoiFilterKey, [PoiIconType, SymbolFrame]>> = {
@@ -48,6 +49,7 @@ export function PoiFilterPanel() {
   const setAllPoiFilters = useNavStore((s) => s.setAllPoiFilters)
   const ready = useNavStore((s) => s.ready)
 
+  const placesRev = usePlaces((s) => s.rev)
   const counts = useMemo(() => {
     const c = {} as Record<PoiFilterKey, number>
     if (!ready) return c
@@ -56,7 +58,7 @@ export function PoiFilterPanel() {
       c[k] = (c[k] ?? 0) + 1
     }
     return c
-  }, [ready])
+  }, [ready, placesRev])
 
   return (
     <div className="poi-filters panel-stack">

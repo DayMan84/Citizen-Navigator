@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { PersonalMarkers } from './PersonalMarkers'
+import { MissingPlaces } from './MissingPlaces'
 import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
@@ -26,6 +27,7 @@ export function BookmarksPanel({ onLocate }: { onLocate?: () => void }) {
   return (
     <div className="bm-panel panel-stack">
       <PersonalMarkers onLocate={onLocate} />
+      <MissingPlaces onLocate={onLocate} />
       <PanelSection
         title="Bookmarks"
         hint="Saved places for this system. Group visibility also toggles map markers."
