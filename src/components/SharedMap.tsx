@@ -38,7 +38,7 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
               </select>
             </label>
           )}
-          {pin && on && <small>You are looking at an older version. Others see version {now.n}.</small>}
+          {pin && on && <small>{pin.n === now.n ? 'This is the newest version. You stay on it when a newer one is added.' : `You are looking at an older version. The newest is version ${now.n}.`}</small>}
           {loading === bodyId && <small role="status">Loading the map…</small>}
           {canReview && pin && pin.n !== now.n && <button type="button" onClick={twice('revert', () => void reviewMap({ action: 'revert', system, body: bodyId, to: pin.n }).then((ok) => { if (ok) pinVersion(bodyId, null) }))}>{sure === 'revert' ? `Confirm: everyone gets version ${pin.n}` : `Go back to version ${pin.n} for everyone`}</button>}
           {canReview && !pin && seen?.why === 'added' && now.layers.includes(seen.about) && <button type="button" onClick={twice('remove', () => void reviewMap({ action: 'remove', system, body: bodyId, layer: seen.about }))}>{sure === 'remove' ? 'Confirm: take it off for everyone' : 'Take off the last addition'}</button>}
