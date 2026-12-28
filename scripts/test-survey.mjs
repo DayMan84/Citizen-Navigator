@@ -72,13 +72,15 @@ const paint = (extra) => ({ id: id(), at: 1, radiusKm: 60, path: [10, 20], kind:
 test('a brush covers the same ground at the equator, near the poles and across the seam', () => {
   const want = 2 * Math.PI * (1 - Math.cos(0.06)) * 1e6
   for (const p of [[0, 0], [60, 90], [-75, -20], [89.5, 10], [5, 90], [-30, -90]]) {
+   for (const [blend, share, spare] of [[0, 1, 0.04], [0.15, 0.925 ** 2, 0.09]]) {
     const r = new m.SurveyRaster(1000)
-    r.apply(paint({ path: p }))
+    r.apply(paint({ path: p, blend }))
     let got = 0
     r.kinds.forEach((k, i) => { if (k) got += Math.cos((((Math.floor(i / r.width) + 0.5) / r.height) - 0.5) * Math.PI) * (2 * Math.PI / r.width) * (Math.PI / r.height) * 1e6 })
-    // The soft edge counts as painted down to half strength.
-    close(got / want, 0.925 ** 2, 0.04, p.join())
+    // A blended edge wanders to both sides of the line in the middle of the blend.
+    close(got / want, share, spare, p.join())
     assert.equal(r.biomeAt({ lat: p[0], lon: p[1] }), 'snow')
+   }
   }
 })
 
@@ -225,4 +227,23 @@ test('a tight sculpt bend blends both shoulders without a sharp fold', () => {
     assert.ok(h >= 0 && h <= 500)
     close(raster.metresAt({ lat, lon }), h, 0.001)
   }
+})
+
+test('painted cells hold one biome each, with a rough edge that is the same every time', () => {
+  const once = new m.SurveyRaster(1000), again = new m.SurveyRaster(1000)
+  const grass = paint({ biome: 'grass', radiusKm: 300, blend: 0.4 }), water = paint({ biome: 'water', radiusKm: 120, blend: 0.4 })
+  for (const r of [once, again]) { r.apply(grass); r.apply(water) }
+  assert.deepEqual(once.rgba, again.rgba); assert.deepEqual(once.shift, again.shift)
+  const seen = new Set()
+  for (let i = 0; i < once.rgba.length; i += 4) seen.add(once.rgba.slice(i, i + 4).join())
+  // Bare ground, grass and water, and nothing in between.
+  assert.equal(seen.size, 3)
+  // Water is counted softly, so that a shore knows how far it is.
+  let wet = 0, shore = 0
+  for (let i = 2; i < once.shift.length; i += 4) { if (once.shift[i] === 255) wet++; else if (once.shift[i]) shore++ }
+  assert.ok(wet > 1000 && shore > 100, `${wet} ${shore}`)
+  // The map read at a point agrees with the painted layer, but for cells that the edge runs through.
+  let same = 0, all = 0
+  for (let lat = -12; lat <= 32; lat += 0.7) for (let lon = -4; lon <= 44; lon += 0.7) { all++; if ((m.surveyAt([grass, water], { lat, lon }, 1000).biome) === once.biomeAt({ lat, lon })) same++ }
+  assert.ok(same / all > 0.97, `${same} of ${all}`)
 })

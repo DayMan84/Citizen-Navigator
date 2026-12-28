@@ -107,7 +107,8 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1 }: Atl
         const at = (data: Uint8Array, channels: number, c: number) => sample(data, u-.5, rows-v-.5, channels, c)/255
         const whole = alpha/biome
         let paint = [0,1,2].map(c => at(edits.rgba,4,c)/whole)
-        if (edits.varies) paint = varied(paint, at(edits.shift,2,0)*2/whole-1, at(edits.shift,2,1)*2/whole-1)
+        const some = at(edits.shift,4,3)
+        if (some) paint = varied(paint, at(edits.shift,4,0)*2/some-1, at(edits.shift,4,1)*2/some-1)
         for(let c=0;c<3;c++) pixels[k+c] = pixels[k+c]*(1-alpha)+paint[c]*255*alpha
       }
     }

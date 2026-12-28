@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { BIOMES } from '@/data/biomes'
 import { drawObject, OBJECT_KINDS } from '@/data/surveyObjects'
-import { angleBetween, greatCircle, groundKm, MAX_METRES, onPatch, patchShows, patchAt, plainBlend, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
+import { isLiquid } from '@/map/groundMaterials'
+import { angleBetween, greatCircle, groundKm, MAX_METRES, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
 
 /**
  * A survey drawn sharply for the ground in view.
@@ -14,10 +15,10 @@ export type Wanted = { centre: LatLon; /** Half the width of ground needed, as a
 type Survey = { controls: NonNullable<ReturnType<typeof import('@/store/surveyStore').surveyNow>>['controls']; bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; /** The shared map that the first strokes belong to. */ base?: unknown; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
 type Frame = Patchwork & { bodyId: string; /** Half the width of the square. */ half: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
-type Sheet = { paint: THREE.WebGLRenderTarget; /** How far the paint's hue and light are moved, multiplied by its alpha. */ shift: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
+type Sheet = { paint: THREE.WebGLRenderTarget; /** See `shift` of SurveyRaster in nav/survey.ts. */ shift: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
 
 /** Beyond this the square would bend too far round the world, and the coarse layers are as good. */
-export const MAX_REACH = 0.36
+export const MAX_REACH = 0.62
 /** The square is this much larger than the view, so that small moves need no new one. */
 const ROOM = 1.45
 const BATCH = 512
@@ -25,7 +26,7 @@ const WHOLE: Area = { x0: -1, y0: -1, x1: 1, y1: 1 }
 
 /** Uniforms for DETAIL_GLSL. Shared by reference with the materials that show the survey. */
 export const detailUniforms = () => ({
-  uFinePaint: { value: null as THREE.Texture | null }, uFineShift: { value: null as THREE.Texture | null }, uFineHeights: { value: null as THREE.Texture | null },
+  uFinePaint: { value: null as THREE.Texture | null }, uFineShift: { value: null as THREE.Texture | null }, uFineHeights: { value: null as THREE.Texture | null }, uFineThings: { value: null as THREE.Texture | null },
   /** Half width of the square in radii (0 for none), and the metres one of its cells covers. */
   uFine: { value: new THREE.Vector2() },
 })
@@ -40,6 +41,7 @@ const SEGMENT = /* glsl */ `
 attribute vec3 a;
 attribute vec3 b;
 uniform float uRadius;
+uniform float uReach;
 varying vec2 vAt;
 varying vec3 vA;
 varying vec3 vB;
@@ -49,7 +51,7 @@ void main() {
   vec2 way = b.xy - a.xy;
   vec2 along = length(way) > 1e-6 * uRadius ? normalize(way) : vec2(1.0, 0.0);
   vec2 side = vec2(-along.y, along.x);
-  float grow = uRadius * 1.01;
+  float grow = uRadius * uReach * 1.01;
   vec2 at = position.x < 0.0 ? a.xy - along * grow : b.xy + along * grow;
   vAt = at + side * sign(position.y) * grow;
   gl_Position = vec4(vAt, 0.0, 1.0);
@@ -58,6 +60,9 @@ void main() {
 /** The same sum as brushShare in nav/survey.ts. */
 const COVER = /* glsl */ `
 uniform float uRadius;
+/** How far to go, in brushes. Paint gives back how far a place is inside that. */
+uniform float uReach;
+uniform bool uPaint;
 uniform float uHalf;
 uniform float uBlend;
 uniform float uStrength;
@@ -79,7 +84,8 @@ void main() {
   // For large brushes the way over the ground is longer than the straight line.
   float half2 = min(chord * uHalf * 0.5, 1.0);
   float d = (half2 > 0.01 ? 2.0 * asin(half2) / uHalf : chord) / uRadius;
-  if (d >= 1.0) discard;
+  if (d >= uReach) discard;
+  if (uPaint) { gl_FragColor = vec4(uReach - d); return; }
   float f = uBlend > 0.001 ? min(1.0, (1.0 - d) / uBlend) : 1.0;
   if (uFlow > 0.0) {
     vec3 q = uBasis * (p * uHalf + vec3(0.0, 0.0, 1.0)) * uFlow;
@@ -96,9 +102,20 @@ void main() {
 }
 `
 
-/** The same sum as wobble in nav/survey.ts. */
-const SHIFT = /* glsl */ `
+/** The same sums as `paint`, wobble and ragged in nav/survey.ts. */
+const PAINT = /* glsl */ `
 uniform sampler2D uCover;
+uniform float uEdge;
+uniform float uWide;
+uniform float uSoftness;
+uniform float uBrushes;
+uniform float uCellAngle;
+uniform float uStrength;
+/** 0 for the colour, 1 for what goes beside it. */
+uniform int uPart;
+uniform bool uRub;
+uniform vec3 uColor;
+uniform float uWater;
 uniform vec2 uAmount;
 uniform float uMany;
 uniform float uHalf;
@@ -121,11 +138,30 @@ vec2 lattice(vec3 p) {
   return mix(low, high, u.z);
 }
 void main() {
-  float f = texture2D(uCover, vAt * 0.5 + 0.5).r, in2 = uHalf * uHalf * dot(vAt, vAt);
-  if (in2 > 1.0) discard;
-  vec3 p = uBasis * vec3(vAt * uHalf, sqrt(1.0 - in2)) * uMany;
-  vec2 w = clamp(((lattice(p) + 0.5 * lattice(p * 2.17 + vec3(19.0, 7.0, 31.0))) / 1.5 - 0.5) * 3.4, -1.0, 1.0);
-  gl_FragColor = vec4(w * uAmount * f, 0.0, f);
+  float seen = texture2D(uCover, vAt * 0.5 + 0.5).r, in2 = uHalf * uHalf * dot(vAt, vAt);
+  if (in2 > 1.0 || seen <= 0.0) discard;
+  vec3 dir = uBasis * vec3(vAt * uHalf, sqrt(1.0 - in2));
+  float at = seen - uEdge;
+  if (uWide > 0.0 && abs(at) < uWide + uSoftness) {
+    float sum = 0.0, weight = 0.95, size = uBrushes * 1.3;
+    for (int i = 0; i < 14; i++) {
+      float show = clamp((0.6 - size * uCellAngle) / 0.3, 0.0, 1.0);
+      if (show <= 0.0 || size >= ${MAX_RAGGED.toFixed(1)}) break;
+      sum += (lattice(dir * size + float(i) * 17.0).x * 2.0 - 1.0) * weight * show;
+      weight *= 0.6;
+      size *= 2.07;
+    }
+    at += uWide * clamp(sum, -1.0, 1.0);
+  }
+  float f = uStrength * (uPart == 0 ? step(0.0, at) : smoothstep(-uSoftness, uSoftness, at));
+  if (uRub) { gl_FragColor = vec4(0.0, 0.0, 0.0, f); return; }
+  if (uPart == 0) { gl_FragColor = vec4(uColor * f, f); return; }
+  vec2 w = vec2(0.0);
+  if (uAmount != vec2(0.0)) {
+    vec3 p = dir * uMany;
+    w = clamp(((lattice(p) + 0.5 * lattice(p * 2.17 + vec3(19.0, 7.0, 31.0))) / 1.5 - 0.5) * 3.4, -1.0, 1.0);
+  }
+  gl_FragColor = vec4((w * uAmount * 0.5 + 0.5) * f, uWater * f, f);
 }
 `
 
@@ -172,21 +208,18 @@ export class SurveyDetail {
   /** `done` has the finished strokes. `show` is a copy with the stroke in hand and the objects on top. */
   private readonly done: Sheet
   private readonly show: Sheet
+  /** The objects, which lie on top of everything. */
+  private readonly things: THREE.WebGLRenderTarget
   private readonly cover: THREE.WebGLRenderTarget
   private readonly pictures = atlas()
   private readonly brush = new THREE.ShaderMaterial({
     vertexShader: SEGMENT, fragmentShader: COVER, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
+    uniforms: { uReach: { value: 1 }, uPaint: { value: false }, uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
   })
-  private readonly apply: Record<'paint' | 'shift' | 'rub' | 'crater' | 'raise' | 'level', THREE.ShaderMaterial>
+  private readonly apply: Record<'paint' | 'crater' | 'raise' | 'level', THREE.ShaderMaterial>
   private readonly copy = flatMaterial('uniform sampler2D uFrom; varying vec2 vAt; void main() { gl_FragColor = texture2D(uFrom, vAt * 0.5 + 0.5); }', { uFrom: { value: null } }, { blending: THREE.NoBlending })
-  private readonly fade = flatMaterial('uniform float uOpacity; void main() { gl_FragColor = vec4(uOpacity); }', { uOpacity: { value: 1 } }, { ...over, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcAlphaFactor })
   private readonly stamp: THREE.ShaderMaterial
-  /** Takes the variation away under an object, which has its own colours. */
-  private readonly unshift: THREE.ShaderMaterial
-  /** Whether any stroke drawn since the last start has varied colours. Until then the shift stays empty. */
-  private varies = false
 
   private frame: Frame | null = null
   private strokes: Stroke[] = []
@@ -204,18 +237,21 @@ export class SurveyDetail {
     const full = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend') && renderer.extensions.has('OES_texture_float_linear')
     const sheet = (): Sheet => ({
       paint: this.target(THREE.RGBAFormat, THREE.UnsignedByteType),
-      shift: this.target(THREE.RGFormat, THREE.HalfFloatType),
+      shift: this.target(THREE.RGBAFormat, THREE.HalfFloatType),
       heights: this.target(THREE.RedFormat, full ? THREE.FloatType : THREE.HalfFloatType),
     })
     this.done = sheet()
     this.show = sheet()
-    this.cover = this.target(THREE.RedFormat, THREE.HalfFloatType)
-    const uCover = { value: this.cover.texture }, head = 'uniform sampler2D uCover; uniform vec3 uColor; uniform float uMetres; varying vec2 vAt; void main() { float f = texture2D(uCover, vAt * 0.5 + 0.5).r; gl_FragColor = '
-    const mix = (out: string, extra: object) => flatMaterial(`${head}${out}; }`, { uCover, uColor: { value: new THREE.Vector3() }, uMetres: { value: 0 } }, { ...over, ...extra })
+    this.things = this.target(THREE.RGBAFormat, THREE.UnsignedByteType)
+    // Wide brushes have edges far finer than half a float can tell.
+    this.cover = this.target(THREE.RedFormat, full ? THREE.FloatType : THREE.HalfFloatType)
+    const uCover = { value: this.cover.texture }, head = 'uniform sampler2D uCover; uniform float uMetres; varying vec2 vAt; void main() { float f = texture2D(uCover, vAt * 0.5 + 0.5).r; gl_FragColor = '
+    const mix = (out: string, extra: object) => flatMaterial(`${head}${out}; }`, { uCover, uMetres: { value: 0 } }, { ...over, ...extra })
     this.apply = {
-      paint: mix('vec4(uColor * f, f)', {}),
-      shift: flatMaterial(SHIFT, { uCover, uAmount: { value: new THREE.Vector2() }, uMany: { value: 1 }, uHalf: { value: 1 }, uBasis: { value: new THREE.Matrix3() } }, over),
-      rub: mix('vec4(0.0, 0.0, 0.0, f)', { blendSrc: THREE.ZeroFactor }),
+      paint: flatMaterial(PAINT, {
+        uCover, uEdge: { value: 0 }, uWide: { value: 0 }, uSoftness: { value: 1 }, uBrushes: { value: 1 }, uCellAngle: { value: 1 }, uStrength: { value: 1 }, uPart: { value: 0 }, uRub: { value: false },
+        uColor: { value: new THREE.Vector3() }, uWater: { value: 0 }, uAmount: { value: new THREE.Vector2() }, uMany: { value: 1 }, uHalf: { value: 1 }, uBasis: { value: new THREE.Matrix3() },
+      }, over),
       crater: mix('vec4(uMetres * f * (1.8 - 2.8 * f))', { blendDst: THREE.OneFactor }),
       raise: mix('vec4(uMetres * f)', { blendDst: THREE.OneFactor }),
       level: mix('vec4(uMetres * f, 0.0, 0.0, f)', {}),
@@ -230,9 +266,6 @@ void main() {
 }`,
       fragmentShader: 'uniform float uObjects; uniform sampler2D uPictures; varying vec2 vUv; void main() { vec4 c = texture2D(uPictures, vUv); gl_FragColor = uObjects * vec4(c.rgb * c.a, c.a); }',
     })
-    this.unshift = this.stamp.clone()
-    this.unshift.uniforms = this.stamp.uniforms
-    this.unshift.blendSrc = THREE.ZeroFactor
     for (const [geometry, buffer, names] of [[this.segments, this.ends, [['a', 3, 0], ['b', 3, 3]]], [this.sprites, this.placed, [['spot', 4, 0], ['look', 3, 4]]]] as const) {
       geometry.index = this.quad.index
       geometry.setAttribute('position', this.quad.attributes.position)
@@ -257,7 +290,7 @@ void main() {
     this.radiusKm = survey.radiusKm
     const fits = (f: Frame | null) => f && f.bodyId === survey.bodyId && angleBetween(f.centre, want.centre) + want.reach <= f.half * 1.02 && f.half <= want.reach * ROOM * 1.7
     if (!fits(this.frame)) {
-      this.frame = { ...patchAt(want.centre), bodyId: survey.bodyId, half: Math.min(want.reach * ROOM, 0.5) }
+      this.frame = { ...patchAt(want.centre), bodyId: survey.bodyId, half: Math.min(want.reach * ROOM, 0.84) }
       this.strokes = survey.strokes
       this.restart(WHOLE)
     } else if (survey.base !== this.base) {
@@ -280,7 +313,6 @@ void main() {
     const start = performance.now()
     if (this.stale && this.next === 0) {
       for (const t of [this.done.paint, this.done.shift, this.done.heights]) this.clear(t, this.area)
-      if (this.area === WHOLE) this.varies = false
     }
     // The clock only sees this side of the work. For the graphics card, large brushes count by the ground they cover.
     let count = 0, covered = 0
@@ -305,28 +337,22 @@ void main() {
 
   private compose(survey: Survey) {
     this.controls = survey.controls
-    const { biome, object } = survey.controls
+    const { object } = survey.controls
     this.stamp.uniforms.uObjects.value = object.visible ? object.opacity : 0
     for (const [from, to] of [[this.done.paint, this.show.paint], [this.done.shift, this.show.shift], [this.done.heights, this.show.heights]]) {
       this.copy.uniforms.uFrom.value = from.texture
       this.run(this.quad, this.copy, to, WHOLE)
     }
-    const before = this.varies
     if (survey.live) this.draw(survey.live, this.show, survey.radiusKm)
-    if (!biome.visible || biome.opacity < 1) {
-      this.fade.uniforms.uOpacity.value = biome.visible ? biome.opacity : 0
-      this.run(this.quad, this.fade, this.show.paint, WHOLE)
-      this.run(this.quad, this.fade, this.show.shift, WHOLE)
-    }
     this.objects = survey.objects
     this.liveRev = survey.liveRev
+    this.clear(this.things, WHOLE)
     this.drawObjects(survey.objects, survey.radiusKm)
-    // The stroke in hand is only on the copy.
-    this.varies = before
     const f = this.shown = this.frame!
     this.uniforms.uFinePaint.value = this.show.paint.texture
     this.uniforms.uFineShift.value = this.show.shift.texture
     this.uniforms.uFineHeights.value = this.show.heights.texture
+    this.uniforms.uFineThings.value = this.things.texture
     this.uniforms.uFine.value.set(f.half, (2 * f.half * survey.radiusKm * 1000) / this.cells)
     this.version++
   }
@@ -354,7 +380,7 @@ void main() {
   private bounds(s: Stroke): Area {
     const f = this.frame!, way = strokeWay(s.path)
     const [x, y, z] = onPatch(f, way.middle)
-    const spare = way.reach + this.radius(s) * f.half
+    const spare = way.reach + this.radius(s) * f.half * (this.edge(s)?.reach ?? 1)
     // Seen from above, a cap never looks larger than its angle.
     if (way.reach > 1.5) return WHOLE
     if (z < -1 - Math.sin(Math.min(spare, 1.5))) return { x0: 1, y0: 1, x1: -1, y1: -1 }
@@ -364,6 +390,12 @@ void main() {
   /** A brush in half widths of the square, at least wide enough to leave a mark. */
   private radius(s: Stroke) { return Math.max(s.radiusKm / this.radiusKm / this.frame!.half, 1.5 / this.cells) }
   private radiusKm = 1
+  /** The edge of painted ground, and how far from the middle of the brush it can still be seen. */
+  private edge(s: Stroke) {
+    if (s.kind !== 'biome') return null
+    const edge = paintEdge(s.blend ?? plainBlend('biome'), s.radiusKm, 2 / this.cells / this.radius(s))
+    return { ...edge, reach: 1 + edge.soft }
+  }
 
   /** Gives back how much of the square was touched, from 0 to 1. */
   private draw(s: Stroke, sheet: Sheet, radiusKm: number) {
@@ -372,7 +404,10 @@ void main() {
     if (area.x0 >= area.x1 || area.y0 >= area.y1) return 0
     const radius = this.radius(s), real = s.radiusKm / radiusKm / f.half
     const u = this.brush.uniforms
+    const edge = this.edge(s), far = radius * (edge?.reach ?? 1)
     u.uRadius.value = radius
+    u.uReach.value = edge?.reach ?? 1
+    u.uPaint.value = !!edge
     u.uHalf.value = f.half
     u.uBlend.value = s.blend ?? plainBlend(s.kind)
     const crater = s.kind === 'height' && s.profile === 'crater'
@@ -403,7 +438,7 @@ void main() {
     }
     const scaled = (p: [number, number, number]) => onPatch(f, p).map((v) => v / f.half)
     const add = (a: number[], b: number[]) => {
-      if (Math.max(a[0], b[0]) < area.x0 - radius || Math.min(a[0], b[0]) > area.x1 + radius || Math.max(a[1], b[1]) < area.y0 - radius || Math.min(a[1], b[1]) > area.y1 + radius) return
+      if (Math.max(a[0], b[0]) < area.x0 - far || Math.min(a[0], b[0]) > area.x1 + far || Math.max(a[1], b[1]) < area.y0 - far || Math.min(a[1], b[1]) > area.y1 + far) return
       // The far side of the world.
       if (Math.max(a[2], b[2]) * f.half < -1) return
       data.set(a, n * 6)
@@ -431,24 +466,31 @@ void main() {
       last = to
     }
     flush()
-    const how = s.kind === 'biome' ? (s.biome ? 'paint' : 'rub') : s.profile === 'crater' ? 'crater' : s.op, m = this.apply[how]
-    if (s.kind === 'biome') { if (s.biome) m.uniforms.uColor.value.copy(color(BIOMES[s.biome].color)) }
-    else m.uniforms.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres)) * (crater || flow ? real / radius : 1)
-    m.uniforms.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
-    this.run(this.quad, m, s.kind === 'biome' ? sheet.paint : sheet.heights, area)
-    if (s.kind === 'biome' && (s.vary || this.varies)) {
-      // Plain paint covers the variation of what was there.
-      const vary = s.biome ? s.vary : undefined, shift = vary ? this.apply.shift : this.apply.rub
-      if (vary) {
-        const seen = patchShows(vary.sizeKm, (2 * f.half * radiusKm) / this.cells), v = shift.uniforms
-        v.uAmount.value.set(vary.hue * seen, vary.light * seen)
-        v.uMany.value = radiusKm / vary.sizeKm
-        v.uHalf.value = f.half
-        v.uBasis.value.fromArray([...f.east, ...f.north, ...f.up])
-        this.varies = true
-      }
-      shift.uniforms.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
-      this.run(this.quad, shift, sheet.shift, area)
+    const m = this.apply[s.kind === 'biome' ? 'paint' : s.profile === 'crater' ? 'crater' : s.op], v = m.uniforms
+    v.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
+    if (s.kind === 'height') {
+      v.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres)) * (crater || flow ? real / radius : 1)
+      this.run(this.quad, m, sheet.heights, area)
+    } else {
+      const cell = (2 * f.half) / this.cells
+      v.uEdge.value = edge!.reach - edge!.at
+      v.uWide.value = edge!.wide
+      v.uSoftness.value = edge!.soft
+      v.uBrushes.value = radiusKm / s.radiusKm
+      v.uCellAngle.value = cell
+      v.uStrength.value = real / radius
+      v.uRub.value = !s.biome
+      v.uHalf.value = f.half
+      v.uBasis.value.fromArray([...f.east, ...f.north, ...f.up])
+      if (s.biome) v.uColor.value.copy(color(BIOMES[s.biome].color))
+      v.uWater.value = isLiquid(s.biome) ? 1 : 0
+      const seen = s.vary ? patchShows(s.vary.sizeKm, cell * radiusKm) : 0
+      v.uAmount.value.set((s.vary?.hue ?? 0) * seen, (s.vary?.light ?? 0) * seen)
+      v.uMany.value = s.vary ? radiusKm / s.vary.sizeKm : 1
+      v.uPart.value = 0
+      this.run(this.quad, m, sheet.paint, area)
+      v.uPart.value = 1
+      this.run(this.quad, m, sheet.shift, area)
     }
     return ((area.x1 - area.x0) * (area.y1 - area.y0)) / 4
   }
@@ -462,8 +504,7 @@ void main() {
       this.placed.clearUpdateRanges()
       this.placed.addUpdateRange(0, n * 7)
       this.placed.needsUpdate = true
-      this.run(this.sprites, this.stamp, this.show.paint, WHOLE)
-      if (this.varies) this.run(this.sprites, this.unshift, this.show.shift, WHOLE)
+      this.run(this.sprites, this.stamp, this.things, WHOLE)
       n = 0
     }
     const least = (half * 2 / this.cells) * 1.5
@@ -483,8 +524,8 @@ void main() {
   }
 
   dispose() {
-    for (const t of [...Object.values(this.done), ...Object.values(this.show), this.cover]) t.dispose()
-    for (const m of [this.brush, this.copy, this.fade, this.stamp, this.unshift, ...Object.values(this.apply)]) m.dispose()
+    for (const t of [...Object.values(this.done), ...Object.values(this.show), this.things, this.cover]) t.dispose()
+    for (const m of [this.brush, this.copy, this.stamp, ...Object.values(this.apply)]) m.dispose()
     for (const g of [this.quad, this.segments, this.sprites]) g.dispose()
     this.pictures.dispose()
     this.uniforms.uFine.value.set(0, 0)

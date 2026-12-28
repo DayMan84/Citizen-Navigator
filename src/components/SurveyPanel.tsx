@@ -356,7 +356,7 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
           {(varyHue > 0 || varyLight > 0) && <Swatch biome={biome} />}
         </>
       )}
-      <small>{tool === 'biome' ? 'Blend is how far the colour fades into the ones next to it.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
+      <small>{tool === 'biome' ? 'Blend is how rough the edge is, and how far the ground mixes with what is next to it.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
     </>
   )
 }

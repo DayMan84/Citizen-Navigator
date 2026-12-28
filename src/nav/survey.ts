@@ -1,5 +1,6 @@
 import { DataUtils } from 'three'
 import { BIOMES, BIOME_IDS, isBiome, type BiomeId } from '@/data/biomes'
+import { isLiquid } from '@/map/groundMaterials'
 import { isObjectKind, type ObjectKind } from '@/data/surveyObjects'
 
 /**
@@ -274,6 +275,34 @@ function flowShare(d: number, blend: number, profile: Shape, x: number, y: numbe
 const crater = (f: number) => f * (1.8 - 2.8 * f)
 export const plainBlend = (kind: Stroke['kind']) => (kind === 'height' ? 1 : 0.15)
 
+/**
+ * The edge of painted ground, in shares of the brush. `wide` is how far it wanders to each side of the line at `at`,
+ * and `soft` how far beside it the shore and the shallows of water reach. Wide brushes don't get wider shores.
+ */
+export function paintEdge(blend: number, brushKm: number, cell: number) {
+  const wide = blend / 2
+  return { wide, at: 1 - wide, soft: Math.max(1.5 * cell, Math.min(0.3, SHORE_KM / brushKm)) }
+}
+const SHORE_KM = 8
+/** Beyond this many patches in a radius the numbers of the graphics card are too coarse. */
+export const MAX_RAGGED = 4e5
+/**
+ * How far the edge is moved at a place, from -1 to 1. Bends of every size down to a cell, so it stays rough from close
+ * by. `p` is a direction, `many` the world's radius in brushes, and `cell` the size of a cell in radii. The graphics
+ * card has the same sum in surveyDetail.ts.
+ */
+export function ragged(p: Vec3, many: number, cell: number) {
+  let sum = 0, weight = 0.95, size = many * 1.3
+  for (let i = 0; i < 14 && size < MAX_RAGGED; i++) {
+    const show = clamp((0.6 - size * cell) / 0.3, 0, 1), off = i * 17
+    if (!show) break
+    sum += (lattice(p[0] * size + off, p[1] * size + off, p[2] * size + off)[0] * 2 - 1) * weight * show
+    weight *= 0.6
+    size *= 2.07
+  }
+  return clamp(sum, -1, 1)
+}
+
 type Way = { points: Vec3[]; middle: Vec3; reach: number }
 const ways = new WeakMap<number[], Way>()
 /** The points of a finished stroke as directions, and a cap of the sphere that holds them all. */
@@ -310,12 +339,16 @@ export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { bio
     } else {
       let least = Infinity
       points.forEach((b, i) => { least = Math.min(least, i ? fromLine(p, points[i - 1], b) : apart(p, b)) })
-      f = brushShare(least / angle, s.kind, s.blend, s.kind === 'height' ? s.profile : undefined)
+      if (s.kind === 'biome') {
+        const { wide, at: edge } = paintEdge(s.blend ?? plainBlend('biome'), s.radiusKm, 0), d = least / angle
+        if (d < 1 && (d <= edge - wide || edge - d + wide * ragged(p, radiusKm / s.radiusKm, 0) >= 0)) biome = s.biome
+        continue
+      }
+      f = brushShare(least / angle, s.kind, s.blend, s.profile)
     }
     if (f <= 0) continue
     if (s.kind === 'height' && s.profile === 'crater') f = crater(f)
-    if (s.kind === 'biome') { if (f >= 0.5) biome = s.biome }
-    else metres = clamp(s.op === 'raise' ? metres + s.metres * f : metres + (s.metres - metres) * f, -MAX_METRES, MAX_METRES)
+    metres = clamp(s.op === 'raise' ? metres + s.metres * f : metres + (s.metres - metres) * f, -MAX_METRES, MAX_METRES)
   }
   return { biome, metres }
 }
@@ -365,6 +398,8 @@ export function onObject(o: SurveyObject, p: LatLon, radiusKm: number, spareM = 
   return far <= 1 ? far : null
 }
 
+const STILL = [0, 0]
+const LIQUID = BIOME_IDS.map(isLiquid)
 const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].color.slice(i, i + 2), 16)))
 
 /** What a stroke changed, so that it can be taken back without painting everything again. */
@@ -378,10 +413,12 @@ export class SurveyRaster {
   readonly height: number
   readonly rgba: Uint8Array
   readonly kinds: Uint8Array
-  /** How far the colour is moved: hue and light, with 128 in the middle, multiplied by the alpha in `rgba`. */
+  /**
+   * What is known about the paint beside its colour: how far its hue and light are moved, with 128 in the middle, how
+   * much of it is water, and how much paint there is. All are multiplied by that last one. It has softer edges than
+   * `rgba`, and reaches past them, so that it tells how far a shore is.
+   */
   readonly shift: Uint8Array
-  /** Whether anything was painted with varied colours. */
-  varies = false
   readonly metres: Float32Array
   /** `metres` in the form the graphics card takes. */
   readonly half: Uint16Array
@@ -389,9 +426,10 @@ export class SurveyRaster {
   private readonly sinLon: Float64Array
   private brush: Brush | null = null
   private patch: Patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
-  private slot = new Map<number, number>()
+  /** Where each cell is in `patch`, counted from 1, or 0 for one that this stroke has not touched. */
+  private readonly slot: Int32Array
   private reach: number[] = []
-  /** How far each touched cell's new colour is moved. */
+  /** How far each touched cell's new colour is moved, and where the edge of the paint wanders there. */
   private moved: number[] = []
   private last: LatLon | null = null
   private strength = 1
@@ -401,8 +439,9 @@ export class SurveyRaster {
     const n = width * this.height
     this.rgba = new Uint8Array(n * 4)
     this.kinds = new Uint8Array(n)
-    this.shift = new Uint8Array(n * 2)
+    this.shift = new Uint8Array(n * 4)
     this.metres = new Float32Array(n)
+    this.slot = new Int32Array(n)
     this.half = new Uint16Array(n)
     this.cosLon = Float64Array.from({ length: width }, (_, i) => Math.cos(((i + 0.5) / width) * Math.PI * 2))
     this.sinLon = Float64Array.from({ length: width }, (_, i) => Math.sin(((i + 0.5) / width) * Math.PI * 2))
@@ -411,7 +450,7 @@ export class SurveyRaster {
   /** The same picture, to paint on without changing this one. */
   copy() {
     const r = new SurveyRaster(this.radiusKm, this.width)
-    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half); r.shift.set(this.shift); r.varies = this.varies
+    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half); r.shift.set(this.shift)
     return r
   }
   /** Ground covered by one cell at the equator. */
@@ -426,13 +465,13 @@ export class SurveyRaster {
 
   begin(brush: Brush) {
     this.brush = brush
-    if (brush.kind === 'biome' && brush.vary) this.varies = true
+    this.forget()
     this.patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
-    this.slot.clear()
     this.reach = []
     this.moved = []
     this.last = null
   }
+  private forget() { for (const cell of this.patch.cells) this.slot[cell] = 0 }
   /** Carries the stroke on to a point, along the shortest way over the ground. */
   extend(p: LatLon) {
     if (!this.brush) return
@@ -445,7 +484,7 @@ export class SurveyRaster {
   }
   end(): Patch {
     this.brush = null
-    this.slot.clear()
+    this.forget()
     return this.patch
   }
   apply(s: Stroke): Patch {
@@ -457,7 +496,7 @@ export class SurveyRaster {
     cells.forEach((cell, i) => {
       for (let k = 0; k < 4; k++) this.rgba[cell * 4 + k] = rgba[i * 4 + k]
       this.kinds[cell] = kinds[i]
-      for (let k = 0; k < 2; k++) this.shift[cell * 2 + k] = shift[i * 2 + k]
+      for (let k = 0; k < 4; k++) this.shift[cell * 4 + k] = shift[i * 4 + k]
       this.setMetres(cell, metres[i])
     })
   }
@@ -471,10 +510,12 @@ export class SurveyRaster {
   private sweep(a: LatLon, b: LatLon, angle: number) {
     const { width: w, height: h } = this
     const brush = this.brush!
-    const { kind, blend } = brush
+    const { blend } = brush
+    const edge = brush.kind === 'biome' ? paintEdge(blend ?? plainBlend('biome'), brush.radiusKm, this.cellKm / this.radiusKm / angle) : null
+    const most = edge ? 1 + edge.soft : 1
     // Which cells to look at in each row: those near points along the way, a little wider as the points are apart.
     const spans = new Map<number, [number, number]>()
-    const start = this.column(a.lon), wide = Math.min(angle * 1.04, Math.PI), cosWide = Math.cos(wide)
+    const start = this.column(a.lon), wide = Math.min(angle * most * 1.04, Math.PI), cosWide = Math.cos(wide)
     for (const p of greatCircle(a, b, angle / 2)) {
       const lat0 = p.lat * RAD, sin0 = Math.sin(lat0), cos0 = Math.cos(lat0)
       const mid = start + (wrapLon(p.lon - a.lon) / 360) * w
@@ -505,12 +546,14 @@ export class SurveyRaster {
         const p: Vec3 = [flat * this.cosLon[col], flat * this.sinLon[col], z]
         const beside = moves && dot(p, afterA) > 0 && dot(p, beforeB) > 0
         const d = (beside ? Math.asin(Math.min(1, Math.abs(dot(p, side)))) : Math.acos(clamp(Math.max(dot(p, A), dot(p, B)), -1, 1))) / angle
-        if (d >= 1) continue
+        if (d >= most) continue
+        if (edge) { this.paint(row * w + col, edge.at - d, edge, p); continue }
+        if (brush.kind !== 'height') continue
         // Raster x and y point opposite the axes used by groundKm.
-        const share = brush.kind === 'height' && brush.flow
+        const share = brush.flow
           ? flowShare(d, Math.max(0.15, blend ?? 1), brush.profile!, -p[0], -p[1], p[2], angle * this.strength)
-          : brushShare(d, kind, blend, brush.kind === 'height' ? brush.profile : undefined)
-        this.touch(row * w + col, share * this.strength, p)
+          : brushShare(d, 'height', blend, brush.profile)
+        this.touch(row * w + col, share * this.strength)
       }
     }
   }
@@ -522,21 +565,26 @@ export class SurveyRaster {
     return [Math.cos(lat * RAD) * Math.cos(turn), Math.cos(lat * RAD) * Math.sin(turn), Math.sin(lat * RAD)]
   }
 
-  /** Combine coverage against the original cell so the stroke stays bounded. */
-  private touch(cell: number, f: number, p: Vec3) {
-    const { patch, brush } = this
-    let slot = this.slot.get(cell)
-    if (slot === undefined) {
+  /** Keeps what a cell was before this stroke, and gives back where. */
+  private keep(cell: number, reach: number) {
+    const { patch } = this
+    let slot = this.slot[cell] - 1
+    if (slot < 0) {
       slot = patch.cells.length
-      this.slot.set(cell, slot)
+      this.slot[cell] = slot + 1
       patch.cells.push(cell)
-      for (let k = 0; k < 4; k++) patch.rgba.push(this.rgba[cell * 4 + k])
+      const c = cell * 4, { rgba, shift } = this
+      patch.rgba.push(rgba[c], rgba[c + 1], rgba[c + 2], rgba[c + 3])
+      patch.shift.push(shift[c], shift[c + 1], shift[c + 2], shift[c + 3])
       patch.kinds.push(this.kinds[cell])
       patch.metres.push(this.metres[cell])
-      patch.shift.push(this.shift[cell * 2], this.shift[cell * 2 + 1])
-      if (brush?.kind === 'biome') this.moved.push(...this.moveOf(brush, p))
-      this.reach.push(0)
+      this.reach.push(reach)
     }
+    return slot
+  }
+  /** Combine coverage against the original cell so the stroke stays bounded. */
+  private touch(cell: number, f: number) {
+    const { patch, brush } = this, slot = this.keep(cell, 0)
     if (brush?.kind === 'height' && brush.flow) {
       const old = this.reach[slot]
       f = old + (1 - old / this.strength) * f
@@ -547,15 +595,38 @@ export class SurveyRaster {
       if (brush!.profile === 'crater') f = crater(f / this.strength) * this.strength
       const was = patch.metres[slot]
       this.setMetres(cell, brush!.op === 'raise' ? was + brush!.metres * f : was + (brush!.metres - was) * f)
-      return
     }
-    const id = brush!.biome ? BIOME_IDS.indexOf(brush!.biome) : -1
-    for (let k = 0; k < 4; k++) {
-      const paint = id < 0 ? 0 : k === 3 ? 255 : COLORS[id][k]
-      this.rgba[cell * 4 + k] = Math.round(patch.rgba[slot * 4 + k] * (1 - f) + paint * f)
+  }
+  /** `inside` is how far a cell is inside the edge, in shares of the brush. */
+  private paint(cell: number, inside: number, { wide, soft }: ReturnType<typeof paintEdge>, p: Vec3) {
+    const { patch, moved, rgba, shift, strength } = this, brush = this.brush as Brush & { kind: 'biome' }, slot = this.keep(cell, -Infinity)
+    if (inside <= this.reach[slot]) return
+    this.reach[slot] = inside
+    if (moved.length <= slot * 3) {
+      const [hue, light] = brush.vary ? this.moveOf(brush, p) : STILL
+      moved.push(hue, light, NaN)
     }
+    let f = strength, g = strength
+    // Well inside the edge there is nothing to work out.
+    if (inside < wide + soft) {
+      // Raster x and y point opposite the axes used by groundKm.
+      if (Number.isNaN(moved[slot * 3 + 2])) moved[slot * 3 + 2] = wide > 0 ? wide * ragged([-p[0], -p[1], p[2]], this.radiusKm / brush.radiusKm, this.cellKm / this.radiusKm) : 0
+      const at = inside + moved[slot * 3 + 2], t = clamp(0.5 + at / (2 * soft), 0, 1)
+      // Cells hold one biome or another. A mix of two would look like a third.
+      if (at < 0) f = 0
+      g *= t * t * (3 - 2 * t)
+    }
+    const id = brush.biome ? BIOME_IDS.indexOf(brush.biome) : -1, c = cell * 4, o = slot * 4, on = id < 0 ? 0 : 1
+    const color = COLORS[Math.max(0, id)]
+    rgba[c] = Math.round(patch.rgba[o] * (1 - f) + on * color[0] * f)
+    rgba[c + 1] = Math.round(patch.rgba[o + 1] * (1 - f) + on * color[1] * f)
+    rgba[c + 2] = Math.round(patch.rgba[o + 2] * (1 - f) + on * color[2] * f)
+    rgba[c + 3] = Math.round(patch.rgba[o + 3] * (1 - f) + on * 255 * f)
+    shift[c] = Math.round(patch.shift[o] * (1 - g) + on * 127.5 * (1 + moved[slot * 3]) * g)
+    shift[c + 1] = Math.round(patch.shift[o + 1] * (1 - g) + on * 127.5 * (1 + moved[slot * 3 + 1]) * g)
+    shift[c + 2] = Math.round(patch.shift[o + 2] * (1 - g) + (LIQUID[id] ? 255 : 0) * g)
+    shift[c + 3] = Math.round(patch.shift[o + 3] * (1 - g) + on * 255 * g)
     this.kinds[cell] = f >= 0.5 ? id + 1 : patch.kinds[slot]
-    for (let k = 0; k < 2; k++) this.shift[cell * 2 + k] = Math.round(patch.shift[slot * 2 + k] * (1 - f) + (id < 0 ? 0 : 127.5 * (1 + this.moved[slot * 2 + k])) * f)
   }
   private moveOf(brush: Brush & { kind: 'biome' }, p: Vec3): [number, number] {
     const { vary } = brush

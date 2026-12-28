@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { latLonOf } from '@/nav/frames'
-import type { Wanted } from '@/map/surveyDetail'
+import { MAX_REACH, type Wanted } from '@/map/surveyDetail'
 
 const _from = new THREE.Vector3()
 const _to = new THREE.Vector3()
@@ -35,5 +35,6 @@ export function groundInView(camera: THREE.Camera, ball: THREE.Object3D, radius:
   if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) reach = Math.min(reach, height * 2.5)
   const { x, y, z } = middle.at
   const { lat, lon } = latLonOf([x, -z, y])
-  return Number.isFinite(reach) ? { centre: { lat, lon }, reach } : null
+  // From further away the middle of the view is still far sharper this way than from the coarse layers.
+  return middle.t < 8 ? { centre: { lat, lon }, reach: Math.min(reach, MAX_REACH) } : null
 }

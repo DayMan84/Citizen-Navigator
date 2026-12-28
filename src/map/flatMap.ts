@@ -78,12 +78,15 @@ void main() {
   }
   vec2 at = vec2(2.0);
   float grit = 1.0;
+  float lat = radians(vPlace.y), lon = radians(vPlace.x);
+  vec3 dir = vec3(-sin(lon) * cos(lat), cos(lon) * cos(lat), sin(lat));
   if (uFineView.w > 0.0) {
     vec3 off = fromSquare();
     if (uFine.x > 0.0) at = off.z > -0.5 ? off.xy / uFine.x : vec2(2.0);
+    dir = uFineUp + uFineEast * off.x + uFineNorth * off.y + uFineUp * off.z;
     // The picture of the ground runs out long before this. As on the globe, finer grain is made up.
     if (uHills > 0.0 && width > 64.0) {
-      vec3 ball = uFineUp + uFineEast * off.x + uFineNorth * off.y + uFineUp * off.z;
+      vec3 ball = dir;
       float cells = width / 34.0, weight = 0.3, grain = 0.0;
       vec3 tilt = vec3(0.0);
       for (int i = 0; i < 13; i++) {
@@ -104,13 +107,20 @@ void main() {
     float h = uCell > 0.0 ? surveyRise(place, at) : 0.0;
     float grey = 0.5 + 0.5 * sign(h) * log(1.0 + abs(h)) / log(20001.0);
     color = vec3(pow(mix(0.5, grey, uHeightAlpha), 2.2));
-    grit = 1.0;
   } else if (uCell > 0.0) {
-    color = surveyPaint(color, surveyDetail(uGround, uv, footprint), place, at, footprint);
+    vec2 slope = surveySlope(place, at, ring, footprint) * uHeightAlpha;
+    float rise = surveyRise(place, at);
+    vec4 stone = surveyStone(dir, footprint);
+    vec4 crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(rise);
+    Painted painted = surveyPaint(color, dir, place, at, footprint, slope + crags.xy * 0.3, stone);
+    // Painted ground takes the place of the old one, with its hills and grain.
+    color = mix(surveyShallow(color, painted.shallow) * grit, painted.color, painted.cover);
+    vec2 all = slope + crags.xy * 0.8 + painted.slope * painted.cover;
+    float lit = dot(all, vec2(0.75, -0.66));
+    color *= mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z) * clamp(1.0 + 0.95 * lit / (1.0 + abs(lit)), 0.3, 1.8);
+    vec4 things = surveyThings(at);
+    if (things.a > 0.004) color = color * (1.0 - things.a) + pow(things.rgb / things.a, vec3(2.2)) * things.a;
     vec3 baseColor = color;
-    vec2 slope = surveySlope(place, at, ring, footprint);
-    float lit = dot(slope, vec2(0.75, -0.66)), rise = surveyRise(place, at);
-    color *= surveyTone(rise, slope) * clamp(1.0 + 0.85 * lit / (1.0 + abs(lit)), 0.3, 1.8);
     // Draw isolines only on slopes. A plateau exactly on a contour is not a filled polygon.
     if (uContours > 0.0) {
       float lines = rise / uContours, wide = max(fwidth(lines), 1e-5);
@@ -119,8 +129,7 @@ void main() {
       color = mix(color, ink, 0.82 * line * smoothstep(0.0001, 0.001, wide));
     }
     color = mix(baseColor, color, uHeightAlpha);
-  }
-  color *= grit;
+  } else color *= grit;
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }

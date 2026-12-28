@@ -138,7 +138,7 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const layer = {
     raster, patches,
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
-    shift: texture(raster.shift, raster, THREE.RGFormat, THREE.UnsignedByteType, true),
+    shift: texture(raster.shift, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     relief: texture(raster.half, raster, THREE.RedFormat, THREE.HalfFloatType, false),
   }
   layers.set(bodyId, layer)
@@ -148,7 +148,7 @@ function refresh(layer: Layer, kind: Brush['kind']) {
   if (kind === 'height') layer.relief.needsUpdate = true
   else {
     layer.paint.needsUpdate = true
-    if (layer.raster.varies) layer.shift.needsUpdate = true
+    layer.shift.needsUpdate = true
   }
 }
 function drop(bodyId: string) {
