@@ -95,7 +95,10 @@ Live `starmap.space` API returned HTTP 500 during setup, so the app ships a conv
 ```bash
 npm run data:starmap # download the starmap.space data first (not stored in this repository)
 npm run data:build   # rebuild public/data/systems/{stanton,pyro,nyx}.json from data/raw
+npm run data:nyx1    # then add the places on Nyx I, which starmap.space does not have
 ```
+
+The Nyx I places, position and size come from `game_bodies.json` in [Quantum](https://github.com/Sammmy1036/Quantum), read from the game files of Alpha 5.0. Quantum's MIT License covers its code; it lists this data as the property of Cloud Imperium Games. Nyx I turns once in 2.48 hours, but no source gives its angle at a known time. Until that is measured, the app has no rotation for it, so directions from `/showlocation` to places on its surface are wrong.
 
 Body coordinates are community data. Refresh them when a game patch moves something.
 
@@ -121,7 +124,7 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - **Manual zoom** — With a player fix in game mode, Ctrl+Alt+Page Up zooms in, Ctrl+Alt+Page Down zooms out, and Ctrl+Alt+Home resets the range to automatic framing. Each step changes magnification by 1.5x. A manual range lasts until reset, a world change or leaving game mode. Edit or clear the shortcuts in **Settings > Overlay > Hotkeys**.
 - **Nav trail**: a line along where you have been this session and a dot for every `/showlocation`, on the map and the card. Set its colour or turn either off under **Settings → Navigation → Nav trail**. Star Citizen must run in borderless or windowed mode
 - Realistic Stanton 3D map with procedural body textures, orbits, Aaron Halo hint, starfield
-- Stanton 40 bodies and 1,661 POIs, Pyro 40 and 683, Nyx 7 and 66, from the Jericho / starmap.space community data
+- Stanton 40 bodies and 1,661 POIs, Pyro 40 and 683, Nyx 7 and 1,075, from the Jericho / starmap.space community data and Quantum (Nyx I)
 - **Time of day**: local solar time, the sun's direction on the compass, and how long until dark or light on your current heading and speed. The card shades the night side, and surface locations show their local time and next sunrise or sunset. Turn it off under **Settings → Mini Map → Daylight**. Method checked against [VerseTime](https://github.com/dydrmr/VerseTime), whose published game data also gives the position of Stanton's light. Times marked `~` (Yela, Adir, Vuur) are less certain, and worlds without rotation data (Nyx, Fuego) show none
 - Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
 - **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach

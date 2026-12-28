@@ -393,7 +393,7 @@ Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issue
 
 ## Credits
 
-Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
 
 The emblems on the flight card are our own drawings, not official logos.
 
