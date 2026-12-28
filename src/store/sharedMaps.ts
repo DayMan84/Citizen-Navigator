@@ -295,7 +295,8 @@ export async function previewMap(layer: LayerToReview | null) {
   const answer = await step({ action: 'look', id: layer.id }) as { data: string } | null
   if (!answer) return
   const painted = await unpack(answer.data, radiusKm)
-  if (!painted || painted.strokes.length + painted.objects.length !== layer.items) return hint('This map is damaged or takes too long to draw. Refuse it.')
+  // What a newer app made is shown as far as it goes, with a note, and can't be approved from here.
+  if (!painted || (!painted.newer && painted.strokes.length + painted.objects.length !== layer.items)) return hint('This map is damaged or takes too long to draw. Refuse it.')
   set({ preview: { layer, painted } })
   showAll()
   const { spot, across } = extent(painted, radiusKm)

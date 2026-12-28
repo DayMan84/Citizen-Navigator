@@ -175,12 +175,12 @@ export class FlatMap {
   }
 
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number, heightOnly = false) {
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number, heightOnly = false) {
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
     this.detail?.update(survey, want)
     // Painted worlds fill in bit by bit, which only shows in the version of their texture.
-    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.relief.version, this.detail?.version, hills, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
+    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.shift.version, layer?.relief.version, this.detail?.version, hills, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
     if (now === this.drawn) return
     this.drawn = now
     const u = this.uniforms

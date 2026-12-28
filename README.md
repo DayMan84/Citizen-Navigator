@@ -218,8 +218,9 @@ Go to a planet or moon and turn on **Survey mode** at the top of the map. The wo
 
 - **Place** puts a location on the map: click the ground, type a latitude and longitude, use your last `/showlocation`, or give the distances the game shows to three orbital markers. Save it as your own marker, move one of your markers there, or submit it for everyone's map.
 - **Measure** gives distances, headings and areas over the ground.
-- **Biome** paints water, swamp, forest, grass, desert, rock, tundra and snow. **Blend** sets how far a color fades into the ones next to it.
-- **Terrain** raises, lowers and levels the ground. It changes the shading on the map, not the shape of the globe.
+- **Biome** paints 28 kinds of ground, starting with the ones that fit the world you are on. **Blend** sets how far a color fades into the ones next to it. **Hue variation**, **Brightness variation** and **Patch size** keep large areas from looking flat. Every player sees the same patches.
+- **Terrain** raises, lowers, smooths and shapes the ground. The buttons at the top, such as **Mountains** or **Canyon**, set up a brush for the land of that world. It changes the shading on the map, not the shape of the globe.
+- The suggestions come from the Star Citizen Wiki and the Alpha 5.0 patch notes. The panel says when a world's ground is only partly confirmed or not confirmed. You can use every biome and brush on every world.
 - **Objects** puts down landing pads, buildings, wrecks, rocks and trees, drawn from above and to scale. Drag rocks and trees to leave a trail of them. Click an object to move, turn or resize it.
 
 Zoom in to paint with a brush as small as 1 m. What you paint stays sharp at every zoom.

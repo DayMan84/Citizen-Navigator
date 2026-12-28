@@ -83,6 +83,8 @@ export const SURVEY_GLSL = /* glsl */ `
 uniform float uHeightAlpha;
 uniform float uBiomeAlpha;
 uniform sampler2D uPaint;
+uniform sampler2D uShift;
+uniform float uVaries;
 float biomeGrain(vec3 pigment, vec2 uv, float footprint, out float affinity) {
   affinity = 0.0;
   if (footprint > 0.005) return 1.0;
@@ -107,22 +109,35 @@ uniform sampler2D uHeights;
 /** Ground covered by one cell of the layers, in metres. 0 without a survey. */
 uniform float uCell;
 uniform sampler2D uFinePaint;
+uniform sampler2D uFineShift;
 uniform sampler2D uFineHeights;
 uniform vec2 uFine;
 /** How much of the sharp square to use. It fades into the coarse layers at its rim. */
 float surveyFine(vec2 at) {
   return uFine.x > 0.0 ? 1.0 - smoothstep(0.92, 0.99, max(abs(at.x), abs(at.y))) : 0.0;
 }
+/** A colour moved in hue and light. The same sum as varied in nav/survey.ts. */
+vec3 surveyVaried(vec3 c, vec2 by) {
+  float turn = by.x * 0.55, s = sin(turn) * 0.57735027, k = cos(turn);
+  c = c * k + (c.brg - c.gbr) * s + dot(c, vec3(1.0 / 3.0)) * (1.0 - k) + by.x * vec3(0.045, 0.0, -0.055);
+  return clamp(c * (1.0 + 0.5 * by.y), 0.0, 1.0);
+}
 /** Paint over the ground, keeping its fine light and dark so that it still looks like land. */
 vec3 surveyPaint(vec3 ground, float detail, vec2 uv, vec2 at, float footprint) {
   float lod = max(log2(max(footprint, 1e-9) * float(textureSize(uPaint, 0).x) / 6.2831853), 0.0);
   float fine = surveyFine(at);
   vec4 paint = uBiomeAlpha * textureLod(uPaint, uv, lod);
-  if (fine > 0.0) paint = mix(paint, textureLod(uFinePaint, at * 0.5 + 0.5, 0.0), fine);
+  vec2 shift = uVaries > 0.0 ? uBiomeAlpha * textureLod(uShift, uv, lod).rg * 2.0 - paint.a : vec2(0.0);
+  if (fine > 0.0) {
+    paint = mix(paint, textureLod(uFinePaint, at * 0.5 + 0.5, 0.0), fine);
+    if (uVaries > 0.0) shift = mix(shift, textureLod(uFineShift, at * 0.5 + 0.5, 0.0).rg, fine);
+  }
   if (paint.a < 0.004) return ground;
   vec3 pigment = paint.rgb / paint.a;
   float affinity;
   float grain = biomeGrain(pigment, uv, footprint, affinity);
+  // After the grain, which is found by the plain colour of the biome.
+  if (uVaries > 0.0) pigment = surveyVaried(pigment, clamp(shift / paint.a, -1.0, 1.0));
   float coverage = paint.a;
   // Vary the transition only inside the feathered portion of a painted biome.
   // A solid fill, layer opacity and isolated object sprites keep their alpha.
@@ -192,12 +207,14 @@ float surveyDetail(sampler2D ground, vec2 uv, float footprint) {
 /** Stands in where there is no survey. */
 const NO_PAINT = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 NO_PAINT.needsUpdate = true
-export const surveyUniforms = () => ({ uHeightAlpha: { value: 1 }, uBiomeAlpha: { value: 1 }, uPaint: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
-export function setSurvey(u: ReturnType<typeof surveyUniforms>, layer: Pick<NonNullable<ReturnType<typeof useSurveyLayer>>, 'raster' | 'paint' | 'relief'> | null) {
+export const surveyUniforms = () => ({ uHeightAlpha: { value: 1 }, uBiomeAlpha: { value: 1 }, uPaint: { value: NO_PAINT as THREE.Texture }, uShift: { value: NO_PAINT as THREE.Texture }, uVaries: { value: 0 }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
+export function setSurvey(u: ReturnType<typeof surveyUniforms>, layer: Pick<NonNullable<ReturnType<typeof useSurveyLayer>>, 'raster' | 'paint' | 'shift' | 'relief'> | null) {
   const { biome, height } = useSurvey.getState().controls
   u.uHeightAlpha.value = weight(height)
   u.uBiomeAlpha.value = weight(biome)
   u.uPaint.value = layer?.paint ?? NO_PAINT
+  u.uShift.value = layer?.shift ?? NO_PAINT
+  u.uVaries.value = layer?.raster.varies ? 1 : 0
   u.uHeights.value = layer?.relief ?? NO_PAINT
   u.uCell.value = layer ? layer.raster.cellKm * 1000 : 0
 }

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { suggestedBiomes, BIOMES, BIOME_IDS, BIOME_GROUPS } from '@/data/biomes'
+import { BIOMES, BIOME_IDS, BIOME_GROUPS, type BiomeId } from '@/data/biomes'
+import { groundOf, LANDFORMS, type LandformId } from '@/data/worldGround'
 import { OBJECT_KINDS, OBJECTS, scatters } from '@/data/surveyObjects'
 import { formatDistance, type MapPlace } from '@/data/stanton'
 import { SendMap, SharedMap } from '@/components/SharedMap'
 import { clampBrush, playerSpot, showLatLon } from '@/components/SurveyView'
 import { surfaceBearingDeg } from '@/nav/frames'
-import { greatCircle, surveyAt, angleBetween, fixFromMarkers, groundArea, groundKm, wrapLon, type LatLon } from '@/nav/survey'
+import { greatCircle, surveyAt, angleBetween, fixFromMarkers, groundArea, groundKm, varied, wobble, wrapLon, type LatLon } from '@/nav/survey'
 import { SERVICE } from '@/store/dangerStore'
 import type { SurfacePick } from '@/store/mapToolsStore'
 import { markSurface, movePin, useMarkers } from '@/store/markerStore'
@@ -48,7 +49,7 @@ export function SurveyPanel(props: Props) {
       {tool === 'move' && <SharedMap bodyId={props.body.id} />}
       {tool === 'place' && <Place {...props} />}
       {tool === 'measure' && <Measure {...props} />}
-      {(tool === 'biome' || tool === 'height') && <Paint world={props.body.name} radiusKm={props.radiusKm} />}
+      {(tool === 'biome' || tool === 'height') && <Paint key={props.body.id} bodyId={props.body.id} world={props.body.name} radiusKm={props.radiusKm} />}
       {tool === 'object' && <Objects bodyId={props.body.id} />}
       {(tool === 'biome' || tool === 'height' || tool === 'object') && <Edits />}
     </aside>
@@ -262,10 +263,30 @@ function Slide({ label, value, least, most, onChange }: { label: string; value: 
   )
 }
 
-function Paint({ world, radiusKm }: { world: string; radiusKm: number }) {
-  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, heightBlend, levelBlend } = useSurvey()
-  const [group, setGroup] = useState('suggested')
-  const palette = group === 'suggested' ? suggestedBiomes(world) : BIOME_GROUPS[group] ?? BIOME_IDS
+/** What the brush will paint, from one side to the other. */
+function Swatch({ biome }: { biome: BiomeId }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const { varyHue, varyLight, varySize } = useSurvey()
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const { width, height } = ctx.canvas, image = ctx.createImageData(width, height)
+    const plain = [1, 3, 5].map((i) => parseInt(BIOMES[biome].color.slice(i, i + 2), 16) / 255)
+    for (let i = 0; i < width * height; i++) {
+      const [hue, light] = wobble(((i % width) / width) * 2 / varySize + 5, Math.floor(i / width) / width * 2 / varySize + 9, 0.5)
+      varied(plain, hue * varyHue, light * varyLight).forEach((v, k) => { image.data[i * 4 + k] = v * 255 })
+      image.data[i * 4 + 3] = 255
+    }
+    ctx.putImageData(image, 0, 0)
+  }, [biome, varyHue, varyLight, varySize])
+  return <canvas ref={ref} className="survey-swatch" width={258} height={30} role="img" aria-label="Preview of the varied colour" />
+}
+
+function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; radiusKm: number }) {
+  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, varyHue, varyLight, varySize, heightBlend, levelBlend } = useSurvey()
+  const ground = groundOf(bodyId)
+  const [group, setGroup] = useState(ground.biomes.length ? 'suggested' : '')
+  const palette = group === 'suggested' ? ground.biomes : BIOME_GROUPS[group] ?? BIOME_IDS
   useEffect(() => {
     if (group !== 'suggested' && biome && !palette.includes(biome)) setGroup('')
   }, [biome])
@@ -278,11 +299,12 @@ function Paint({ world, radiusKm }: { world: string; radiusKm: number }) {
         <>
           <label>Biome group
             <select value={group} onChange={e => setGroup(e.target.value)}>
-              <option value="suggested">Suggested for {world}</option>
+              {ground.biomes.length > 0 && <option value="suggested">Suggested for {world}</option>}
               <option value="">All biomes ({BIOME_IDS.length})</option>
               {Object.keys(BIOME_GROUPS).map(name => <option key={name}>{name}</option>)}
             </select>
           </label>
+          <Why ground={ground} />
           <small>Selected: {biome ? BIOMES[biome].label : 'Eraser'}. Alt-click to sample a painted biome.</small>
           <div className="survey-biomes" role="group" aria-label="Biome">
             {palette.map((id) => (
@@ -301,6 +323,11 @@ function Paint({ world, radiusKm }: { world: string; radiusKm: number }) {
             </select>
           </label>
           {terrainView === 'height' && <small>Black is lower, grey is unchanged and white is higher. The scale is logarithmic.</small>}
+          {ground.land.length > 0 && <b>Suggested for {world}</b>}
+          {ground.land.length > 0 && <div className="survey-tools" role="group" aria-label={`Land on ${world}`}>
+            {ground.land.map((id) => <button key={id} type="button" title="Sets the brush, its size and its height" onClick={() => pickLandform(id, radiusKm)}>{LANDFORMS[id].label}</button>)}
+          </div>}
+          <Why ground={ground} />
           <div className="survey-tools" role="group" aria-label="Terrain brush">
             {HEIGHTS.map(([id, label]) => <button key={id} type="button" aria-pressed={heightMode === id} onClick={() => useSurvey.setState({ heightMode: id })}>{label}</button>)}
           </div>
@@ -321,9 +348,34 @@ function Paint({ world, radiusKm }: { world: string; radiusKm: number }) {
         {tool === 'biome' ? 'Blend' : 'Slope'} <output>{blend > 0 ? `${Math.round(blend * 100)}% · ${metresText(blend * brushKm * 1000)}` : 'Hard edge'}</output>
         <input type="range" min={tool === 'biome' ? 0 : 0.15} max={1} step={0.01} value={blend} onChange={(e) => useSurvey.setState({ [tool === 'biome' ? 'biomeBlend' : grading ? 'levelBlend' : 'heightBlend']: Number(e.target.value) })} />
       </label>
-      <small>{tool === 'biome' ? 'How far the colour fades into the ones next to it.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
+      {tool === 'biome' && biome && (
+        <>
+          <Share label="Hue variation" value={varyHue} onChange={(v) => useSurvey.setState({ varyHue: v })} />
+          <Share label="Brightness variation" value={varyLight} onChange={(v) => useSurvey.setState({ varyLight: v })} />
+          {(varyHue > 0 || varyLight > 0) && <Slide label="Patch size" value={varySize * brushKm * 1000} least={brushKm * 50} most={brushKm * 2000} onChange={(v) => useSurvey.setState({ varySize: v / 1000 / brushKm })} />}
+          {(varyHue > 0 || varyLight > 0) && <Swatch biome={biome} />}
+        </>
+      )}
+      <small>{tool === 'biome' ? 'Blend is how far the colour fades into the ones next to it.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
     </>
   )
+}
+
+function Share({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <label className="survey-slide">
+      {label} <output>{value > 0 ? `${Math.round(value * 100)}%` : 'Off'}</output>
+      <input type="range" min={0} max={1} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  )
+}
+const SURE = { yes: '', part: 'Partly confirmed. ', no: 'Not confirmed. ' }
+const Why = ({ ground }: { ground: ReturnType<typeof groundOf> }) => <small>{SURE[ground.sure]}{ground.why}</small>
+/** Gets the brush ready for a kind of land. Everything can still be changed after. */
+function pickLandform(id: LandformId, radiusKm: number) {
+  const { mode, metres, size, blend } = LANDFORMS[id]
+  const brushKm = clampBrush(Number((size * radiusKm).toPrecision(2)), radiusKm)
+  useSurvey.setState({ heightMode: mode, brushKm, ...(mode === 'level' ? { levelM: metres, levelBlend: blend } : mode === 'flatten' ? { levelBlend: blend } : { metres, heightBlend: blend }) })
 }
 
 function Objects({ bodyId }: { bodyId: string }) {

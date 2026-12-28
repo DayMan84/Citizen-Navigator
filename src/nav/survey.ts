@@ -155,11 +155,49 @@ export type Stroke = {
   /** Share of the brush, from its rim inward, over which it fades into what is there. Strokes from before this have none. */
   blend?: number
 } & (
-  | { kind: 'biome'; biome: BiomeId | null }
+  | { kind: 'biome'; biome: BiomeId | null; vary?: Vary }
   /** `raise` adds metres, or takes them away below zero. `level` brings the change in height to that many metres. */
   | { kind: 'height'; op: 'raise' | 'level'; metres: number; profile?: Shape; flow?: true }
 )
 export type Brush = Stroke extends infer S ? (S extends Stroke ? Omit<S, 'id' | 'at' | 'path'> : never) : never
+
+/** How the colour of a painted biome changes from place to place. `hue` and `light` go from 0 to 1, and `sizeKm` is about how wide a patch is. */
+export type Vary = { hue: number; light: number; sizeKm: number }
+export const MIN_PATCH_KM = 0.005
+function readVary(v: unknown): Vary | null {
+  const { hue, light, sizeKm } = (v ?? {}) as Vary
+  return [hue, light].every((n) => finite(n) && n >= 0 && n <= 1) && finite(sizeKm) && sizeKm >= MIN_PATCH_KM && sizeKm <= 20_000 ? { hue, light, sizeKm } : null
+}
+/**
+ * Where on the ground a patch leans, from -1 to 1, for its hue and for its light. It only depends on the place, so it is
+ * the same every time and for every player. `p` is a direction times the world's radius in patches. The graphics card
+ * has the same sum in surveyDetail.ts.
+ */
+export function wobble(x: number, y: number, z: number): [number, number] {
+  const a = lattice(x, y, z), b = lattice(x * 2.17 + 19, y * 2.17 + 7, z * 2.17 + 31)
+  return [0, 1].map((k) => clamp(((a[k] + 0.5 * b[k]) / 1.5 - 0.5) * 3.4, -1, 1)) as [number, number]
+}
+function lattice(x: number, y: number, z: number): [number, number] {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), ease = (t: number) => t * t * (3 - 2 * t)
+  const u = ease(x - i), v = ease(y - j), w = ease(z - k)
+  let hue = 0, light = 0
+  for (let c = 0; c < 8; c++) {
+    let n = Math.imul(i + (c & 1), 1597334673) ^ Math.imul(j + ((c >> 1) & 1), 3812015801) ^ Math.imul(k + (c >> 2), 2798796415)
+    n = Math.imul(n, 1597334673); n ^= n >>> 15
+    n = Math.imul(n, 2246822519); n ^= n >>> 13
+    const share = (c & 1 ? u : 1 - u) * (c & 2 ? v : 1 - v) * (c & 4 ? w : 1 - w)
+    hue += share * (n >>> 16)
+    light += share * (n & 0xffff)
+  }
+  return [hue / 65535, light / 65535]
+}
+/** Patches fade out where a cell of the picture is as large as they are. */
+export const patchShows = (size: number, cell: number) => clamp((size / cell - 1) / 2, 0, 1)
+/** A colour, 0 to 1 for each part, moved by what `wobble` gives. The same sum as in surfaceRelief.tsx. */
+export function varied([r, g, b]: number[], hue: number, light: number): number[] {
+  const turn = hue * 0.55, c = Math.cos(turn), s = Math.sin(turn) / Math.sqrt(3), grey = ((r + g + b) / 3) * (1 - c), up = 1 + 0.5 * light
+  return [r * c + (b - g) * s + grey + hue * 0.045, g * c + (r - b) * s + grey, b * c + (g - r) * s + grey - hue * 0.055].map((v) => clamp(v * up, 0, 1))
+}
 
 export const MAX_METRES = 20_000
 type Shape = 'soft' | 'ridge' | 'crater' | 'smooth'
@@ -198,7 +236,9 @@ export function readStroke(v: unknown): Stroke | null {
   if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length % 2 || s.path.length > MAX_POINTS * 2) return null
   if (!s.path.every((n, i) => finite(n) && Math.abs(n) <= (i % 2 ? 360 : 90))) return null
   const base = { id: s.id, at: s.at, radiusKm: s.radiusKm, path: [...s.path], ...(s.blend === undefined ? {} : { blend: s.blend }) }
-  if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome } : null
+  const vary = s.kind === 'biome' && s.vary !== undefined ? readVary(s.vary) : undefined
+  if (vary === null) return null
+  if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome, ...(vary ? { vary } : {}) } : null
   if (s.kind === 'height' && s.flow !== undefined && (s.flow !== true || s.op !== 'raise' || !s.profile || s.profile === 'smooth')) return null
   if (s.kind === 'height' && s.profile !== undefined && !['soft', 'ridge', 'smooth', 'crater'].includes(s.profile)) return null
   if (s.kind === 'height' && s.profile === 'crater' && s.op !== 'raise') return null
@@ -328,7 +368,7 @@ export function onObject(o: SurveyObject, p: LatLon, radiusKm: number, spareM = 
 const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].color.slice(i, i + 2), 16)))
 
 /** What a stroke changed, so that it can be taken back without painting everything again. */
-export type Patch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[] }
+export type Patch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[]; shift: number[] }
 
 /**
  * The painted layers of one world. Row 0 is the south pole, and longitude 0 at OM-5 is in the middle.
@@ -338,15 +378,21 @@ export class SurveyRaster {
   readonly height: number
   readonly rgba: Uint8Array
   readonly kinds: Uint8Array
+  /** How far the colour is moved: hue and light, with 128 in the middle, multiplied by the alpha in `rgba`. */
+  readonly shift: Uint8Array
+  /** Whether anything was painted with varied colours. */
+  varies = false
   readonly metres: Float32Array
   /** `metres` in the form the graphics card takes. */
   readonly half: Uint16Array
   private readonly cosLon: Float64Array
   private readonly sinLon: Float64Array
   private brush: Brush | null = null
-  private patch: Patch = { cells: [], rgba: [], kinds: [], metres: [] }
+  private patch: Patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
   private slot = new Map<number, number>()
   private reach: number[] = []
+  /** How far each touched cell's new colour is moved. */
+  private moved: number[] = []
   private last: LatLon | null = null
   private strength = 1
 
@@ -355,6 +401,7 @@ export class SurveyRaster {
     const n = width * this.height
     this.rgba = new Uint8Array(n * 4)
     this.kinds = new Uint8Array(n)
+    this.shift = new Uint8Array(n * 2)
     this.metres = new Float32Array(n)
     this.half = new Uint16Array(n)
     this.cosLon = Float64Array.from({ length: width }, (_, i) => Math.cos(((i + 0.5) / width) * Math.PI * 2))
@@ -364,7 +411,7 @@ export class SurveyRaster {
   /** The same picture, to paint on without changing this one. */
   copy() {
     const r = new SurveyRaster(this.radiusKm, this.width)
-    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half)
+    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half); r.shift.set(this.shift); r.varies = this.varies
     return r
   }
   /** Ground covered by one cell at the equator. */
@@ -379,9 +426,11 @@ export class SurveyRaster {
 
   begin(brush: Brush) {
     this.brush = brush
-    this.patch = { cells: [], rgba: [], kinds: [], metres: [] }
+    if (brush.kind === 'biome' && brush.vary) this.varies = true
+    this.patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
     this.slot.clear()
     this.reach = []
+    this.moved = []
     this.last = null
   }
   /** Carries the stroke on to a point, along the shortest way over the ground. */
@@ -404,10 +453,11 @@ export class SurveyRaster {
     for (let i = 0; i < s.path.length; i += 2) this.extend({ lat: s.path[i], lon: s.path[i + 1] })
     return this.end()
   }
-  revert({ cells, rgba, kinds, metres }: Patch) {
+  revert({ cells, rgba, kinds, metres, shift }: Patch) {
     cells.forEach((cell, i) => {
       for (let k = 0; k < 4; k++) this.rgba[cell * 4 + k] = rgba[i * 4 + k]
       this.kinds[cell] = kinds[i]
+      for (let k = 0; k < 2; k++) this.shift[cell * 2 + k] = shift[i * 2 + k]
       this.setMetres(cell, metres[i])
     })
   }
@@ -460,7 +510,7 @@ export class SurveyRaster {
         const share = brush.kind === 'height' && brush.flow
           ? flowShare(d, Math.max(0.15, blend ?? 1), brush.profile!, -p[0], -p[1], p[2], angle * this.strength)
           : brushShare(d, kind, blend, brush.kind === 'height' ? brush.profile : undefined)
-        this.touch(row * w + col, share * this.strength)
+        this.touch(row * w + col, share * this.strength, p)
       }
     }
   }
@@ -473,7 +523,7 @@ export class SurveyRaster {
   }
 
   /** Combine coverage against the original cell so the stroke stays bounded. */
-  private touch(cell: number, f: number) {
+  private touch(cell: number, f: number, p: Vec3) {
     const { patch, brush } = this
     let slot = this.slot.get(cell)
     if (slot === undefined) {
@@ -483,6 +533,8 @@ export class SurveyRaster {
       for (let k = 0; k < 4; k++) patch.rgba.push(this.rgba[cell * 4 + k])
       patch.kinds.push(this.kinds[cell])
       patch.metres.push(this.metres[cell])
+      patch.shift.push(this.shift[cell * 2], this.shift[cell * 2 + 1])
+      if (brush?.kind === 'biome') this.moved.push(...this.moveOf(brush, p))
       this.reach.push(0)
     }
     if (brush?.kind === 'height' && brush.flow) {
@@ -503,5 +555,15 @@ export class SurveyRaster {
       this.rgba[cell * 4 + k] = Math.round(patch.rgba[slot * 4 + k] * (1 - f) + paint * f)
     }
     this.kinds[cell] = f >= 0.5 ? id + 1 : patch.kinds[slot]
+    for (let k = 0; k < 2; k++) this.shift[cell * 2 + k] = Math.round(patch.shift[slot * 2 + k] * (1 - f) + (id < 0 ? 0 : 127.5 * (1 + this.moved[slot * 2 + k])) * f)
+  }
+  private moveOf(brush: Brush & { kind: 'biome' }, p: Vec3): [number, number] {
+    const { vary } = brush
+    if (!vary || !brush.biome) return [0, 0]
+    const many = this.radiusKm / vary.sizeKm, seen = patchShows(vary.sizeKm, this.cellKm)
+    if (!seen) return [0, 0]
+    // Raster x and y point opposite the axes used by groundKm.
+    const [hue, light] = wobble(-p[0] * many, -p[1] * many, p[2] * many)
+    return [hue * vary.hue * seen, light * vary.light * seen]
   }
 }

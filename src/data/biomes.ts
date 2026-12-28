@@ -41,36 +41,3 @@ export const BIOME_GROUPS: Record<string, BiomeId[]> = {
   'Liquids and wetlands': ['water', 'swamp', 'brine', 'acid', 'oil'],
   'Vegetation': ['forest', 'grass', 'jungle', 'moss', 'savanna', 'scrub', 'alien'],
 }
-
-// Editor suggestions only. Never restrict the pigments a survey can store.
-const worlds: Record<string, BiomeId[]> = {
-  microTech: ['snow', 'ice', 'tundra', 'forest', 'grass', 'water', 'rock'],
-  Hurston: ['savanna', 'scrub', 'desert', 'oil', 'swamp', 'water', 'rock'],
-  ArcCorp: ['basalt', 'rock', 'iron', 'ash', 'oil'],
-  Crusader: ['frost', 'ash', 'sulfur', 'brine'],
-  Daymar: ['dunes', 'desert', 'rock', 'salt', 'regolith'],
-  Aberdeen: ['sulfur', 'ash', 'acid', 'basalt', 'desert'],
-  Arial: ['iron', 'desert', 'sulfur', 'basalt'],
-  Magda: ['crystal', 'rock', 'iron', 'regolith'],
-  Ita: ['rock', 'iron', 'regolith', 'basalt'],
-  Wala: ['crystal', 'regolith', 'rock', 'basalt'],
-  Cellin: ['ash', 'basalt', 'rock', 'regolith'],
-  Clio: ['brine', 'ice', 'frost', 'snow', 'rock'],
-  Yela: ['ice', 'regolith', 'snow', 'rock', 'frost'],
-  Lyria: ['snow', 'ice', 'crystal', 'rock'],
-  Calliope: ['frost', 'rock', 'methane', 'ice'],
-  Euterpe: ['ice', 'snow', 'frost', 'brine'],
-  Bloom: ['grass', 'alien', 'scrub', 'forest', 'moss', 'water'],
-  Monox: ['desert', 'iron', 'dunes', 'scrub', 'rock'],
-  Terminus: ['water', 'swamp', 'grass', 'scrub', 'rock'],
-  'Pyro I': ['lavaFlow', 'ash', 'basalt', 'sulfur', 'iron'],
-  'Pyro IV': ['desert', 'rock', 'ash', 'iron'],
-  'Nyx I': ['iron', 'basalt', 'rock', 'crystal'],
-  'Nyx II': ['acid', 'sulfur', 'basalt', 'ash'],
-  'Nyx III': ['methane', 'ice', 'frost', 'rock'],
-  Delamar: ['regolith', 'rock', 'iron', 'basalt'],
-}
-export function suggestedBiomes(name: string): BiomeId[] {
-  return worlds[name] ?? (['Ignis', 'Vatra', 'Fuego', 'Vuur'].includes(name)
-    ? ['basalt', 'ash', 'rock', 'sulfur', 'lavaFlow'] : ['rock', 'regolith', 'basalt', 'ice', 'iron'])
-}

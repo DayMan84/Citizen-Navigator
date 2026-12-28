@@ -4,7 +4,7 @@ import type { BiomeId } from '@/data/biomes'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
-import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject } from '@/nav/survey'
+import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
 import { readSurveys, writeSurvey, type Change } from '@/store/surveyDb'
@@ -29,7 +29,7 @@ export type { HeightMode } from '@/nav/survey'
 type Strokes = Record<string, Stroke[]>
 /** One step that can be taken back. */
 type Step = { stroke: Stroke; batch?: Stroke[] } | { before: SurveyObject[]; after: SurveyObject[] }
-type Shared = { strokes: Stroke[]; objects: SurveyObject[]; /** All of its strokes, painted. */ raster: SurveyRaster }
+type Shared = { strokes: Stroke[]; objects: SurveyObject[]; /** Some of it needs a newer version of the app. */ newer?: boolean; /** All of its strokes, painted. */ raster: SurveyRaster }
 type State = {
   /** The world that is flattened, or null for the globe. */
   bodyId: string | null
@@ -44,6 +44,10 @@ type State = {
   brushKm: number
   /** Share of the brush that fades into what is around it, for each brush. */
   biomeBlend: number
+  /** How much the colour of new paint varies in hue and light, from 0 to 1, and how wide its patches are as a share of the brush. */
+  varyHue: number
+  varyLight: number
+  varySize: number
   heightBlend: number
   levelBlend: number
   objectKind: ObjectKind
@@ -75,7 +79,7 @@ const old = readOld()
 
 export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
-  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, heightBlend: 1, levelBlend: 0.65,
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
   objectKind: 'building',
   sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
 }))
@@ -105,7 +109,7 @@ async function load() {
 
 // ---------------------------------------------------------------- the painted layers
 
-type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture; patches: { id: string; patch: Patch }[] }
+type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: { id: string; patch: Patch }[] }
 const layers = new Map<string, Layer>()
 
 function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.PixelFormat, type: THREE.TextureDataType, mips: boolean) {
@@ -134,6 +138,7 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const layer = {
     raster, patches,
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
+    shift: texture(raster.shift, raster, THREE.RGFormat, THREE.UnsignedByteType, true),
     relief: texture(raster.half, raster, THREE.RedFormat, THREE.HalfFloatType, false),
   }
   layers.set(bodyId, layer)
@@ -141,11 +146,15 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
 }
 function refresh(layer: Layer, kind: Brush['kind']) {
   if (kind === 'height') layer.relief.needsUpdate = true
-  else layer.paint.needsUpdate = true
+  else {
+    layer.paint.needsUpdate = true
+    if (layer.raster.varies) layer.shift.needsUpdate = true
+  }
 }
 function drop(bodyId: string) {
   const layer = layers.get(bodyId)
   layer?.paint.dispose()
+  layer?.shift.dispose()
   layer?.relief.dispose()
   layers.delete(bodyId)
 }
@@ -231,9 +240,17 @@ useNavStore.subscribe((s, prev) => { if (prev.ready && !s.ready) { closeSurvey()
 
 // ---------------------------------------------------------------- painting
 
+/** How the colour of new paint varies, or nothing while both sliders are at zero. */
+export function varyNow(): Vary | undefined {
+  const { varyHue: hue, varyLight: light, varySize, brushKm } = get()
+  return hue || light ? { hue, light, sizeKm: Math.min(20_000, Math.max(MIN_PATCH_KM, Number((varySize * brushKm).toPrecision(3)))) } : undefined
+}
 export function brushNow(at?: LatLon): Brush | null {
   const { tool, biome, heightMode, metres, levelM, brushKm: radiusKm, biomeBlend, heightBlend, levelBlend } = get()
-  if (tool === 'biome') return { kind: 'biome', biome, radiusKm, blend: biomeBlend }
+  if (tool === 'biome') {
+    const vary = biome ? varyNow() : undefined
+    return { kind: 'biome', biome, radiusKm, blend: biomeBlend, ...(vary ? { vary } : {}) }
+  }
   if (tool !== 'height') return null
   const blend = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend
   const id = get().bodyId

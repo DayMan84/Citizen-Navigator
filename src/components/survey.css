@@ -1,5 +1,6 @@
 .survey { position:absolute; inset:0; z-index:20; background:#03060c; -webkit-app-region:no-drag }
 .survey canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; user-select:none }
+.survey .survey-swatch { position:static; height:30px; touch-action:auto }
 .survey-lines { cursor:grab }
 .survey-lines:active { cursor:grabbing }
 .survey-lines.tool-place,.survey-lines.tool-object,.survey-lines.tool-measure { cursor:crosshair }

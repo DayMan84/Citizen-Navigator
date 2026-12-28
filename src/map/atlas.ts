@@ -1,6 +1,6 @@
 import { biomeGrid, nearLand, type SurfaceFile } from './surfaceLayers'
 import { fbm3 } from './lushWorld'
-import { SurveyRaster, type Stroke } from '../nav/survey'
+import { SurveyRaster, varied, type Stroke } from '../nav/survey'
 import { BIOME_IDS, BIOMES } from '../data/biomes'
 
 export type AtlasInput = {
@@ -103,8 +103,13 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1 }: Atl
           pixels[k+c] = mix(143+c*22,ground,land)
         }
       }
-      if (edits && alpha) for(let c=0;c<3;c++)
-        pixels[k+c] = pixels[k+c]*(1-alpha)+sample(edits.rgba,u-.5,rows-v-.5,4,c)*biome
+      if (edits && alpha) {
+        const at = (data: Uint8Array, channels: number, c: number) => sample(data, u-.5, rows-v-.5, channels, c)/255
+        const whole = alpha/biome
+        let paint = [0,1,2].map(c => at(edits.rgba,4,c)/whole)
+        if (edits.varies) paint = varied(paint, at(edits.shift,2,0)*2/whole-1, at(edits.shift,2,1)*2/whole-1)
+        for(let c=0;c<3;c++) pixels[k+c] = pixels[k+c]*(1-alpha)+paint[c]*255*alpha
+      }
     }
   }
   // Derive the light from the elevation field, independent of surface colour.

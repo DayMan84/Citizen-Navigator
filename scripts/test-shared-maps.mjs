@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS, suggestedBiomes } from './src/data/biomes'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -397,9 +397,9 @@ test('layer protection keeps edits intact and suggested palettes are independent
     m.changeLayer('object', { locked: true })
     m.placeObject(A)
     assert.equal(m.surveyNow('hurston').objects.length, 0)
-    assert.ok(m.suggestedBiomes('Yela').includes('ice'))
-    assert.ok(m.suggestedBiomes('Pyro I').includes('lavaFlow'))
-    assert.ok(m.suggestedBiomes('Delamar').includes('regolith'))
+    assert.ok(m.groundOf('yela').biomes.includes('ice'))
+    assert.ok(m.groundOf('pyro-i').biomes.includes('basalt'))
+    assert.ok(m.groundOf('delamar').biomes.includes('regolith'))
   } finally { m.stop() }
 })
 
@@ -455,4 +455,58 @@ test('a map that is too large for the service is cut, and nothing of it is lost'
   assert.equal(back.flatMap((p) => p.objects).length, 1)
   assert.ok(rows.every((r) => r.note === 'big' && r.data.length <= max))
   a.m.stop()
+})
+
+test('every planet and moon has suggestions that exist, and Nyx I gets what its map shows', async () => {
+  const { m } = await player(service())
+  try {
+    const { readFileSync } = await import('node:fs'), read = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url), 'utf8'))
+    const worlds = ['stanton', 'pyro', 'nyx'].flatMap((s) => Object.values(read(`systems/${s}`).bodies)).filter((b) => b.kind === 'planet' || b.kind === 'moon')
+    assert.deepEqual(worlds.map((b) => b.id).sort(), Object.keys(m.WORLD_GROUND).sort())
+    for (const { id } of worlds) {
+      const g = m.WORLD_GROUND[id]
+      assert.ok(g.biomes.every((b) => m.BIOME_IDS.includes(b)) && g.land.every((l) => m.LANDFORMS[l]) && g.why, id)
+    }
+    assert.deepEqual([...new Set(read('surface/nyx-i').layers.map((l) => l.biome))].sort(), [...m.WORLD_GROUND['nyx-i'].biomes].sort())
+  } finally { m.stop() }
+})
+
+test('varied colours look the same for everyone, and can be taken back', async () => {
+  const s = service(), a = await player(s), b = await player(s, { owner: true })
+  try {
+    const { m } = a
+    m.useSurvey.setState({ bodyId: 'hurston', tool: 'biome', biome: 'forest', brushKm: 300, biomeBlend: 0, varyHue: 0.8, varyLight: 1, varySize: 0.5 })
+    const layer = m.surveyLayer('hurston', true)
+    assert.ok(m.startStroke(A)); m.endStroke()
+    const [stroke] = m.useSurvey.getState().strokes.hurston, seen = [...layer.raster.shift]
+    assert.deepEqual(stroke.vary, { hue: 0.8, light: 1, sizeKm: 150 })
+    assert.ok(new Set(seen).size > 50, 'many shades')
+    assert.equal(looks(m, A)[0], 'forest', 'still the same biome')
+    const back = await b.m.unpack(await m.pack({ strokes: [stroke], objects: [] }), 1000)
+    const again = new b.m.SurveyRaster(layer.raster.radiusKm)
+    again.apply(back.strokes[0])
+    assert.deepEqual([...again.shift], seen)
+    m.undoStroke()
+    assert.ok(layer.raster.shift.every((v) => v === 0))
+    for (const vary of [{ hue: 2, light: 0, sizeKm: 1 }, { hue: 0, light: 0, sizeKm: 0 }, { hue: 0, light: NaN, sizeKm: 1 }, null]) assert.equal(m.readStroke({ ...stroke, vary }), null)
+  } finally { a.m.stop(); b.m.stop() }
+})
+
+test('a map says when it needs a newer app, and a crater never turns into a hill', async () => {
+  const { m } = await player(service())
+  try {
+    const text = async (data) => JSON.parse(await new Response(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text())
+    const zip = async (v) => Buffer.from(await new Response(new Blob([JSON.stringify(v)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).toString('base64')
+    const base = { at: 0, radiusKm: 5, blend: 1, path: [1, 2] }
+    const old = { ...base, id: ID(), kind: 'biome', biome: 'snow' }, crater = { ...base, id: ID(), kind: 'height', op: 'raise', metres: 9, profile: 'crater', flow: true }
+    assert.equal((await text(await m.pack({ strokes: [old], objects: [] }))).needs, undefined)
+    const sent = await m.pack({ strokes: [old, crater], objects: [] }), raw = await text(sent)
+    assert.equal(raw.needs, 2)
+    assert.equal(raw.strokes[1].kind, undefined, 'older copies skip it')
+    assert.deepEqual(await m.unpack(sent, 1000), { strokes: [old, crater], objects: [] })
+    const later = await m.unpack(await zip({ ...raw, needs: 99, strokes: [...raw.strokes, { id: ID(), kind: 'magic' }] }), 1000)
+    assert.equal(later.newer, true)
+    assert.equal(later.strokes.length, 2)
+    assert.equal(m.stack([later]).newer, true)
+  } finally { m.stop() }
 })
