@@ -2,7 +2,7 @@ import { recordSample, stopRecording, useLab } from '@/nav/flightLab'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { Feed, Frame } from '../../electron/services/telemetry'
-import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence } from '@/nav/telemetry'
+import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence, type SpaceWay } from '@/nav/telemetry'
 import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
@@ -26,7 +26,7 @@ function save(history: Entry[]) {
   useTelemetry.setState({ history })
 }
 export const useTelemetry = create<Feed & {
-  measuredAt?: number; correction?: number; course?: number; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
+  measuredAt?: number; correction?: number; course?: number; /** Direction flown in open space. */ way?: SpaceWay; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
   clear: () => void; range?: number; hud: boolean
 }>(() => ({
   active: false, status: 'Disconnected', confidence: 'LOST', history: load(),
@@ -78,7 +78,7 @@ export function useTelemetryBridge() {
         tracker.reset(now)
         if (player?.label === 'QUANTUM' || player?.label === 'APPROXIMATE') clearPosition()
         else if (player && (player.source === 'telemetry' || player.at <= ui.frame.at)) freezePosition()
-        useTelemetry.setState({status:'Stale telemetry',frame:undefined,confidence:'LOST',
+        useTelemetry.setState({status:'Stale telemetry',frame:undefined,way:undefined,confidence:'LOST',
           course:undefined,drift:undefined,progress:undefined,range:undefined,correction:undefined})
       }
       if (player?.label === 'LAST KNOWN' && now-player.at > FIX_LIFE_S*1000) clearPosition()
@@ -95,7 +95,7 @@ export function useTelemetryBridge() {
         focus = synced = ''
         sample = fullRange = undefined
         lastSequence = -1
-        useTelemetry.setState({ ...feed, frame: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
+        useTelemetry.setState({ ...feed, frame: undefined, way: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
         return
       }
       // Repeated SDK sequences contain no new motion, even if receipt time changes.
@@ -171,6 +171,7 @@ export function useTelemetryBridge() {
       if (f.at-published >= 150 || f.reset || result.confidence !== ui.confidence) {
         published = f.at
         useTelemetry.setState({ ...feed, confidence: result.confidence,
+          way: tracker.spaceWay,
           measuredAt: tracker.measuredAt ?? (useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined),
           correction: tracker.lastCorrection, course: result.course, progress: result.progress, drift: result.drift,
           range: fullRange != null && fuel != null ? fullRange*fuel : undefined })

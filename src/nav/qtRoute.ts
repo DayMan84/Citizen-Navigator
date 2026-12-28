@@ -74,7 +74,7 @@ function blockingBodies(): MapPlace[] {
 }
 
 /** First body that obstructs a→b (ignores bodies an endpoint sits on, but still checks their far side). */
-function firstObstruction(a: Vec3, b: Vec3): MapPlace | null {
+export function firstObstruction(a: Vec3, b: Vec3): MapPlace | null {
   let best: { body: MapPlace; d: number } | null = null
   for (const body of blockingBodies()) {
     const c = body.position

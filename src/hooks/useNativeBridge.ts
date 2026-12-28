@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { resolvePlaceName, type MapPlace } from '@/data/stanton'
-import { currentGlobalPosition } from '@/nav/frames'
+import { getBody, type MapPlace } from '@/data/stanton'
+import { pinpoints, placeFromCode } from '@/data/gameCodes'
+import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
 import { logOre, nextOre } from '@/store/oreFindStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -17,7 +18,7 @@ function resolveRoutePlaces(destination: string, hops: string[]): {
   missionOnly: boolean
 } {
   const missionOnly = /^MISSION_/i.test(destination)
-  const namedDest = missionOnly ? undefined : resolvePlaceName(destination)
+  const namedDest = missionOnly ? undefined : placeFromCode(destination)
   if (namedDest) {
     return { places: [namedDest], label: namedDest.name, missionOnly: false }
   }
@@ -26,7 +27,7 @@ function resolveRoutePlaces(destination: string, hops: string[]): {
   for (let i = hops.length - 1; i >= 0; i--) {
     const token = hops[i]
     if (/^MISSION_/i.test(token)) continue
-    const place = resolvePlaceName(token)
+    const place = placeFromCode(token)
     if (!place) continue
     return {
       places: [place],
@@ -47,6 +48,7 @@ export function useNativeBridge() {
   useEffect(() => {
     if (!window.scNav) return
 
+    let bound: MapPlace | undefined
     const unsubs = [
       window.scNav.onInteractive((v) => setInteractive(v)),
       window.scNav.onPosition((pos) => {
@@ -70,6 +72,7 @@ export function useNativeBridge() {
           return
         }
         const { destination, waypoints } = useNavStore.getState()
+        if (event.type === 'route-destination') bound = placeFromCode(event.place)
         if ((event.type === 'route-destination' || event.type === 'route-cleared') &&
             (destination?.id.startsWith('pin:') || waypoints.some(w => w.id.startsWith('pin:')))) return
         if (event.type === 'route-destination') {
@@ -100,10 +103,12 @@ export function useNativeBridge() {
           setLogStatus('Route cleared')
           return
         }
-        if (event.type === 'location-hint') {
-          setLogStatus(`Near: ${event.place}`)
-          const body = resolvePlaceName(event.place)
-          if (body) {
+        if (event.type === 'location-hint' || event.type === 'arrived') {
+          const body = event.type === 'arrived' ? bound : placeFromCode(event.place)
+          const label = body?.name ?? (event.type === 'arrived' ? 'your destination' : event.place)
+          setLogStatus(`Near: ${label}`)
+          const landing = event.type === 'arrived' && body?.localKm && isSurfaceOffset(body.localKm, getBody(body.containerId ?? '') ?? body)
+          if (body && pinpoints(body) && !landing) {
             const current = useNavStore.getState().player
             const stale =
               !current ||
@@ -117,7 +122,7 @@ export function useNativeBridge() {
                 z,
                 source: 'log',
                 at: event.at,
-                label: event.place,
+                label,
               })
             }
           }

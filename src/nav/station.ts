@@ -23,6 +23,12 @@ function describe(name: string, model: HologramId): StationHere {
   return { code, name: rest, model }
 }
 
+/** The station at a place, if it is one you can dock at. */
+export function stationAt(place: MapPlace): StationHere | null {
+  const model = modelOf(place)
+  return model && describe(place.name, model)
+}
+
 /** The station the game says the player is at. */
 export function currentStation(f: Pick<Frame, 'locations' | 'qt'>): StationHere | null {
   if (f.qt?.state === 4) return null
