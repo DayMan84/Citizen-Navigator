@@ -18,6 +18,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Follows you between systems.** The card changes in quantum travel and inside wormholes.
 - **Remembers spots.** Mark a crash site, a mining spot or the weather, and add your own notes.
 - **Finds ores.** Pick an ore to see which planets and moons have it and its scanner signature.
+- **Warns you about attacks.** Areas where players reported PvP or griefing show in red, and the app warns you as you get close.
 - **Tells local time.** See how long until dark or light where you are.
 - **Keeps itself up to date.** The app asks when there is a new version, and installs it if you say yes.
 
@@ -130,6 +131,24 @@ Two icons at the top right of the flight card tell you about the space you are i
 
 If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Mini Map → Card readouts**.
 
+### PvP and griefing reports
+
+Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The app needs to know your position, so send `/showlocation` first or follow your flight with telemetry. The 50 km around the spot turns red on the map and the flight card.
+
+When you come within 75 km of a reported area, a warning flashes red. Inside the area it asks whether the trouble is still there. Answer with `Ctrl+Alt+Y` for yes or `Ctrl+Alt+N` for no:
+
+- One **no** turns the area yellow.
+- A **no** from a second player removes it.
+- A **yes** makes it red again. Without any news, an area goes after 24 hours.
+
+When the game log says another player killed you, the app reports it for you and counts it against that player. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
+
+**What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
+
+**Reports stay on your computer for now.** Sharing them between players needs an online service that is not running yet.
+
+The reports, the players and the switches are under **Filters → PvP and griefing**. An agreed fight counts too, so use **Undo last** to take that report back.
+
 ### Markers
 
 Select the pin on the map to mark where you are, or right-click the ground to mark that point. Your markers are under **Bookmarks**.
@@ -165,6 +184,9 @@ The app draws simple planets at first. Under **Settings → Map → Optional dow
 | `Ctrl+Alt+Home` | Reset that zoom |
 | `Ctrl+Alt+O` | Save the chosen ore where you are |
 | `Ctrl+Alt+I` | Choose the next ore |
+| `Ctrl+Alt+P` | Report PvP where you are |
+| `Ctrl+Alt+G` | Report griefing where you are |
+| `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Answer whether an attack is still going on |
 
 Change them under **Settings → Overlay → Hotkeys**.
 
@@ -299,11 +321,11 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 | --- | --- |
 | The clipboard, after `/showlocation` | Your coordinates |
 | Star Citizen's own game telemetry, on your computer only | Flight readings and place names |
-| The game's log file, `Game.log` | Place names and your quantum route |
+| The game's log file, `Game.log` | Place names, your quantum route, and who killed you |
 
 `Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
 
-Your position, markers and notes stay on your computer. The app goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers, notes and reports stay on your computer. The app goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 

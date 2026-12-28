@@ -3,6 +3,7 @@ import { resolvePlaceName, type MapPlace } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
 import { logOre, nextOre } from '@/store/oreFindStore'
+import { answer, onDeath, onSeen, reportHere } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -65,6 +66,8 @@ export function useNativeBridge() {
           setLogStatus(event.message)
           return
         }
+        if (event.type === 'killed') return void onDeath(event.killer, event.at)
+        if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)
           return
@@ -129,6 +132,10 @@ export function useNativeBridge() {
         else if (command === 'toggle-background') overlay.toggle('showBackground')
         else if (command === 'log-ore') void logOre()
         else if (command === 'next-ore') void nextOre()
+        else if (command === 'report-pvp') void reportHere('pvp')
+        else if (command === 'report-griefing') void reportHere('griefing')
+        else if (command === 'area-active') void answer(true)
+        else if (command === 'area-quiet') void answer(false)
         else if (command === 'toggle-follow') {
           overlay.toggle('followPlayer')
           setHint(useOverlayStore.getState().followPlayer ? 'Following player' : 'Follow off')

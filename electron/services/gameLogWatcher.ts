@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { DeathLog, type DeathEvent } from './deathLog'
 
 export type LogEvent =
+  | DeathEvent
   | { type: 'location-hint'; place: string; at: number; line: string }
   | { type: 'system'; system: string; at: number; line: string }
   /** Final QT target name from Game.log (may be a MISSION_ beacon). */
@@ -55,6 +57,7 @@ export class GameLogWatcher {
   private buffer = ''
   private lastRouteKey = ''
   private hadRoute = false
+  private deaths = new DeathLog()
   /** hops = named "to" bodies along the calculate-route burst (never the projected start). */
   private pending: {
     place: string
@@ -72,6 +75,7 @@ export class GameLogWatcher {
     this.lastRouteKey = ''
     this.hadRoute = false
     this.pending = null
+    this.deaths = new DeathLog()
 
     if (!filePath) {
       onEvent({ type: 'status', message: 'No Game.log path configured', at: Date.now() })
@@ -101,6 +105,7 @@ export class GameLogWatcher {
     try {
       const stat = fs.statSync(this.filePath)
       this.offset = Math.max(0, stat.size - 256_000)
+      if (this.offset) this.readName()
       this.onEvent?.({
         type: 'status',
         message: `Watching ${this.filePath}`,
@@ -116,6 +121,17 @@ export class GameLogWatcher {
         message: `Failed to watch Game.log: ${String(err)}`,
         at: Date.now(),
       })
+    }
+  }
+
+  /** The player's name is near the start, which the tail read above skips. */
+  private readName() {
+    const fd = fs.openSync(this.filePath, 'r')
+    try {
+      const buf = Buffer.alloc(Math.min(this.offset, 2_000_000))
+      this.deaths.learnName(buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0)))
+    } finally {
+      fs.closeSync(fd)
     }
   }
 
@@ -203,6 +219,7 @@ export class GameLogWatcher {
     if (!line.trim()) return
     this.onLine?.(line)
     const at = Date.now()
+    for (const event of this.deaths.line(line)) this.onEvent?.(event)
 
     const system = SYSTEM_RE.exec(line)
     if (system) {

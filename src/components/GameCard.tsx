@@ -25,6 +25,8 @@ import { ENOUGH } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
+import { DangerGround } from '@/map/dangerZones'
+import { CardDanger, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
@@ -239,6 +241,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
+      <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       {sun && <NightShade sun={sun} />}
     </>
   )
@@ -522,8 +525,10 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const motion = useOverlayStore((s) => s.cardMotion) || preview
   const hub = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
+  // A warning needs the open card.
+  const danger = useDangerAlert()
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (hub && compact && !placing), motion, ring ? 1.6 : 1)
+  const fold = useFold(demo?.folded ?? (hub && compact && !placing && !danger), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const sun = showSun && !station && !card.trip?.travelling ? card.sun : null
   const edge = preview ? 'bottom' : nearEdge(window)
@@ -821,6 +826,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         {/* Beside the last readout once the card has folded. */}
         {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
         {!preview && pose.marks > 0 && <OreNote />}
+        {!preview && pose.marks > 0 && <CardDanger />}
         {showHint && hotkey && (
           <g className="game-card-hint" opacity={fold ? pose.marks : undefined}>
             <rect x={DISC.x - 128} y={DISC.y + 148} width={256} height={30} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke="#2ff3f0" strokeOpacity={0.6} />

@@ -21,6 +21,7 @@ import { ReliefBall } from '@/map/surfaceRelief'
 import { useMyFinds, useOreHeat } from '@/components/OreFinder'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
+import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -896,6 +897,7 @@ function PlanetBody({
           <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
         )}
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
+        {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
         {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
@@ -2738,6 +2740,7 @@ function SceneContent() {
       <PlayerTrail />
       <PlayerMarker />
       {ready && <PersonalPins />}
+      {ready && <DangerInSpace />}
       <RouteLine />
       <MeasureLine />
       <OrbitControls

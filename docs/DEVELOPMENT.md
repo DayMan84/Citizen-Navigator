@@ -46,8 +46,27 @@ src/nav/             Position, tracking and route calculations
 src/data/            Map data loading
 src/components/      Panels, flight card and settings
 public/data/         Map and ore data that ships with the app
+server/              Shared PvP and griefing reports: rules, service and database
 scripts/             Data builders, tests and packaging
 ```
+
+## Shared reports
+
+PvP and griefing reports stay on the player's computer until the app is built with the address of a shared service. The service in `server/` is written for Cloudflare Workers with a D1 database, and has not been deployed. `server/rules.ts` holds the rules that the app and the service both use, and `server/api.ts` works with any SQLite-like database, which is how `node scripts/test-danger.mjs` tests it.
+
+To put it online, sign in to Cloudflare and run these in `server/`:
+
+```bash
+npx wrangler d1 create citizen-navigator-reports   # copy the id it prints into wrangler.toml
+npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql
+npx wrangler deploy                                # prints the address
+```
+
+Then put `VITE_REPORT_URL=<address>` in a `.env` file before `npm run package`. Update the privacy section of the README at the same time, because reports then leave the computer: a random id for the installation, the place, the time and the killer's name.
+
+- The app asks for the list once a minute, and the service gives everyone the same copy for 30 seconds.
+- An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
+- `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
 
 ## Map data
 

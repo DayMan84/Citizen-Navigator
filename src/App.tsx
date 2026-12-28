@@ -30,6 +30,9 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 import { startTrail } from '@/store/trailStore'
 import { startOreFinds } from '@/store/oreFindStore'
+import { startDanger } from '@/store/dangerStore'
+import { DangerPanel } from '@/components/DangerPanel'
+import { MapDanger } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
@@ -80,6 +83,7 @@ export default function App() {
   useArrivalTitles()
   useEffect(startTrail, [])
   useEffect(startOreFinds, [])
+  useEffect(startDanger, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -162,6 +166,7 @@ export default function App() {
           {chrome && interactive && <MapToolbar />}
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
+          {interactive && <MapDanger />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && canEnterOrbit && (
@@ -206,6 +211,7 @@ export default function App() {
           )}
           {chrome && tab === 'display' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel panel-stack">
+              <DangerPanel />
               <OreFinder />
               <PoiFilterPanel />
               <NavFeedback />

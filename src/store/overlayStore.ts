@@ -96,6 +96,14 @@ export type OverlayDisplay = {
   followShowLocationSeconds: number
   /** Colour worlds by how common the chosen ore is. */
   oreMap: boolean
+  /** Shade the areas where players reported PvP or griefing. */
+  showDanger: boolean
+  /** Warn on coming near one, and ask whether it is still there. */
+  dangerAlerts: boolean
+  /** Report the area when the game log says another player killed you. */
+  reportDeaths: boolean
+  /** Send your reports and answers to the shared service. */
+  shareReports: boolean
   ore: string
   showNavHud: boolean
   /** Where the destination / fix readout sits when enabled. */
@@ -178,6 +186,10 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   autoShowLocation: false,
   followShowLocationSeconds: 20,
   oreMap: false,
+  showDanger: true,
+  dangerAlerts: true,
+  reportDeaths: true,
+  shareReports: true,
   ore: '',
   showNavHud: true,
   navHudPlacement: 'bottom',

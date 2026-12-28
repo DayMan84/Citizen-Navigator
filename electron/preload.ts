@@ -11,6 +11,7 @@ export type NavPosition = ParsedPosition & { source: 'clipboard' | 'log' }
 
 export type OverlayCommand = 'toggle-chrome' | 'toggle-background' | 'toggle-follow'
   | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset' | 'log-ore' | 'next-ore'
+  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet'
 
 export type CardDrag = { phase: 'start' | 'move' | 'end'; grip: Grip; dx: number; dy: number }
 

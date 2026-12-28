@@ -6,6 +6,7 @@ import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type C
 import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
+import { onDied } from '@/store/dangerStore'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -107,7 +108,10 @@ export function useTelemetryBridge() {
       if (wanted && useOverlayStore.getState().autoSystem) sys.setSystem(wanted)
       const changed = previousSystem !== useSystemStore.getState().systemId
       previousSystem = useSystemStore.getState().systemId
-      if (f.died && !changed && nav.ready && (!detected || detected === sys.systemId)) recordDeath(nav.player, f.at)
+      if (f.died && !changed && nav.ready && (!detected || detected === sys.systemId)) {
+        recordDeath(nav.player, f.at)
+        onDied(f.at)
+      }
       if (changed || f.reset || f.sequence < lastSequence || (!f.actor && ui.frame?.actor)) {
         tracker.reset(f.at)
         clearPosition()
