@@ -576,6 +576,9 @@ test('a map says when it needs a newer app, and a crater never turns into a hill
     assert.equal(raw.needs, 2)
     assert.equal(raw.strokes[1].kind, undefined, 'older copies skip it')
     assert.deepEqual(await m.unpack(sent, 1000), { strokes: [old, crater], objects: [] })
+    const follows = { ...old, id: ID(), land: [120] }
+    assert.equal((await text(await m.pack({ strokes: [crater, follows], objects: [] }))).needs, 3, 'older copies paint over the ridges')
+    assert.deepEqual(await m.unpack(await m.pack({ strokes: [follows], objects: [] }), 1000), { strokes: [follows], objects: [] })
     const later = await m.unpack(await zip({ ...raw, needs: 99, strokes: [...raw.strokes, { id: ID(), kind: 'magic' }] }), 1000)
     assert.equal(later.newer, true)
     assert.equal(later.strokes.length, 2)

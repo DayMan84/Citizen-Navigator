@@ -74,7 +74,7 @@ export function MapDrawingBar() {
   )
 }
 
-const NewerMap = () => <small role="status">Parts of this map were made with a newer version of the app and are missing here. Update the app to see all of it.</small>
+const NewerMap = () => <small role="status">Parts of this map were made with a newer version of the app and are missing or look different here. Update the app to see all of it.</small>
 
 function Waiting({ bodyId, system }: { bodyId: string; system: string }) {
   const waiting = useSharedMaps((s) => s.waiting)

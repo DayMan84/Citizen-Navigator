@@ -11,11 +11,12 @@ export type Painted = { strokes: Stroke[]; objects: SurveyObject[]; /** Made wit
 /**
  * Goes up with every new tool or biome. A map says which one it needs, so that an older copy of the app can tell the
  * player to update. 1 has the first eight biomes and plain terrain brushes, and does not say so. 2 adds the other
- * biomes, shaped terrain brushes and varied colours.
+ * biomes, shaped terrain brushes and varied colours. 3 adds paint that follows the terrain, which older copies draw
+ * right over the ridges.
  */
-export const FORMAT = 2
+export const FORMAT = 3
 const FIRST_BIOMES = ['water', 'swamp', 'forest', 'grass', 'desert', 'rock', 'tundra', 'snow']
-const needs = (s: Stroke) => (s.kind === 'height' ? (s.profile ? 2 : 1) : s.vary || (s.biome && !FIRST_BIOMES.includes(s.biome)) ? 2 : 1)
+const needs = (s: Stroke) => (s.kind === 'height' ? (s.profile ? 2 : 1) : s.land ? 3 : s.vary || (s.biome && !FIRST_BIOMES.includes(s.biome)) ? 2 : 1)
 
 const UNPACKED_MAX = 12_000_000
 export const ITEMS_MAX = 20_000
@@ -54,8 +55,9 @@ const walk = (list: unknown) => {
 }
 
 export async function pack({ strokes, objects }: Painted): Promise<string> {
+  const least = strokes.reduce((n, s) => Math.max(n, needs(s)), 1)
   const text = JSON.stringify({
-    ...(strokes.some((s) => needs(s) > 1) ? { needs: 2 } : {}),
+    ...(least > 1 ? { needs: least } : {}),
     // Copies from before `needs` would draw a crater as a hill. They skip a stroke without a kind.
     strokes: strokes.map(({ at: _at, path, kind, ...s }) => ({ [kind === 'height' && 'profile' in s && s.profile ? 'is' : 'kind']: kind, ...s, path: steps(path) })),
     objects: objects.map(({ at: _at, ...o }) => o),
