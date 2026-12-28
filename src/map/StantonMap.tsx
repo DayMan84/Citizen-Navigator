@@ -72,6 +72,9 @@ const LANDMARK_ON = 0.085
 const LANDMARK_OFF = 0.065
 const SURFACE_ON = 0.34
 const SURFACE_OFF = 0.26
+/** Close enough to tell apart the places around one settlement, typically 2.4 km from the next. Opening a settlement gives 18.7. */
+const CLOSE_ON = 17
+const CLOSE_OFF = 14
 
 function locationHostCandidates(): MapPlace[] {
   const bodies = getRenderableBodies()
@@ -84,26 +87,31 @@ function locationHostCandidates(): MapPlace[] {
  */
 function useLocationHosts() {
   const { camera } = useThree()
-  const [hosts, setHosts] = useState<{ landmarks: string[]; surface: string[] }>({
+  const [hosts, setHosts] = useState<{ landmarks: string[]; surface: string[]; close: string[] }>({
     landmarks: [],
     surface: [],
+    close: [],
   })
   const prev = useRef('')
   const landOn = useRef(new Set<string>())
   const surfOn = useRef(new Set<string>())
+  const closeOn = useRef(new Set<string>())
   const localKey = `${''}:${''}`
   const localKeyRef = useRef(localKey)
 
-  useFrame(() => {
+  useFrame(({ controls }) => {
+    const target = (controls as { target?: THREE.Vector3 } | null)?.target
     if (localKeyRef.current !== localKey) {
       localKeyRef.current = localKey
       landOn.current = new Set()
       surfOn.current = new Set()
+      closeOn.current = new Set()
     }
     const fov = ((('fov' in camera ? camera.fov : 50) as number) * Math.PI) / 180
     const span = 2 * Math.tan(fov / 2)
     const landmarks: string[] = []
     const surface: string[] = []
+    const close: string[] = []
     const nextLand = new Set<string>()
     const nextSurf = new Set<string>()
     for (const b of locationHostCandidates()) {
@@ -122,21 +130,28 @@ function useLocationHosts() {
         nextSurf.add(b.id)
         surface.push(b.id)
       }
+      // From the ground being looked at, which is further off than the ground below in a slanted view.
+      const onGround = target && target.distanceTo(_nearBody) > R * 0.9 && target.distanceTo(_nearBody) < R * 1.1
+      const reach = Math.max(d - R, onGround ? camera.position.distanceTo(target) : 0, 1e-6)
+      const groundFrac = (R * 2) / (reach * span)
+      if (groundFrac >= (closeOn.current.has(b.id) ? CLOSE_OFF : CLOSE_ON)) close.push(b.id)
     }
     landOn.current = nextLand
     surfOn.current = nextSurf
+    closeOn.current = new Set(close)
     landmarks.sort()
     surface.sort()
-    const key = `${landmarks.join('|')}#${surface.join('|')}`
+    close.sort()
+    const key = `${landmarks.join('|')}#${surface.join('|')}#${close.join('|')}`
     if (key !== prev.current) {
       prev.current = key
-      setHosts({ landmarks, surface })
+      setHosts({ landmarks, surface, close })
     }
   })
   return hosts
 }
 import { estimateMotion, extrapolate, remainingTargets } from '@/nav/liveNav'
-import { inDetailRange, overviewPlanetAt, showLocationName } from './detailRange'
+import { inDetailRange, overviewPlanetAt, showLocationName, thinPlaces } from './detailRange'
 import { PersonalPins, surfacePick } from './PersonalPins'
 import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
@@ -2521,9 +2536,10 @@ function SceneContent() {
     const seen = new Set<string>()
     const take = (id: string) => {
       const full = surface.has(id)
-      for (const p of getBodyPois(id)) {
-        if (seen.has(p.id) || p.kind === 'orbital-marker') continue
-        if (!placePassesFilters(p, poiFilters)) continue
+      const all = getBodyPois(id)
+      const wanted = all.filter((p) => p.kind !== 'orbital-marker' && placePassesFilters(p, poiFilters))
+      for (const p of thinPlaces(wanted, all.length, locationHosts.close.includes(id))) {
+        if (seen.has(p.id)) continue
         if (!full && !isLandmarkPoi(p)) continue
         if (
           full &&

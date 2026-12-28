@@ -118,6 +118,10 @@ npm run data:nyx1    # then add the places on Nyx I, which starmap.space does no
 
 The Nyx I places, position and size come from `game_bodies.json` in [Quantum](https://github.com/Sammmy1036/Quantum), read from the game files of Alpha 5.0. Quantum's MIT License covers its code; it lists this data as the property of Cloud Imperium Games. Nyx I turns once in 2.48 hours, but no source gives its angle at a known time. Until that is measured, the app has no rotation for it, so directions from `/showlocation` to places on its surface are wrong.
 
+The look of Nyx I comes from `public/data/surface/nyx-i.json`: land shapes drawn by hand to within a few degrees, looking at VMXEO's map, and checked against the 1,009 known places. All of them stand on land, and their heights fit the biome they are in. No part of that map is in this repository. Everything starts as water, and later shapes cover earlier ones. Corners are `[longitude, latitude]` in degrees, where longitude is `atan2(y, x)` of body-local kilometres, so 0 is OM-5 and 90 is OM-3. The readout in the app is 90 degrees lower. `src/map/surfaceLayers.ts` paints it, and adds ragged edges and grain that are only decoration. `node --test scripts/test-nyx1-surface.mjs` checks the file.
+
+On a world with more than 300 places (only Nyx I for now), the map shows the quantum travel settlements until it is close enough to tell the smaller places apart. See `thinPlaces` in `src/map/detailRange.ts`.
+
 Body coordinates are community data. Refresh them when a game patch moves something.
 
 ## Feature notes

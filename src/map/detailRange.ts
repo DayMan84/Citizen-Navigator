@@ -7,6 +7,18 @@ export function showLocationName(selected: boolean, hovered: boolean) {
   return selected || hovered
 }
 
+/** On a world with more places than this, the symbols pile up until the map is close. */
+const CROWDED = 300
+
+/**
+ * Far out on a crowded world, one symbol stands for each settlement and everything around it.
+ * With settlements filtered out there is nothing to stand in, so every place stays.
+ */
+export function thinPlaces<T extends { qtMarker?: boolean; fromPlayers?: boolean }>(places: T[], total: number, close: boolean): T[] {
+  if (close || total <= CROWDED || !places.some((p) => p.qtMarker)) return places
+  return places.filter((p) => p.qtMarker || p.fromPlayers)
+}
+
 // Restrict icons around the actual orbit/pan target. Screen position alone
 // cannot distinguish a nearby station from an entire system behind it.
 export function inDetailRange(point: Vector3, camera: Camera, controls: unknown, site = false) {

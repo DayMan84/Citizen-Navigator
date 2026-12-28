@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { lushSurfaceTexture } from './lushWorld'
+import { drawnSurface } from './surfaceLayers'
 
 const cache = new Map<string, THREE.CanvasTexture>()
 
@@ -289,7 +290,7 @@ let lastPaint: Promise<unknown> = Promise.resolve()
 
 /** Painted surface for a world without a picture. Painted one at a time, as a whole system of them takes seconds. */
 export function getBodyTexture(kind: string, seedKey: string): Promise<THREE.CanvasTexture> {
-  if (kind === 'lush') return Promise.resolve(lushSurfaceTexture())
+  if (kind === 'lush') return drawnSurface(seedKey).catch(() => lushSurfaceTexture())
   const key = `${kind}:${seedKey}:v3`
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)
