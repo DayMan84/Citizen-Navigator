@@ -20,6 +20,7 @@ The tests are separate scripts and need no game:
 ```bash
 node scripts/test-navigation.mjs
 node scripts/test-telemetry.mjs
+node scripts/test-space-view.mjs
 ```
 
 The other `scripts/test-*.mjs` files run the same way.
@@ -46,8 +47,62 @@ src/nav/             Position, tracking and route calculations
 src/data/            Map data loading
 src/components/      Panels, flight card and settings
 public/data/         Map and ore data that ships with the app
+server/              Shared reports and ore finds: rules, service and database
 scripts/             Data builders, tests and packaging
 ```
+
+## Shared reports
+
+PvP and griefing reports go to a small service on Cloudflare Workers with a D1 database, at `https://citizen-navigator-reports.citizen-navigator.workers.dev`. `server/rules.ts` holds the rules that the app and the service both use, and `server/api.ts` works with any SQLite-like database, which is how `node scripts/test-danger.mjs` tests it. An app run from source uses the live service too: set `VITE_REPORT_URL=` (empty) in a `.env` file to keep reports on your computer.
+
+To change the service, sign in with `npx wrangler login` and run `npx wrangler deploy` in `server/`. `schema.sql` creates the tables. Released copies of the app have the address built in, so keep it, and keep answering `/v1`.
+
+To remove false reports about a player:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM kills WHERE handle = 'Some_Pilot'"
+```
+
+- A name the player typed is stored with `typed = 1` and counted apart from names in the game log. The app says which it is, so someone who changes the app could still claim a typed name came from the log.
+- The free plan allows 100,000 requests a day, roughly 70 copies in play around the clock. After that, sharing stops until the next day, and reports wait on the player's computer.
+- The app asks for the list once a minute in play and every five minutes otherwise, and the service gives everyone the same copy for 30 seconds.
+- An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
+- `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
+
+## Shared ore finds
+
+The same service holds players' ore finds under `/v1/ores`, in `server/ores.ts` and its own tables. `node scripts/test-ore-sharing.mjs` tests it.
+
+- **Cells:** a find belongs to a cell of about 6 km on a small moon and 25 km on Hurston. A player counts once in a cell for each ore and game version, so the numbers are players and not rocks.
+- **Free plan:** the finished list is kept in one row of `ore_map`, made again at most every 30 minutes. The app fetches it only while an ore is on the map, at most every 30 minutes. That is up to 48 requests a day for each player, against 1,440 for the PvP reports.
+- **Limits:** 100 finds an hour for each copy of the app, and 5,000 a day for everyone together, which leaves room in the database's daily limits for the PvP reports.
+- **Game version:** read from `FileVersion` in `Game.log`, or else the version of the ore data. Finds from another version count half.
+- **Worlds that don't turn on our map** (Nyx I and Fuego have no rotation data): finds are stored with the time they were measured and `turns = 0`, and only counted. Once a world's rotation is known, `x, y, z` can be turned back by its spin at `at`.
+- **Wiki:** `npm run data:ores` takes shares from the wiki's rock data. Where it has none, as for Nyx I, it takes the ore names from the world's description and marks them `listed`.
+
+To remove false finds, delete them and the finished list:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM ore_finds WHERE reporter = '...'; DELETE FROM ore_map"
+```
+
+## Missing locations from players
+
+The same service takes in places under `/v1/places`, in `server/places.ts` and the table `places`. `node scripts/test-places.mjs` tests it. A place has the state `waiting`, `live` or `refused`, and only live ones are ever given out.
+
+Approving needs a key, because players have no accounts. The service holds it as the secret `REVIEW_KEY`, and without that secret nobody can approve anything. To set it up on the PC of the map's owner, start the app once, sign in with `npx wrangler login`, and run:
+
+```bash
+node scripts/review-key.mjs
+```
+
+The script makes a new key, gives it to Cloudflare and leaves it for the app, which encrypts it for the Windows account at its next start and deletes the plain copy. It never prints the key. The list to decide on is then under **Bookmarks → Locations to approve**. Run the script again if the key may have leaked: the old one stops working at once.
+
+- The key stays in the app's main process (`electron/services/reviewKey.ts`), which only sends it to the service's fixed address.
+- Names and notes are cut to one line of plain text on the server and shown as text. A copy of the app can send 10 places a day, and no more are taken while 500 are waiting.
+- A place measured on a world without rotation data is stored as star coordinates with their time (`frame = 'unturned'`). It can be approved, and is shown, once that world has rotation data.
+- Approved places are kept out of `getAllPlaces`, so a name from the game never matches a player's place by mistake.
+- The app keeps the approved list on the computer and asks for a new one every six hours.
 
 ## Map data
 
@@ -58,29 +113,41 @@ Live `starmap.space` API returned HTTP 500 during setup, so the app ships a conv
 ```bash
 npm run data:starmap # download the starmap.space data first (not stored in this repository)
 npm run data:build   # rebuild public/data/systems/{stanton,pyro,nyx}.json from data/raw
+npm run data:nyx1    # then add the places on Nyx I, which starmap.space does not have
 ```
+
+The Nyx I places, position and size come from `game_bodies.json` in [Quantum](https://github.com/Sammmy1036/Quantum), read from the game files of Alpha 5.0. Quantum's MIT License covers its code; it lists this data as the property of Cloud Imperium Games. Nyx I turns once in 2.48 hours, but no source gives its angle at a known time. Until that is measured, the app has no rotation for it, so directions from `/showlocation` to places on its surface are wrong.
+
+The look of Nyx I comes from `public/data/surface/nyx-i.json`: land shapes drawn by hand to within a few degrees, looking at VMXEO's map, and checked against the 1,009 known places. All of them stand on land, and their heights fit the biome they are in. No part of that map is in this repository. Everything starts as water, and later shapes cover earlier ones. Corners are `[longitude, latitude]` in degrees, where longitude is `atan2(y, x)` of body-local kilometres, so 0 is OM-5 and 90 is OM-3. The readout in the app is 90 degrees lower. `src/map/surfaceLayers.ts` paints it, and adds ragged edges and grain that are only decoration. `node --test scripts/test-nyx1-surface.mjs` checks the file.
+
+On a world with more than 300 places (only Nyx I for now), the map shows the quantum travel settlements until it is close enough to tell the smaller places apart. See `thinPlaces` in `src/map/detailRange.ts`.
 
 Body coordinates are community data. Refresh them when a game patch moves something.
 
 ## Feature notes
 
 - Transparent Electron overlay — drag the title bar, resize the window; position persists
-- Game mode while flying (`Ctrl+Shift+N`): a small flight card with your position, heading, speed, height and distance. Clicks go to the game, and the 3D map stops drawing. Set its corner, size and screen under **Settings → Mini Map → Game mode**, or choose **Move and resize card** there to drag it into place on the screen. **Camera → Map heading** sets which way is up on the card: **Lock map north** turns your icon, **Player north** turns the map and compass around you
+- Game mode while flying (`Ctrl+Shift+N`): a small flight card with your position, heading, speed, height and distance. Clicks go to the game, and the 3D map stops drawing. Set its corner, size and screen under **Settings → Overlay → Game mode**, or choose **Move and resize card** there to drag it into place on the screen. **Camera → Map heading** sets which way is up on the card: **Lock map north** turns your icon, **Player north** turns the map and compass around you
 - **Automatic modes**: the flight card's large readouts follow what you are doing. Flying over a world shows heading, speed and height. In space, landed, driving and quantum travel show fuel, hull or ETA. On foot, in a station or in EVA shows food, water and blood oxygen, which stay on this computer. The fourth readout is the distance whenever a destination is set
+- **Space view**: with a destination set and no air or ground close by, the disc shows the sky along the ship's course with the waypoint on it (`src/nav/spaceNav.ts`, `src/components/SpaceView.tsx`). SDK sc-5.0.5 has a compass heading and climb rate near a world, and no pitch, roll or attitude anywhere. Near a world the course is heading plus climb rate, so it is the way the ship travels, not where the nose points. In open space it is the line between two fixes that agree with the distance flown, the line of the last jump, or the quantum target while calibration rises. The view from above returns at an air density of 0.002 kg/m³, or below 3% of the radius (30 km at most). That density is a provisional figure, not yet checked in the game
+- **Position through a jump** (`Tracker.emerge` in `src/nav/telemetry.ts`): the start plus the distance covered along the line, always ESTIMATED. A jump from an unknown place to anything but a planet, moon or star gives that place. The spreads are provisional figures
+- **Landmarks** (`src/nav/landmarks.ts`): with no course, or one older than 45 seconds, the waypoint is described by two unhidden worlds, as a share of the way from left to right and an angle above their line. That needs a position but no attitude. Bodies over 0.1° in radius count as visible
+- **Drop-outs** (`src/nav/dropOut.ts`): planned only for places without a quantum marker, when leaving a jump early leaves less than half the distance that any marker does. The 50,000 km of slack and 100,000 km of braking are provisional
+- **Game.log places** (`src/data/gameCodes.ts`): codes such as `RR_ARC_LEO` or `LOC_RR_S2_L1` to map places. Unknown codes with `Stanton` in them give nothing, as they would otherwise match the star. The log has no coordinates
 - **Quantum destination**: with a quantum destination set in the game, the flight card names it in open space. During a jump, the destination and percentage sit at the centre of a moving star field. On arrival, the planet, moon or station zooms into the disc before the compass and markers fade in. The frame and telemetry stay visible throughout the jump. The card estimates speed from the distance left
 - **Player marker**: the map and flight card mark you with a top-down icon that matches what you are flying, driving or walking. The Gladius, Avenger, Cutlass, Prospector, Constellation and Hercules have their own drawings, and other ships get one by size. Pick a fixed icon, the arrow or a colour under **Settings → Navigation → Player marker**. The icons are original fan art, not taken from game or website models
 - **Easy on the graphics card**: the map draws at about 60 frames a second while the view moves and 30 while it rests, whatever the screen's refresh rate, and not at all in game mode
-- **Compact card**: on foot at a space station or main city, the flight card folds into a small panel once the location title has faded. The panel settles at the top or bottom of the card's space, whichever is nearer the edge of the screen. It opens when you take control of a ship or vehicle, or leave the area. Turn it off with **Compact at stations** under **Settings → Mini Map → Flight card behaviour**
+- **Compact card**: on foot at a space station or main city, the flight card folds into a small panel once the location title has faded. The panel settles at the top or bottom of the card's space, whichever is nearer the edge of the screen. It opens when you take control of a ship or vehicle, or leave the area. Turn it off with **Compact at stations** under **Settings → Overlay → Flight card behaviour**
 - **Location titles**: in game mode a large title appears in the middle of the screen when you reach a new place, for about five seconds. It waits six seconds first, counted from the end of any jump, because the game names places a little early. Change that with **Title delay**. It takes no clicks. Turn both off under **Settings → Overlay → Arrival titles**, along with the card's transitions
-- **Card readouts**: ship model, temperature, air quality, pressure and outside air density on any side of the flight card, set under **Settings → Mini Map → Card readouts**. In a sealed ship the game reports cabin air, so readings are marked CABIN, INDOOR or OUTSIDE. The card's map also shows climb and sink rate, in red when the ground is less than eight seconds away. At a space station the globe gives way to a model of that kind of station with its name
+- **Card readouts**: ship model, temperature, air quality, pressure and outside air density on any side of the flight card, set under **Settings → Overlay → Card readouts**. In a sealed ship the game reports cabin air, so readings are marked CABIN, INDOOR or OUTSIDE. The card's map also shows climb and sink rate, in red when the ground is less than eight seconds away. At a space station the globe gives way to a model of that kind of station with its name
 - **Ore map**: search for an ore under **Filters → Ore map** and every planet and moon that has it gets a ring coloured by its share of the rocks there, on the map and on the flight card. Under the ore's name is its scanner signature, for one rock (Stileron: 3185) and for each size of cluster (two rocks: 6370). A planet or moon's info panel lists its ores. The ground itself is only coloured where the ore's areas are known. That is Arial and Hurston, for ores that never spawn on acidic ground, which is grey. Its edges are estimated from the surface colours (`scripts/build-ore-zones.mjs`). Zone facts from [Star Compendium](https://star-compendium.com), other data from the [Star Citizen Wiki API](https://api.star-citizen.wiki); refresh it with `npm run data:ores`
 - **Auto /showlocation**: turn it on under **Settings → Navigation → Auto /showlocation** to have the overlay type `/showlocation` on an adaptive or fixed schedule while Star Citizen is the active window, with or without telemetry. Pressing Enter in the game pauses it while you chat, and Enter again (or Esc) resumes it. It waits while any key is held. The card shows AUTO, PAUSED or WAITING. The overlay only looks for Enter and Esc, and never blocks or records keys
-- **Mini map zoom** — Enable **Zoom by surface height** in **Settings > Mini Map** to follow your position as you descend or climb. Radar height sets the visible ground radius (1.5 km plus four times your height, capped at the globe). Without a radar reading the usual destination and trail framing applies. The card shows the radius beside AGL or MAN. A cyan arrow marks a destination beyond the edge.
-- **Manual zoom** — With a player fix in game mode, Ctrl+Alt+Page Up zooms in, Ctrl+Alt+Page Down zooms out, and Ctrl+Alt+Home resets the range to automatic framing. Each step changes magnification by 1.5x. A manual range lasts until reset, a world change or leaving game mode. Edit or clear the shortcuts in **Settings > Overlay > Hotkeys**.
+- **Mini map zoom** — Enable **Zoom by surface height** in **Settings > Overlay** to follow your position as you descend or climb. Radar height sets the visible ground radius (1.5 km plus four times your height, capped at the globe). Without a radar reading the usual destination and trail framing applies. The card shows the radius beside AGL or MAN. A cyan arrow marks a destination beyond the edge.
+- **Manual zoom** — With a player fix in game mode, Ctrl+Alt+Page Up zooms in, Ctrl+Alt+Page Down zooms out, and Ctrl+Alt+Home resets the range to automatic framing. Each step changes magnification by 1.5x. A manual range lasts until reset, a world change or leaving game mode. Edit or clear the shortcuts in **Settings > Hotkeys**.
 - **Nav trail**: a line along where you have been this session and a dot for every `/showlocation`, on the map and the card. Set its colour or turn either off under **Settings → Navigation → Nav trail**. Star Citizen must run in borderless or windowed mode
 - Realistic Stanton 3D map with procedural body textures, orbits, Aaron Halo hint, starfield
-- Stanton 40 bodies and 1,661 POIs, Pyro 40 and 683, Nyx 7 and 66, from the Jericho / starmap.space community data
-- **Time of day**: local solar time, the sun's direction on the compass, and how long until dark or light on your current heading and speed. The card shades the night side, and surface locations show their local time and next sunrise or sunset. Turn it off under **Settings → Mini Map → Daylight**. Method checked against [VerseTime](https://github.com/dydrmr/VerseTime), whose published game data also gives the position of Stanton's light. Times marked `~` (Yela, Adir, Vuur) are less certain, and worlds without rotation data (Nyx, Fuego) show none
+- Stanton 40 bodies and 1,661 POIs, Pyro 40 and 683, Nyx 7 and 1,075, from the Jericho / starmap.space community data and Quantum (Nyx I)
+- **Time of day**: local solar time, the sun's direction on the compass, and how long until dark or light on your current heading and speed. The card shades the night side, and surface locations show their local time and next sunrise or sunset. Turn it off under **Settings → Overlay → Daylight**. Method checked against [VerseTime](https://github.com/dydrmr/VerseTime), whose published game data also gives the position of Stanton's light. Times marked `~` (Yela, Adir, Vuur) are less certain, and worlds without rotation data (Nyx, Fuego) show none
 - Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
 - **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach
 - Hotkey copies `/showlocation` for pasting in chat (`Ctrl+Alt+L`)
@@ -107,6 +174,18 @@ Stars, planets and belts provide orientation while you explore. Toggle those nam
 **Surface relief** shades hills, ridges and craters from the installed surface maps, then adds finer ground detail as you zoom in. The map shows where the ground changes, but its colors are only a hint of height, and detail finer than the map is invented. Do not use it to judge terrain clearance. You can come down to 0.5% of a world's radius: 5 km over Hurston, below its clouds. Turn relief off under **Settings → Map → Planet surfaces** to save graphics power.
 
 When you focus a place on the ground, the camera circles it freely and tilts from straight above to side-on. Double-click a planet once for its moons and again to go to the planet itself.
+
+### Survey mode
+
+- `src/map/surveyWatch.tsx` offers the switch while a world fills enough of the view. `SurveyView.tsx` draws the flat map with `src/map/flatMap.ts`, from the same pictures as the globe.
+- The flat map is equirectangular, 2:1, with OM-1 at the top. The app shows longitude 0 at OM-3. The painted layers put OM-5 in the middle, so they use the shown longitude plus 90.
+- Distances, areas and brushes are worked out on the sphere in `src/nav/survey.ts`, not on the flat picture.
+- Edits are kept as brush strokes (path, radius, blend and what they do) and objects (kind, place, size and heading) in IndexedDB, database `sc-nav-survey`. Strokes from the first version are moved there from `localStorage`. A stroke of 40 points takes about 1 KB and an object about 150 bytes.
+- Strokes have no resolution. They are drawn twice: into layers of 2048 by 1024 cells for the whole world (about 3 km a cell on a world with a radius of 1,000 km), and by `src/map/surveyDetail.ts` on the graphics card into a square of ground just larger than the view. Nothing of that square is stored. `brushShare` in `src/nav/survey.ts` and the shader there must stay the same sum.
+- On an integrated Radeon 890M, drawing 5,000 strokes of 40 points into that square takes about 0.2 seconds, spread over several frames. It is only done when the view leaves the square, or a stroke is taken back.
+- The pictures of objects are drawn by `src/data/surveyObjects.ts`. They are our own, not game art.
+- Terrain edits are metres above or below the ground as mapped. They only change the shading, which exaggerates slopes. The globe stays a smooth sphere.
+- PvP reports and ore shading are not drawn on the flat map.
 
 ### Weather
 

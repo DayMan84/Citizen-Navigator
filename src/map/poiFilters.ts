@@ -101,3 +101,8 @@ export function isSiteZoomable(place: MapPlace | undefined | null): boolean {
   if (!place) return false
   return place.kind !== 'planet' && place.kind !== 'moon' && place.kind !== 'star'
 }
+
+/** Cities, outposts, mines, facilities, comm arrays, and stations. The rest are close-in sites. */
+export function isLandmarkPoi(place: MapPlace) {
+  return ['city', 'outpost', 'mining', 'facility', 'comm', 'station'].includes(classifyPoi(place))
+}

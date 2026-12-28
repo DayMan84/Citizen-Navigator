@@ -16,6 +16,7 @@ import {
   type OverlayDisplay,
   type RenderStyle,
 } from '@/store/overlayStore'
+import { SERVICE } from '@/store/dangerStore'
 import { useNavStore } from '@/store/navStore'
 import { togglePinned, useWindowStore } from '@/store/windowStore'
 import { TextureProgress } from '@/components/TextureJobBar'
@@ -219,6 +220,10 @@ type HotkeyId =
   | 'miniZoomReset'
   | 'logOre'
   | 'nextOre'
+  | 'reportPvp'
+  | 'reportGriefing'
+  | 'areaActive'
+  | 'areaQuiet'
   | 'toggleAlwaysOnTop'
   | 'showLocation'
 
@@ -234,8 +239,20 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   miniZoomReset: 'Mini map reset zoom',
   logOre: 'Log the chosen ore here',
   nextOre: 'Choose the next ore',
+  reportPvp: 'Report PvP here',
+  reportGriefing: 'Report griefing here',
+  areaActive: 'Reported area: still there',
+  areaQuiet: 'Reported area: not there / cancel a report',
   showLocation: 'Paste /showlocation in chat',
 }
+
+const REPORT_KEYS: HotkeyId[] = ['reportPvp', 'reportGriefing', 'areaActive', 'areaQuiet']
+const HOTKEY_GROUPS: [string, HotkeyId[]][] = [
+  ['Window', ['toggleVisible', 'toggleAlwaysOnTop', 'toggleInteractive', 'toggleChrome', 'toggleBackground']],
+  ['Ore finds', ['logOre', 'nextOre']],
+  ['Navigation and mini map', ['toggleFollow', 'showLocation', 'miniZoomIn', 'miniZoomOut', 'miniZoomReset']],
+  ['PvP and griefing', REPORT_KEYS],
+]
 
 function acceleratorFrom(e: KeyboardEvent<HTMLInputElement>): string | null {
   const key = e.key
@@ -256,6 +273,19 @@ function acceleratorFrom(e: KeyboardEvent<HTMLInputElement>): string | null {
 
 function prettyAccel(accel: string) {
   return accel.replace('CommandOrControl', 'Ctrl')
+}
+
+/** The keys that belong to a block, with a way to change them. */
+function KeyList({ ids, hotkeys, onEdit }: { ids: HotkeyId[]; hotkeys: Record<HotkeyId, string> | null; onEdit: () => void }) {
+  if (!hotkeys) return <p className="muted">Hotkeys are available in the desktop app.</p>
+  return (
+    <>
+      <dl className="set-keys">
+        {ids.map((id) => <div key={id}><dt>{HOTKEY_LABELS[id]}</dt><dd>{prettyAccel(hotkeys[id] || 'Unassigned')}</dd></div>)}
+      </dl>
+      <button type="button" className="ovl-chip" onClick={onEdit}>Edit hotkeys</button>
+    </>
+  )
 }
 
 function Toggle({
@@ -348,23 +378,25 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
   )
   return (
     <PanelSection title="Game mode" hint={`Swaps the map for a small flight card over the game. Clicks go to the game.${hotkey ? ` ${prettyAccel(hotkey)} switches back and forth.` : ''}`}>
-      <button
-        type="button"
-        className="ovl-chip active"
-        disabled={!native}
-        onClick={() => void window.scNav.setInteractive(false).then(setInteractive)}
-      >
-        Enter game mode
-      </button>
-      <button
-        type="button"
-        className="ovl-chip"
-        disabled={!native}
-        title="Shows the card on screen. Drag it to move it, or drag a corner to resize it."
-        onClick={() => void window.scNav.setCardPlacing(true)}
-      >
-        Move and resize card
-      </button>
+      <div className="ovl-chips">
+        <button
+          type="button"
+          className="ovl-chip active"
+          disabled={!native}
+          onClick={() => void window.scNav.setInteractive(false).then(setInteractive)}
+        >
+          Enter game mode
+        </button>
+        <button
+          type="button"
+          className="ovl-chip"
+          disabled={!native}
+          title="Shows the card on screen. Drag it to move it, or drag a corner to resize it."
+          onClick={() => void window.scNav.setCardPlacing(true)}
+        >
+          Move and resize card
+        </button>
+      </div>
       <div className="ovl-row">
         <span>Corner</span>
         {chips('corner', [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']])}
@@ -429,11 +461,12 @@ const TransitionPreview = lazy(() => import('./TransitionPreview'))
 
 const sections = [
   ['map', 'Map'],
-  ['appearance', 'Appearance'],
-  ['mini', 'Mini Map'],
+  ['overlay', 'Overlay'],
   ['navigation', 'Navigation'],
   ['telemetry', 'Telemetry'],
-  ['overlay', 'Overlay'],
+  ['reports', 'Reports'],
+  ['hotkeys', 'Hotkeys'],
+  ['app', 'App'],
 ] as const
 
 export type SettingsSection = typeof sections[number][0]
@@ -445,7 +478,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
   const [testing, setTesting] = useState(false)
   const interactive = useNavStore(n => n.interactive)
   useEffect(() => {
-    if (!interactive || section !== 'mini') setTesting(false)
+    if (!interactive || section !== 'overlay') setTesting(false)
   }, [interactive, section])
   const board = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -512,6 +545,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
                 k="showBackground"
                 hint="Ctrl+Shift+B — opaque space fill. Off = transparent so the game shows through"
               />
+              <Toggle label="Orbit lines" k="showOrbits" />
               <div className="backdrop-pick">
                 <span className="ovl-toggle-label">Backdrop</span>
                 <div className="ovl-chips" role="radiogroup" aria-label="Backdrop">
@@ -572,7 +606,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
                   Rotate the map to look around.
                 </p>
               </div>
-              <Toggle label="Orbit lines" k="showOrbits" />
             </div>
           </PanelSection>
 
@@ -604,8 +637,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               </div>
             </div>
           </PanelSection>
-        </div>
-        <div className="set-col">
+
           <PanelSection title="Renderer" hint="How bodies are drawn.">
             <div className="ovl-chips">
               {STYLES.map((st) => (
@@ -646,7 +678,8 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Night-side scan tint" k="nightScan" hint="Stellar lighting: teal survey glow on the dark side" />
             </div>
           </PanelSection>
-
+        </div>
+        <div className="set-col">
           <PanelSection title="Planet surfaces" hint="Clouds are placeholders and relief is estimated. Turn either off to save graphics power. Both need the Textured style.">
             <div className="ovl-grid">
               <Toggle
@@ -672,7 +705,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         </div>
       </div>
     ),
-    appearance: (
+    overlay: (
       <div className="set-columns">
         <div className="set-col">
           <PanelSection title="Overlay style" hint="Both show the same information. The change is there the next time you enter game mode.">
@@ -689,25 +722,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               ))}
             </div>
           </PanelSection>
-        </div>
-        <div className="set-col">
-          {s.cardStyle === 'card' && (
-            <PanelSection title="Telemetry location" hint="Where the extra readouts sit beside the card. Choose which ones under Mini Map.">
-              <div className="ovl-chips" role="group" aria-label="Telemetry location">
-                {(['off', 'top', 'bottom', 'left', 'right'] as const).map((id) => (
-                  <button key={id} type="button" aria-pressed={s.infoSide === id} className={`ovl-chip ${s.infoSide === id ? 'active' : ''}`} onClick={() => s.set({ infoSide: id })}>
-                    {id}
-                  </button>
-                ))}
-              </div>
-            </PanelSection>
-          )}
-        </div>
-      </div>
-    ),
-    mini: (
-      <div className="set-columns">
-        <div className="set-col">
+
           <GameModeSection hotkey={hotkeys?.toggleInteractive} />
 
           <PanelSection title="Flight card behaviour">
@@ -723,40 +738,19 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Compact at stations" k="compactAtHubs" hint="Landed or on foot at a station or main city, the card folds after the title fades. It opens when you take off, drive a vehicle or leave the area" />
             </div>
           </PanelSection>
-
-          <PanelSection title="Mini map zoom" hint="Manual zoom holds your range until you reset it, change worlds or exit game mode.">
-            <div className="ovl-grid">
-              <Toggle label="Zoom by surface height" k="zoomByHeight" hint="Use radar altitude to zoom in as you descend and out as you climb." />
-              <Toggle label="Zoom card to trail" k="zoomToTrail" hint="Fit the last ten minutes of your trail when no height or destination is in use." />
-            </div>
-            <p className="ovl-note">Height zoom follows your position. Without radar height, the map fits your destination, trail or the whole globe.</p>
-            {hotkeys && <div className="ovl-grid">
-              {(['miniZoomIn', 'miniZoomOut', 'miniZoomReset'] as const).map(id => (
-                <div className="ovl-row" key={id}>
-                  <span>{HOTKEY_LABELS[id]}</span>
-                  <strong>{prettyAccel(hotkeys[id] || 'Unassigned')}</strong>
-                </div>
-              ))}
-              <button type="button" className="ovl-chip" onClick={() => {
-                select('overlay')
-                requestAnimationFrame(() => document.getElementById('miniZoomIn')?.focus())
-              }}>Edit hotkeys</button>
-            </div>}
-          </PanelSection>
-
-          <PanelSection title="Daylight" hint="Worked out from each world's rotation. Not available where the rotation is not known, such as Nyx.">
-            <div className="ovl-grid">
-              <Toggle label="Local time & sun" k="showSun" hint="Local time, the sun's direction on the compass, and how long until dark or light if you keep going as you are" />
-              <Toggle label="Night side on card" k="showNightShade" hint="Darkens the part of the flight card's globe where it is night" />
-            </div>
-          </PanelSection>
         </div>
         <div className="set-col">
           <PanelSection title="Card readouts" hint={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : 'beside the flight card'}. Needs game telemetry.`}>
             {s.cardStyle === 'card' && (
               <div className="ovl-row">
-                <span>{s.infoSide === 'off' ? 'Ship and air readouts are hidden' : `Shown on the ${s.infoSide}`}</span>
-                <button type="button" className="ovl-chip" onClick={() => select('appearance')}>Change location</button>
+                <span title="Where the ship and air readouts sit beside the card">Telemetry location</span>
+                <div className="ovl-chips" role="group" aria-label="Telemetry location">
+                  {(['off', 'top', 'bottom', 'left', 'right'] as const).map((id) => (
+                    <button key={id} type="button" aria-pressed={s.infoSide === id} className={`ovl-chip ${s.infoSide === id ? 'active' : ''}`} onClick={() => s.set({ infoSide: id })}>
+                      {id}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             <div className="ovl-grid">
@@ -773,6 +767,51 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <p className="ovl-note">
               In a sealed ship the game measures the cabin, not the air outside, so readings are marked CABIN, INDOOR or OUTSIDE.
             </p>
+          </PanelSection>
+
+          <PanelSection title="Mini map zoom" hint="Manual zoom holds your range until you reset it, change worlds or exit game mode.">
+            <div className="ovl-grid">
+              <Toggle label="Zoom by surface height" k="zoomByHeight" hint="Use radar altitude to zoom in as you descend and out as you climb." />
+              <Toggle label="Zoom card to trail" k="zoomToTrail" hint="Fit the last ten minutes of your trail when no height or destination is in use." />
+            </div>
+            <p className="ovl-note">Height zoom follows your position. Without radar height, the map fits your destination, trail or the whole globe.</p>
+            {hotkeys && <div className="ovl-row">
+              <span>{prettyAccel(hotkeys.miniZoomIn || 'Unassigned')} in · {prettyAccel(hotkeys.miniZoomOut || 'Unassigned')} out · {prettyAccel(hotkeys.miniZoomReset || 'Unassigned')} reset</span>
+              <button type="button" className="ovl-chip" onClick={() => {
+                select('hotkeys')
+                requestAnimationFrame(() => document.getElementById('miniZoomIn')?.focus())
+              }}>Edit hotkeys</button>
+            </div>}
+          </PanelSection>
+
+          <PanelSection title="Arrival titles">
+            <div className="ovl-grid">
+              <Toggle label="Location titles" k="locationTitles" hint="In game mode, a large title appears over the game when you reach a new place" />
+            </div>
+            <Slider label="Title delay" k="titleDelaySeconds" min={1} max={20} step={1} format={(v) => `${v}s`} />
+            <div className="ovl-row">
+              <span>Title exit</span>
+              <div className="ovl-chips" role="group" aria-label="Title exit">
+                {(['fade', 'invert'] as const).map(exit => (
+                  <button key={exit} type="button" aria-pressed={s.titleExit === exit}
+                    className={`ovl-chip ${s.titleExit === exit ? 'active' : ''}`}
+                    title={exit === 'invert' ? 'Reverse the entrance so the letters spread and fade' : 'Fade the entire title out together'}
+                    onClick={() => s.set({ titleExit: exit })}>
+                    {exit === 'invert' ? 'Invert' : 'Fade'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button type="button" className="ovl-chip" onClick={() => window.scNav?.showTitle?.({ exit: s.titleExit, kicker: 'PLANET', title: 'Hurston', where: 'Stanton', detail: '31 °C · 0.98 atm · Breathable' })}>
+              Preview title
+            </button>
+          </PanelSection>
+
+          <PanelSection title="Daylight" hint="Worked out from each world's rotation. Not available where the rotation is not known, such as Nyx.">
+            <div className="ovl-grid">
+              <Toggle label="Local time & sun" k="showSun" hint="Local time, the sun's direction on the compass, and how long until dark or light if you keep going as you are" />
+              <Toggle label="Night side on card" k="showNightShade" hint="Darkens the part of the flight card's globe where it is night" />
+            </div>
           </PanelSection>
         </div>
       </div>
@@ -854,6 +893,53 @@ export function OverlaySettingsPanel({ section, onSection }: {
               Named places draw to that body. Mission beacons use the last named hop as a proxy — not the
               projected start body.
             </p>
+          </PanelSection>
+
+          <PanelSection title="Destination HUD" hint="Compact distance / ETA / fix readout over the map.">
+            <div className="ovl-grid">
+              <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
+            </div>
+            <div className="ovl-row">
+              <span>HUD layout</span>
+              <div className="ovl-chips">
+                {(
+                  [
+                    ['top', 'Top'],
+                    ['bottom', 'Bottom'],
+                    ['side', 'Side'],
+                    ['panel', 'Panel'],
+                  ] as const satisfies ReadonlyArray<readonly [NavHudPlacement, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`ovl-chip ${s.navHudPlacement === id ? 'active' : ''}`}
+                    disabled={!s.showNavHud}
+                    onClick={() => s.set({ navHudPlacement: id })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {s.navHudPlacement === 'panel' && (
+              <div className="ovl-row">
+                <span>Panel corner</span>
+                <div className="ovl-chips">
+                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`ovl-chip ${s.hudCorner === c ? 'active' : ''}`}
+                      disabled={!s.showNavHud}
+                      onClick={() => s.set({ hudCorner: c })}
+                    >
+                      {c.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </PanelSection>
         </div>
         <div className="set-col">
@@ -956,7 +1042,78 @@ export function OverlaySettingsPanel({ section, onSection }: {
         <TelemetryPanel />
       </div>
     ),
-    overlay: (
+    reports: (
+      <div className="set-columns">
+        <div className="set-col">
+          <PanelSection title="PvP and griefing" hint="Areas and players that other players reported.">
+            <Toggle label="Show PvP and griefing heatmap" k="showDanger" hint="Shades reported areas on the map and the flight card" />
+            <Toggle label="Warn me near reported areas and players" k="dangerAlerts" hint="A warning on the map and the flight card, and the question whether an area is still active" />
+            <p className="ovl-note">Each works without the other. You can still make reports with both turned off.</p>
+          </PanelSection>
+
+          <PanelSection title="Your reports">
+            <Toggle label="Report when another player kills me" k="reportDeaths" hint="Reports the area when the game log names the player who killed you" />
+            {SERVICE && <Toggle label="Share my reports with other players" k="shareReports" hint="Off keeps new reports on this computer" />}
+          </PanelSection>
+        </div>
+        <div className="set-col">
+          {SERVICE && (
+            <PanelSection title="Ore finds" hint="Choose the ore under Filters, Ore map.">
+              <Toggle label="Show finds from other players" k="sharedOres" />
+              <Toggle label="Share the finds I log" k="shareOres" />
+            </PanelSection>
+          )}
+
+          <PanelSection title="Report hotkeys">
+            <KeyList ids={REPORT_KEYS} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+          </PanelSection>
+        </div>
+      </div>
+    ),
+    hotkeys: (
+      <>
+        <div className="set-columns">
+          {[HOTKEY_GROUPS.slice(0, 2), HOTKEY_GROUPS.slice(2)].map((groups, i) => (
+            <div className="set-col" key={i}>
+              {groups.map(([title, ids]) => (
+                <PanelSection key={title} title={title}>
+                  {hotkeys ? ids.map((id) => (
+                  <label key={id} className="ovl-hotkey">
+                    <span>{HOTKEY_LABELS[id]}</span>
+                    <input
+                      readOnly
+                      id={id}
+                      value={prettyAccel(hotkeys[id] ?? '')}
+                      placeholder="press keys"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Tab') return
+                        e.preventDefault()
+                        if (e.key === 'Backspace' || e.key === 'Delete') {
+                          setHotkeys({ ...hotkeys, [id]: '' })
+                          return
+                        }
+                        const accel = acceleratorFrom(e)
+                        if (accel) setHotkeys({ ...hotkeys, [id]: accel })
+                      }}
+                    />
+                  </label>
+                  )) : <p className="muted">Hotkeys are available in the desktop app.</p>}
+                </PanelSection>
+              ))}
+            </div>
+          ))}
+        </div>
+        {hotkeys && (
+          <div className="ovl-row set-save">
+            <span className="muted" role="status">{hotkeyMsg ?? 'Click a field, then press the keys. Backspace clears it. Save to apply.'}</span>
+            <button type="button" className="ghost-btn" onClick={() => void saveHotkeys()}>
+              Save hotkeys
+            </button>
+          </div>
+        )}
+      </>
+    ),
+    app: (
       <div className="set-columns">
         <div className="set-col">
           <PanelSection
@@ -981,6 +1138,12 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="UI scale" k="uiScale" min={0.75} max={1.4} step={0.05} />
           </PanelSection>
 
+          <PanelSection title="App updates" hint="Looks for a newer version on GitHub at startup, and asks before installing it.">
+            <Toggle label="Check for updates" k="checkUpdates" />
+            <UpdateStatus />
+          </PanelSection>
+        </div>
+        <div className="set-col">
           <PanelSection
             title="Window size & position"
             hint="Resizes the live application window (framed overlay or frameless HUD). Anchor picks the screen corner."
@@ -1013,116 +1176,10 @@ export function OverlaySettingsPanel({ section, onSection }: {
             {!native && <p className="muted">Window placement needs the desktop app.</p>}
           </PanelSection>
 
-          <PanelSection title="App updates" hint="Looks for a newer version on GitHub at startup, and asks before installing it.">
-            <Toggle label="Check for updates" k="checkUpdates" />
-            <UpdateStatus />
-          </PanelSection>
-
-          <PanelSection title="Arrival titles">
-            <div className="ovl-grid">
-              <Toggle label="Location titles" k="locationTitles" hint="In game mode, a large title appears over the game when you reach a new place" />
-            </div>
-            <Slider label="Title delay" k="titleDelaySeconds" min={1} max={20} step={1} format={(v) => `${v}s`} />
-            <div className="ovl-row">
-              <span>Title exit</span>
-              <div className="ovl-chips" role="group" aria-label="Title exit">
-                {(['fade', 'invert'] as const).map(exit => (
-                  <button key={exit} type="button" aria-pressed={s.titleExit === exit}
-                    className={`ovl-chip ${s.titleExit === exit ? 'active' : ''}`}
-                    title={exit === 'invert' ? 'Reverse the entrance so the letters spread and fade' : 'Fade the entire title out together'}
-                    onClick={() => s.set({ titleExit: exit })}>
-                    {exit === 'invert' ? 'Invert' : 'Fade'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button type="button" className="ovl-chip" onClick={() => window.scNav?.showTitle?.({ exit: s.titleExit, kicker: 'PLANET', title: 'Hurston', where: 'Stanton', detail: '31 °C · 0.98 atm · Breathable' })}>
-              Preview title
+          <PanelSection title="Reset" hint="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
+            <button type="button" className="ovl-chip" onClick={() => s.reset()}>
+              Reset all display defaults
             </button>
-          </PanelSection>
-        </div>
-        <div className="set-col">
-          <PanelSection title="Destination HUD" hint="Compact distance / ETA / fix readout over the map.">
-            <div className="ovl-grid">
-              <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
-            </div>
-            <div className="ovl-row">
-              <span>HUD layout</span>
-              <div className="ovl-chips">
-                {(
-                  [
-                    ['top', 'Top'],
-                    ['bottom', 'Bottom'],
-                    ['side', 'Side'],
-                    ['panel', 'Panel'],
-                  ] as const satisfies ReadonlyArray<readonly [NavHudPlacement, string]>
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`ovl-chip ${s.navHudPlacement === id ? 'active' : ''}`}
-                    disabled={!s.showNavHud}
-                    onClick={() => s.set({ navHudPlacement: id })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {s.navHudPlacement === 'panel' && (
-              <div className="ovl-row">
-                <span>Panel corner</span>
-                <div className="ovl-chips">
-                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className={`ovl-chip ${s.hudCorner === c ? 'active' : ''}`}
-                      disabled={!s.showNavHud}
-                      onClick={() => s.set({ hudCorner: c })}
-                    >
-                      {c.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </PanelSection>
-
-          <PanelSection title="Hotkeys" hint="Click a field, then press the chord. Save to apply.">
-            {hotkeys ? (
-              <>
-                {(Object.keys(HOTKEY_LABELS) as HotkeyId[]).map((id) => (
-                  <label key={id} className="ovl-hotkey">
-                    <span>{HOTKEY_LABELS[id]}</span>
-                    <input
-                      readOnly
-                      id={id}
-                      value={prettyAccel(hotkeys[id] ?? '')}
-                      placeholder="press keys"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Tab') return
-                        e.preventDefault()
-                        if (e.key === 'Backspace' || e.key === 'Delete') {
-                          setHotkeys({ ...hotkeys, [id]: '' })
-                          return
-                        }
-                        const accel = acceleratorFrom(e)
-                        if (accel) setHotkeys({ ...hotkeys, [id]: accel })
-                      }}
-                    />
-                  </label>
-                ))}
-                <div className="ovl-row">
-                  <button type="button" className="ghost-btn" onClick={() => void saveHotkeys()}>
-                    Save hotkeys
-                  </button>
-                  {hotkeyMsg && <span className="muted">{hotkeyMsg}</span>}
-                </div>
-              </>
-            ) : (
-              <p className="muted">Hotkeys are available in the desktop app.</p>
-            )}
           </PanelSection>
         </div>
       </div>
@@ -1151,12 +1208,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
           {section === id && pages[id]}
         </div>
       ))}
-
-      <div className="panel-stack-foot set-foot">
-        <button type="button" className="ghost-btn" onClick={() => s.reset()}>
-          Reset all display defaults
-        </button>
-      </div>
     </div>
   )
 }

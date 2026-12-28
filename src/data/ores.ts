@@ -11,7 +11,9 @@ export type OrePlace = {
   method: MiningMethod
   /** Percent of the rocks for this mining method whose main ore is this one. */
   share: number
-  quality: [number, number]
+  /** The wiki names the ore for this world, but not its share. `share` is 0 then. */
+  listed?: true
+  quality?: [number, number]
 }
 export type Ore = {
   name: string
@@ -22,6 +24,12 @@ export type Ore = {
   places: OrePlace[]
 }
 export type OreData = { source: string; version: string; ores: Ore[] }
+
+/** What to show for how common an ore is at a place. */
+export const shareLabel = (p: Pick<OrePlace, 'share' | 'listed'>) => (p.listed ? 'listed' : `${p.share}%`)
+/** An ore the wiki names for a world without its share. */
+export const LISTED = '#d7dee6'
+export const placeColor = (p: Pick<OrePlace, 'share' | 'listed'>, top: number) => (p.listed ? LISTED : heatColor(p.share / top))
 
 export const METHOD_LABELS: Record<MiningMethod, string> = { ship: 'Ship', vehicle: 'Ground vehicle', hand: 'Hand' }
 

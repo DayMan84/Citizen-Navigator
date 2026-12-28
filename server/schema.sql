@@ -1,0 +1,31 @@
+CREATE TABLE IF NOT EXISTS areas (
+  id TEXT PRIMARY KEY, reporter TEXT NOT NULL, kind TEXT NOT NULL, system TEXT NOT NULL, body TEXT,
+  x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, killer TEXT,
+  typed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, last_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS areas_reporter ON areas (reporter, at);
+-- Players who found an area quiet since it was last confirmed.
+CREATE TABLE IF NOT EXISTS quiet (area TEXT NOT NULL, reporter TEXT NOT NULL, PRIMARY KEY (area, reporter));
+-- One player counts once a day against another, however often they are killed.
+-- `typed` is 1 for a name the player typed, and 0 for one from the game log.
+CREATE TABLE IF NOT EXISTS kills (
+  handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (handle, reporter, day)
+);
+-- Players' ore finds. One player counts once in a cell, for each ore and game version.
+CREATE TABLE IF NOT EXISTS ore_finds (
+  reporter TEXT NOT NULL, system TEXT NOT NULL, body TEXT NOT NULL, ore TEXT NOT NULL, patch TEXT NOT NULL, cell TEXT NOT NULL,
+  id TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, turns INTEGER NOT NULL, at INTEGER NOT NULL, saved INTEGER NOT NULL,
+  PRIMARY KEY (reporter, system, body, ore, patch, cell)
+);
+CREATE INDEX IF NOT EXISTS ore_finds_saved ON ore_finds (saved);
+-- The finished list, so that a request reads one row and not every find.
+CREATE TABLE IF NOT EXISTS ore_map (id INTEGER PRIMARY KEY, built INTEGER NOT NULL, changed INTEGER NOT NULL, cells TEXT NOT NULL, unplaced TEXT NOT NULL);
+-- Locations players sent in. Only those with the state 'live' are given to other players.
+CREATE TABLE IF NOT EXISTS places (
+  id TEXT PRIMARY KEY, reporter TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, note TEXT NOT NULL,
+  system TEXT NOT NULL, body TEXT, frame TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+  source TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL, decided INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS places_state ON places (state, decided);
+CREATE INDEX IF NOT EXISTS places_reporter ON places (reporter, saved);

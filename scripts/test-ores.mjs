@@ -24,7 +24,7 @@ test('every world in the ore list is on our maps, and shares per world add up', 
     const bodies = new Map(read(`systems/${system}.json`).bodies.map((b) => [b.id, b]))
     for (const o of data.ores) for (const p of o.places.filter((p) => p.system === system && p.world)) {
       assert(['planet', 'moon'].includes(bodies.get(p.id)?.kind), `${o.name} at ${p.id}`)
-      assert(p.share > 0 && p.share <= 100)
+      assert(p.listed ? p.share === 0 : p.share > 0 && p.share <= 100)
       totals[`${p.id} ${p.method}`] = (totals[`${p.id} ${p.method}`] ?? 0) + p.share
     }
   }

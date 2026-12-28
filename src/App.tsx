@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useMarkers } from '@/store/markerStore'
 import { MarkerEditor } from '@/components/PersonalMarkers'
 import { BookmarksPanel } from '@/components/BookmarksPanel'
+import { FloatingPanel } from '@/components/FloatingPanel'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MapContextMenu } from '@/components/MapContextMenu'
 import { MapToolbar } from '@/components/MapToolbar'
@@ -30,10 +31,19 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 import { startTrail } from '@/store/trailStore'
 import { startOreFinds } from '@/store/oreFindStore'
+import { startSharedOres } from '@/store/sharedOreStore'
+import { startDanger } from '@/store/dangerStore'
+import { startPlaces } from '@/store/placeStore'
+import { PlaceEditor } from '@/components/MissingPlaces'
+import { DangerPanel } from '@/components/DangerPanel'
+import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
+import { SurveyView } from '@/components/SurveyView'
+import { SurveySwitch } from '@/components/SurveyPanel'
+import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
@@ -80,6 +90,9 @@ export default function App() {
   useArrivalTitles()
   useEffect(startTrail, [])
   useEffect(startOreFinds, [])
+  useEffect(startSharedOres, [])
+  useEffect(startDanger, [])
+  useEffect(startPlaces, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -106,6 +119,7 @@ export default function App() {
   const chrome = showChrome
   // Game mode swaps the whole map for the flight card.
   const inGame = !interactive
+  const surveying = useSurvey((s) => s.bodyId !== null)
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -154,17 +168,21 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame} />
+            <StantonMap paused={inGame || surveying} />
           </ErrorBoundary>
-          {showBackground && <div className="map-vignette" />}
-          {(chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
+          {interactive && <SurveySwitch />}
+          {showBackground && !surveying && <div className="map-vignette" />}
+          {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
           {!chrome && <BareToolbar />}
-          {chrome && interactive && <MapToolbar />}
+          {chrome && interactive && !surveying && <MapToolbar />}
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
+          {interactive && <MapDanger />}
+          {interactive && <MapHolds />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
-          {interactive && canEnterOrbit && (
+          {interactive && !surveying && canEnterOrbit && (
             <button
               type="button"
               className="map-system-btn"
@@ -173,12 +191,12 @@ export default function App() {
               Fly to
             </button>
           )}
-          {interactive && inLocalView && (
+          {interactive && !surveying && inLocalView && (
             <button type="button" className="map-system-btn" onClick={() => clearFocus()}>
               System view
             </button>
           )}
-          {chrome && (
+          {chrome && !surveying && (
             <div className="map-hint">
               {inLocalView
                 ? 'Scroll to zoom · drag to orbit · System view returns to the star'
@@ -205,11 +223,12 @@ export default function App() {
             </div>
           )}
           {chrome && tab === 'display' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel panel-stack">
+            <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
+              <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
               <OreFinder />
               <PoiFilterPanel />
               <NavFeedback />
-            </div>
+            </FloatingPanel>
           )}
           {chrome && tab === 'overlay' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel ark-settings-panel">
@@ -262,6 +281,7 @@ export default function App() {
         )}
       </div>
       {interactive && <MarkerEditor />}
+      {interactive && <PlaceEditor />}
       <LoadingSplash />
       <UpdatePrompt />
     </div>

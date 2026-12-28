@@ -127,6 +127,7 @@ function PlaceFacts({ place }: { place: MapPlace }) {
           />
           {meta?.nextQt && <Fact k="Nearest QT" v={meta.nextQt} />}
         </div>
+        {place.fromPlayers && <div className="muted fact-source">Sent in by a player</div>}
         {services.length > 0 && (
           <div className="info-pills">
             {services.map((s) => (
@@ -145,7 +146,7 @@ function PlaceFacts({ place }: { place: MapPlace }) {
             {meta.loot && <div><span>Loot</span> {meta.loot}</div>}
           </div>
         )}
-        {meta && <div className="muted fact-source">Community data · starmap.space</div>}
+        {meta && <div className="muted fact-source">Community data · {place.containerId === 'nyx-i' ? 'Quantum' : 'starmap.space'}</div>}
       </div>
       {isBody && place.kind !== 'star' && <BodySummary body={place} />}
     </>

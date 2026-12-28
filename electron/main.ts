@@ -10,6 +10,7 @@ import {
 } from 'electron'
 import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
+import { canReview, review } from './services/reviewKey'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -373,7 +374,7 @@ function setInteractive(next: boolean) {
   const settings = loadSettings()
   if (!next && !globalShortcut.isRegistered(settings.hotkeys.toggleInteractive)) {
     // The card can't be clicked, so without its hotkey there would be no way back.
-    win.webContents.send('nav:hint', { message: 'Game mode needs a working hotkey. Set one under Overlay → Hotkeys.' })
+    win.webContents.send('nav:hint', { message: 'Game mode needs a working hotkey. Set one under Settings → Hotkeys.' })
     win.webContents.send('overlay:interactive', interactive)
     return
   }
@@ -466,6 +467,10 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.miniZoomReset, () => sendCommand('mini-zoom-reset'))
   bind(settings.hotkeys.logOre, () => sendCommand('log-ore'))
   bind(settings.hotkeys.nextOre, () => sendCommand('next-ore'))
+  bind(settings.hotkeys.reportPvp, () => sendCommand('report-pvp'))
+  bind(settings.hotkeys.reportGriefing, () => sendCommand('report-griefing'))
+  bind(settings.hotkeys.areaActive, () => sendCommand('area-active'))
+  bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
@@ -553,6 +558,9 @@ ipcMain.handle('update:check', async () => {
 })
 ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
+
+ipcMain.handle('review:can', () => canReview())
+ipcMain.handle('review:step', (_e, step: unknown) => review(step))
 
 ipcMain.handle('settings:get', () => loadSettings())
 

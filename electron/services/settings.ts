@@ -32,6 +32,10 @@ export type OverlaySettings = {
     miniZoomReset: string
     logOre: string
     nextOre: string
+    reportPvp: string
+    reportGriefing: string
+    areaActive: string
+    areaQuiet: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -60,6 +64,10 @@ const DEFAULTS: OverlaySettings = {
     miniZoomReset: 'CommandOrControl+Alt+Home',
     logOre: 'CommandOrControl+Alt+O',
     nextOre: 'CommandOrControl+Alt+I',
+    reportPvp: 'CommandOrControl+Alt+P',
+    reportGriefing: 'CommandOrControl+Alt+G',
+    areaActive: 'CommandOrControl+Alt+Y',
+    areaQuiet: 'CommandOrControl+Alt+N',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

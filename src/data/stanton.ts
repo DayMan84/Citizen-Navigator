@@ -17,6 +17,8 @@ let allPlaces: MapPlace[] = []
 let bodies: MapPlace[] = []
 let pois: MapPlace[] = []
 let byId = new Map<string, MapPlace>()
+/** Approved places from players. Kept out of getAllPlaces, which matches names from the game to the shipped map. */
+let playerPlaces: MapPlace[] = []
 
 export function toScene(meters: [number, number, number]): [number, number, number] {
   return [
@@ -102,6 +104,7 @@ export async function loadSystemDump(systemId: string): Promise<StantonDump> {
   bodies = dump.bodies
   pois = dump.pois
   allPlaces = [...bodies, ...pois]
+  playerPlaces = []
   byId = new Map(allPlaces.map((p) => [p.id, p]))
   applyTrueRadii()
   dataVersion++
@@ -122,7 +125,14 @@ export function getBodies() {
 }
 
 export function getPois() {
-  return pois
+  return playerPlaces.length ? [...pois, ...playerPlaces] : pois
+}
+
+/** Puts players' places on the loaded map, instead of the ones that were there. */
+export function setPlayerPlaces(places: MapPlace[]) {
+  for (const p of playerPlaces) byId.delete(p.id)
+  playerPlaces = places
+  for (const p of places) byId.set(p.id, p)
 }
 
 export function getAllPlaces() {
@@ -146,7 +156,7 @@ export function getBody(id: string) {
 export function findPlace(query: string): MapPlace[] {
   const q = query.trim().toLowerCase()
   if (!q || allPlaces.length === 0) return []
-  const scored = allPlaces
+  const scored = [...allPlaces, ...playerPlaces]
     .map((b) => {
       const name = b.name.toLowerCase()
       let score = 0
@@ -230,7 +240,7 @@ export function getJumpPoints() {
 
 /** Deep-space POIs with no container (e.g. Wikelo Emporium stations). */
 export function getSpacePois() {
-  return pois.filter((p) => !p.containerId)
+  return getPois().filter((p) => !p.containerId)
 }
 
 const MAJOR_POI =
@@ -249,7 +259,7 @@ export function getSystemMarkers() {
 export function getBodyPois(bodyId: string) {
   const body = byId.get(bodyId)
   if (!body) return []
-  return pois.filter((p) => {
+  return getPois().filter((p) => {
     if (p.containerId === bodyId) return true
     if (p.containerName && p.containerName.toLowerCase() === body.name.toLowerCase()) return true
     return false

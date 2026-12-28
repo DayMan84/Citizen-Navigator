@@ -1,0 +1,382 @@
+import * as THREE from 'three'
+import { create } from 'zustand'
+import type { BiomeId } from '@/data/biomes'
+import { getBody } from '@/data/stanton'
+import { isSystemId } from '@/data/systems'
+import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
+import { MAX_POINTS, MAX_SIZE, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject } from '@/nav/survey'
+import { useMapTools } from '@/store/mapToolsStore'
+import { useNavStore } from '@/store/navStore'
+import { readSurveys, writeSurvey, type Change } from '@/store/surveyDb'
+import { useSystemStore } from '@/store/systemStore'
+
+export type SurveyTool = 'move' | 'place' | 'measure' | 'biome' | 'height' | 'object'
+export type HeightMode = 'raise' | 'lower' | 'level' | 'restore'
+type Strokes = Record<string, Stroke[]>
+/** One step that can be taken back. */
+type Step = { stroke: Stroke } | { before: SurveyObject[]; after: SurveyObject[] }
+type State = {
+  /** The world that is flattened, or null for the globe. */
+  bodyId: string | null
+  /** The world large enough in the 3D view to be surveyed. */
+  inView: string | null
+  tool: SurveyTool
+  biome: BiomeId | null
+  heightMode: HeightMode
+  metres: number
+  brushKm: number
+  /** Share of the brush that fades into what is around it, for each brush. */
+  biomeBlend: number
+  heightBlend: number
+  objectKind: ObjectKind
+  /** What a new object of each kind is like: metres, and degrees clockwise from north. */
+  sizes: Record<ObjectKind, { long: number; wide: number; turn: number }>
+  /** The object being changed. */
+  chosen: string | null
+  /** Draw the edits on the globe and the flight card. */
+  shown: boolean
+  strokes: Strokes
+  objects: Record<string, SurveyObject[]>
+  /** What was done since this world was opened, and what was taken back. */
+  past: Step[]
+  redo: Step[]
+  /** Goes up whenever the painted layers of a world change. */
+  rev: number
+}
+
+const KEY = 'sc-nav-survey-v1'
+/** Strokes that can be taken back without painting the world again. */
+const QUICK_UNDO = 30
+
+const readAll = (list: unknown) => (Array.isArray(list) ? list.flatMap((s) => readStroke(s) ?? []) : [])
+const readOld = (): { shown?: boolean; strokes?: Record<string, unknown> } => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {} } catch { return {} } }
+const old = readOld()
+
+export const useSurvey = create<State>(() => ({
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, brushKm: 50, biomeBlend: 0.4, heightBlend: 1,
+  objectKind: 'building',
+  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {},
+}))
+const set = useSurvey.setState
+const get = useSurvey.getState
+const hint = (text: string) => useNavStore.getState().setHint(text)
+const NOT_SAVED = 'Could not save the survey. Export it to a file to keep it.'
+const save = (change: Change) => { writeSurvey(change).catch(() => hint(NOT_SAVED)) }
+
+/** Surveys come from the database a moment after the start. Drawing waits for it, or it would lose what was there. */
+let ready = false
+async function load() {
+  // The first version kept strokes in localStorage. They are only removed there once the database has them.
+  const moved = Object.entries(old.strokes ?? {}).flatMap(([body, list]) => readAll(list).map((stroke) => ({ id: stroke.id, body, stroke })))
+  if (moved.length) await writeSurvey({ put: moved })
+  if (old.strokes) localStorage.setItem(KEY, JSON.stringify({ shown: get().shown }))
+  const strokes: Strokes = {}, objects: State['objects'] = {}
+  for (const row of await readSurveys()) {
+    const stroke = row.stroke && readStroke(row.stroke), object = row.object && readObject(row.object)
+    if (stroke) (strokes[row.body] ??= []).push(stroke)
+    if (object) (objects[row.body] ??= []).push(object)
+  }
+  for (const id of [...layers.keys()]) drop(id)
+  ready = true
+  set({ strokes, objects, rev: get().rev + 1 })
+}
+
+// ---------------------------------------------------------------- the painted layers
+
+type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture; patches: { id: string; patch: Patch }[] }
+const layers = new Map<string, Layer>()
+
+function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.PixelFormat, type: THREE.TextureDataType, mips: boolean) {
+  const tex = new THREE.DataTexture(data as BufferSource, r.width, r.height, format, type)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.magFilter = THREE.LinearFilter
+  tex.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
+  tex.generateMipmaps = mips
+  tex.needsUpdate = true
+  return tex
+}
+
+/** The painted layers of a world. Without strokes there are none, unless `blank` asks for an empty one to paint on. */
+export function surveyLayer(bodyId: string, blank = false): Layer | null {
+  const hit = layers.get(bodyId)
+  if (hit) return hit
+  const strokes = get().strokes[bodyId] ?? []
+  const radiusKm = getBody(bodyId)?.radiusKm
+  if (!radiusKm || (!strokes.length && !get().objects[bodyId]?.length && !blank)) return null
+  const raster = new SurveyRaster(radiusKm)
+  const patches = strokes.map((s) => ({ id: s.id, patch: raster.apply(s) })).slice(-QUICK_UNDO)
+  const layer = {
+    raster, patches,
+    paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
+    relief: texture(raster.half, raster, THREE.RedFormat, THREE.HalfFloatType, false),
+  }
+  layers.set(bodyId, layer)
+  return layer
+}
+function refresh(layer: Layer) {
+  layer.paint.needsUpdate = true
+  layer.relief.needsUpdate = true
+}
+function drop(bodyId: string) {
+  const layer = layers.get(bodyId)
+  layer?.paint.dispose()
+  layer?.relief.dispose()
+  layers.delete(bodyId)
+}
+
+/** The edits to draw on a world, or null when there are none or they are hidden. */
+export function useSurveyLayer(bodyId: string | undefined) {
+  const shown = useSurvey((s) => s.shown && Boolean(bodyId && (s.strokes[bodyId]?.length || s.objects[bodyId]?.length)))
+  useSurvey((s) => (shown ? s.rev : 0))
+  return shown && bodyId ? surveyLayer(bodyId) : null
+}
+
+const NONE: never[] = []
+/** Everything on a world, for drawing it sharply. */
+export function surveyNow(bodyId: string) {
+  const { strokes, objects } = get(), radiusKm = getBody(bodyId)?.radiusKm
+  if (!radiusKm) return null
+  const mine = live?.bodyId === bodyId ? live : null
+  return {
+    bodyId, radiusKm, strokes: strokes[bodyId] ?? NONE, objects: objects[bodyId] ?? NONE,
+    live: mine?.path.length ? { ...mine.brush, id: 'live', at: 0, path: mine.path } as Stroke : null, liveRev,
+  }
+}
+
+// ---------------------------------------------------------------- opening and closing
+
+/** Where the 3D camera should look from once the globe is back. */
+export const surveyReturn: { look: (LatLon & { bodyId: string }) | null } = { look: null }
+/** `over` is set by the 3D map, and tells which point of a world faces the camera. `flat` is the middle of the flat map. */
+export const surveyCamera: { over: (bodyId: string) => LatLon; flat: () => LatLon | undefined } = { over: () => ({ lat: 0, lon: 0 }), flat: () => undefined }
+
+export function openSurvey() {
+  const id = get().inView
+  const body = id ? getBody(id) : undefined
+  if (!body?.radiusKm || !ready) return
+  useMapTools.getState().closeContextMenu()
+  useMapTools.getState().stopMeasure()
+  const raster = surveyLayer(body.id, true)!.raster
+  set({ bodyId: body.id, tool: 'move', past: [], redo: [], chosen: null, brushKm: Math.round(Math.max(raster.cellKm * 2, body.radiusKm * 0.05)) })
+}
+export function closeSurvey(at?: LatLon) {
+  const { bodyId, strokes, objects } = get()
+  if (!bodyId) return
+  endStroke()
+  surveyReturn.look = at ? { ...at, bodyId } : null
+  if (!strokes[bodyId]?.length && !objects[bodyId]?.length) drop(bodyId)
+  set({ bodyId: null, past: [], redo: [], chosen: null, rev: get().rev + 1 })
+}
+// The flat map belongs to a world of the loaded star system.
+useNavStore.subscribe((s, prev) => { if (prev.ready && !s.ready) { closeSurvey(); set({ inView: null }) } })
+
+// ---------------------------------------------------------------- painting
+
+export function brushNow(): Brush | null {
+  const { tool, biome, heightMode, metres, brushKm: radiusKm, biomeBlend, heightBlend } = get()
+  if (tool === 'biome') return { kind: 'biome', biome, radiusKm, blend: biomeBlend }
+  if (tool !== 'height') return null
+  const base = { kind: 'height', radiusKm, blend: heightBlend } as const
+  if (heightMode === 'restore') return { ...base, op: 'level', metres: 0 }
+  if (heightMode === 'level') return { ...base, op: 'level', metres }
+  return { ...base, op: 'raise', metres: heightMode === 'raise' ? Math.abs(metres) : -Math.abs(metres) }
+}
+
+let live: { bodyId: string; brush: Brush; path: number[] } | null = null
+let liveRev = 0
+/** A millionth of a degree is less than two centimetres on a world with a radius of 1,000 km. */
+const round = (v: number) => Math.round(v * 1e6) / 1e6
+
+export function startStroke(at: LatLon) {
+  const brush = brushNow(), { bodyId } = get()
+  const layer = bodyId && surveyLayer(bodyId, true)
+  if (!brush || !layer) return false
+  live = { bodyId, brush, path: [] }
+  layer.raster.begin(brush)
+  moveStroke(at)
+  return true
+}
+export function moveStroke(at: LatLon) {
+  const layer = live && layers.get(live.bodyId)
+  if (!live || !layer) return
+  const p = { lat: round(at.lat), lon: round(at.lon) }
+  const n = live.path.length
+  // Steps much smaller than the brush would only fill the storage.
+  if (n) {
+    const [lat, lon] = live.path.slice(-2)
+    const km = Math.hypot(p.lat - lat, (p.lon - lon) * Math.cos((lat * Math.PI) / 180)) * (Math.PI / 180) * layer.raster.radiusKm
+    if (km < live.brush.radiusKm / 8 || n >= MAX_POINTS * 2) return
+  }
+  live.path.push(p.lat, p.lon)
+  liveRev++
+  layer.raster.extend(p)
+  refresh(layer)
+}
+export function endStroke() {
+  const layer = live && layers.get(live.bodyId)
+  if (!live || !layer) return
+  const { bodyId, brush, path } = live
+  live = null
+  liveRev++
+  const patch = layer.raster.end()
+  keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path } as Stroke), patch)
+}
+function keepPatch(layer: Layer, id: string, patch: Patch) {
+  layer.patches.push({ id, patch })
+  if (layer.patches.length > QUICK_UNDO) layer.patches.shift()
+}
+function addStroke(bodyId: string, stroke: Stroke) {
+  const { strokes, past, rev } = get()
+  save({ put: [{ id: stroke.id, body: bodyId, stroke }] })
+  set({ strokes: { ...strokes, [bodyId]: [...(strokes[bodyId] ?? []), stroke] }, past: [...past, { stroke }], redo: [], rev: rev + 1 })
+  return stroke.id
+}
+function removeStroke(bodyId: string, stroke: Stroke) {
+  const { strokes } = get(), list = strokes[bodyId] ?? []
+  save({ drop: [stroke.id] })
+  set({ strokes: { ...strokes, [bodyId]: list.slice(0, -1) } })
+  const layer = layers.get(bodyId), quick = layer?.patches.pop()
+  if (layer && quick?.id === stroke.id) {
+    layer.raster.revert(quick.patch)
+    refresh(layer)
+  } else {
+    drop(bodyId)
+    surveyLayer(bodyId, true)
+  }
+}
+
+/** Swaps some objects for others. An object in both lists is changed in place. */
+function swapObjects(bodyId: string, from: SurveyObject[], to: SurveyObject[]) {
+  const { objects, rev, chosen } = get(), gone = new Set(from.map((o) => o.id)), fresh = new Map(to.map((o) => [o.id, o]))
+  const list = (objects[bodyId] ?? []).flatMap((o) => {
+    if (!gone.has(o.id)) return [o]
+    const now = fresh.get(o.id)
+    fresh.delete(o.id)
+    return now ? [now] : []
+  })
+  save({ drop: from.filter((o) => !to.some((n) => n.id === o.id)).map((o) => o.id), put: to.map((object) => ({ id: object.id, body: bodyId, object })) })
+  const all = [...list, ...fresh.values()]
+  set({ objects: { ...objects, [bodyId]: all }, chosen: all.some((o) => o.id === chosen) ? chosen : null, rev: rev + 1 })
+}
+/** Adds, changes or takes away objects, as one step that can be undone. `join` makes it part of the step before, as while dragging. */
+export function changeObjects(before: SurveyObject[], after: SurveyObject[], join = false) {
+  const { bodyId, past } = get()
+  if (!bodyId) return
+  swapObjects(bodyId, before, after)
+  const last = past[past.length - 1]
+  if (join && last && 'before' in last) {
+    const known = new Set([...last.before, ...last.after].map((o) => o.id)), now = new Map(after.map((o) => [o.id, o]))
+    set({ past: [...past.slice(0, -1), { before: [...last.before, ...before.filter((o) => !known.has(o.id))], after: [...last.after.map((o) => now.get(o.id) ?? o), ...after.filter((o) => !last.after.some((q) => q.id === o.id))] }], redo: [] })
+  } else set({ past: [...past, { before, after }], redo: [] })
+}
+
+const within = (m: number) => Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(m * 10) / 10))
+/** Puts down an object of the chosen kind and size. `join` adds it to the ones put down just before. */
+export function placeObject(at: LatLon, join = false) {
+  const { objectKind: kind, sizes } = get(), size = sizes[kind]
+  // No two rocks or trees are alike.
+  const some = scatters(kind), grow = some ? 0.75 + Math.random() * 0.5 : 1
+  const made: SurveyObject = {
+    id: crypto.randomUUID(), at: Date.now(), kind, lat: round(at.lat), lon: round(at.lon),
+    long: within(size.long * grow), wide: within(size.wide * grow * (some ? 0.9 + Math.random() * 0.2 : 1)), turn: some ? Math.floor(Math.random() * 360) : size.turn,
+  }
+  changeObjects([], [made], join)
+  set({ chosen: some ? null : made.id })
+  return made
+}
+/** Changes the chosen object. A run of changes to the same one is undone together. */
+export function editObject(patch: Partial<Pick<SurveyObject, 'lat' | 'lon' | 'long' | 'wide' | 'turn'>>, moving = false) {
+  const { bodyId, objects, chosen, past } = get()
+  const was = bodyId ? objects[bodyId]?.find((o) => o.id === chosen) : undefined
+  if (!was) return
+  const now = { ...was, ...patch }
+  now.lat = round(now.lat); now.lon = round(now.lon); now.long = within(now.long); now.wide = within(now.wide)
+  const last = past[past.length - 1]
+  const same = last && 'before' in last && last.after.length === 1 && last.after[0].id === was.id
+  changeObjects([was], [now], Boolean(same && (moving || last.before.length === 1)))
+}
+export function removeObject() {
+  const { bodyId, objects, chosen } = get()
+  const was = bodyId ? objects[bodyId]?.find((o) => o.id === chosen) : undefined
+  if (was) changeObjects([was], [])
+}
+
+export function undoStroke() {
+  const { bodyId, strokes, past, redo } = get()
+  if (!bodyId || live) return
+  const list = strokes[bodyId] ?? []
+  // Before this world was opened there is only the order of the strokes to go by.
+  const step: Step | undefined = past[past.length - 1] ?? (list.length ? { stroke: list[list.length - 1] } : undefined)
+  if (!step) return
+  if ('stroke' in step) removeStroke(bodyId, step.stroke)
+  else swapObjects(bodyId, step.after, step.before)
+  set({ past: past.slice(0, -1), redo: [...redo, step], rev: get().rev + 1 })
+}
+export function redoStroke() {
+  const { bodyId, redo } = get()
+  const step = redo[redo.length - 1]
+  if (!bodyId || !step || live) return
+  if ('stroke' in step) {
+    const layer = surveyLayer(bodyId, true)!
+    keepPatch(layer, step.stroke.id, layer.raster.apply(step.stroke))
+    refresh(layer)
+    addStroke(bodyId, step.stroke)
+  } else {
+    swapObjects(bodyId, step.before, step.after)
+    set({ past: [...get().past, step] })
+  }
+  set({ redo: redo.slice(0, -1), rev: get().rev + 1 })
+}
+export function clearSurvey() {
+  const { bodyId, strokes, objects } = get()
+  if (!bodyId || live) return
+  save({ drop: [...(strokes[bodyId] ?? []), ...(objects[bodyId] ?? [])].map((v) => v.id) })
+  drop(bodyId)
+  set({ strokes: { ...strokes, [bodyId]: [] }, objects: { ...objects, [bodyId]: [] }, past: [], redo: [], chosen: null, rev: get().rev + 1 })
+  surveyLayer(bodyId, true)
+}
+export const setShown = (shown: boolean) => {
+  // Old strokes stay in the same place until they have been moved.
+  try { localStorage.setItem(KEY, JSON.stringify({ ...readOld(), shown })) } catch { /* only a preference */ }
+  set({ shown })
+}
+
+// ---------------------------------------------------------------- files
+
+/** The edits of the open world as a file that another copy of the app can read. */
+export function exportSurvey() {
+  const { bodyId, strokes, objects } = get()
+  const body = bodyId ? getBody(bodyId) : undefined
+  if (!body) return
+  const data = { kind: 'citizen-navigator-survey', version: 2, system: useSystemStore.getState().systemId, body: body.id, radiusKm: body.radiusKm, strokes: strokes[body.id] ?? [], objects: objects[body.id] ?? [] }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+  a.download = `survey-${body.id}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
+/** Adds the edits in a file to the open world. Ones that are already there are left alone. Gives back what to tell the player. */
+export function importSurvey(text: string): string {
+  const { bodyId, strokes, objects } = get()
+  let v: { kind?: string; version?: number; system?: string; body?: string; strokes?: unknown; objects?: unknown }
+  try { v = JSON.parse(text) } catch { return 'This is not a survey file.' }
+  if (v?.kind !== 'citizen-navigator-survey' || (v.version !== 1 && v.version !== 2) || !isSystemId(v.system) || !bodyId) return 'This is not a survey file.'
+  if (v.body !== bodyId || v.system !== useSystemStore.getState().systemId) return `This survey is of another world${typeof v.body === 'string' ? ` (${v.body.slice(0, 40)})` : ''}.`
+  const own = strokes[bodyId] ?? [], things = objects[bodyId] ?? [], known = new Set([...own, ...things].map((s) => s.id))
+  const fresh = readAll(v.strokes).filter((s) => !known.has(s.id) && known.add(s.id))
+  const added = (Array.isArray(v.objects) ? v.objects.flatMap((o) => readObject(o) ?? []) : []).filter((o) => !known.has(o.id) && known.add(o.id))
+  if (!fresh.length && !added.length) return 'Nothing new in this file.'
+  save({ put: [...fresh.map((stroke) => ({ id: stroke.id, body: bodyId, stroke })), ...added.map((object) => ({ id: object.id, body: bodyId, object }))] })
+  drop(bodyId)
+  set({ strokes: { ...strokes, [bodyId]: [...own, ...fresh] }, objects: { ...objects, [bodyId]: [...things, ...added] }, past: [], redo: [], rev: get().rev + 1 })
+  surveyLayer(bodyId, true)
+  const many = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : [])
+  return `Added ${[...many(fresh.length, 'brush stroke'), ...many(added.length, 'object')].join(' and ')}.`
+}
+
+load().catch(() => {
+  // Drawing still works, but only until the app is closed.
+  ready = true
+  hint(NOT_SAVED)
+})

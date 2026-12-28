@@ -56,7 +56,7 @@ export function UpdatePrompt() {
   )
 }
 
-/** The same check under Settings → Overlay. */
+/** The same check under Settings → App. */
 export function UpdateStatus() {
   const state = useUpdate((s) => s.state)
   const set = useOverlayStore((s) => s.set)

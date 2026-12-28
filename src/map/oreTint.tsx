@@ -3,9 +3,9 @@ import { useThree } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import * as THREE from 'three'
 import { NO_ORE } from '@/data/ores'
-import { HEAT_SIZE, heatPixels } from '@/nav/findHeat'
+import { HEAT_SIZE, OTHERS, heatPixels } from '@/nav/findHeat'
 import { toGlobe } from '@/nav/globeView'
-import type { OreFind } from '@/store/oreFindStore'
+import type { OreSpot } from '@/store/sharedOreStore'
 
 const masks = new Map<string, Promise<THREE.Texture | null>>()
 
@@ -31,6 +31,7 @@ function loadMask(bodyId: string) {
 }
 
 const grey = new THREE.Color(NO_ORE)
+const others = new THREE.Color(OTHERS).toArray()
 
 /** Paint the marked ground grey instead of the ore's colour. */
 function greyZones(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }) {
@@ -77,19 +78,21 @@ export function OreRing({ radius, color }: { radius: number; color: string }) {
   )
 }
 
-/** The player's own finds, shaded from blue for a lone one to red where several are close together. */
-export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds: OreFind[]; radius: number; opacity?: number; dots?: boolean }) {
+/** Finds by this player and others, shaded from blue for a lone one to red where several are close together. */
+export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds: OreSpot[]; radius: number; opacity?: number; dots?: boolean }) {
   const spots = useMemo(() => finds.map((f) => toGlobe(f.localKm)), [finds])
   const map = useMemo(() => {
-    const tex = new THREE.DataTexture(heatPixels(spots), HEAT_SIZE.width, HEAT_SIZE.height)
+    const tex = new THREE.DataTexture(heatPixels(spots.map(({ x, y, z }, i) => ({ x, y, z, w: finds[i].weight }))), HEAT_SIZE.width, HEAT_SIZE.height)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.wrapS = THREE.RepeatWrapping
     tex.minFilter = tex.magFilter = THREE.LinearFilter
     tex.needsUpdate = true
     return tex
-  }, [spots])
+  }, [spots, finds])
   useEffect(() => () => map.dispose(), [map])
   const points = useMemo(() => new Float32Array(spots.flatMap((p) => p.clone().multiplyScalar(radius * 1.004).toArray())), [spots, radius])
+  // White for the player's own, pink for everyone else's.
+  const shades = useMemo(() => new Float32Array(finds.flatMap((f) => (f.mine ? [1, 1, 1] : others))), [finds])
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate(), [map, opacity, invalidate])
   return (
@@ -100,11 +103,12 @@ export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds
         <meshBasicMaterial map={map} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
       </mesh>
       {dots && (
-        <points key={finds.length} raycast={() => undefined} renderOrder={7} frustumCulled={false}>
+        <points key={map.uuid} raycast={() => undefined} renderOrder={7} frustumCulled={false}>
           <bufferGeometry>
             <bufferAttribute attach="attributes-position" args={[points, 3]} />
+            <bufferAttribute attach="attributes-color" args={[shades, 3]} />
           </bufferGeometry>
-          <pointsMaterial color="#ffffff" size={4} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
+          <pointsMaterial vertexColors transparent size={4} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
         </points>
       )}
     </>

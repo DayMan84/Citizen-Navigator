@@ -110,7 +110,9 @@ function applyFix(state: NavState, player: PlayerFix): Partial<NavState> {
   point.estimated = player.source === 'telemetry'
   // Log-derived fixes are place lookups, not measurements: restart motion history.
   const track =
-    player.source === 'log' || player.label === 'APPROXIMATE' || state.player?.label === 'APPROXIMATE' || (state.player?.source === 'telemetry' && player.source !== 'telemetry') ? [point] : [...state.track, point].slice(-TRACK_LIMIT)
+    player.source === 'log' || player.label === 'APPROXIMATE' || state.player?.label === 'APPROXIMATE' || (state.player?.source === 'telemetry' && player.source !== 'telemetry') ||
+    // The speed of a jump must not carry on past its end.
+    (state.player?.label === 'QUANTUM' && player.label !== 'QUANTUM') ? [point] : [...state.track, point].slice(-TRACK_LIMIT)
 
   let waypoints = state.waypoints
   let hint: string | null | undefined

@@ -5,6 +5,13 @@ import type { BoundsPreset, CardDrag, NavPosition, OverlayCommand } from '../ele
 import type { LogEvent } from '../electron/services/gameLogWatcher'
 import type { HiResProgress } from '../electron/services/hiResTextures'
 
+declare global {
+  interface ImportMetaEnv {
+    /** Address of the shared report service. */
+    readonly VITE_REPORT_URL?: string
+  }
+}
+
 type WindowRect = { x: number; y: number; width: number; height: number }
 export type WindowState = {
   pinned: boolean
@@ -28,6 +35,9 @@ export type ScNavApi = {
   installUpdate: () => Promise<import('../electron/services/updater').UpdateState>
   openReleases: () => Promise<void>
   onUpdate: (cb: (state: import('../electron/services/updater').UpdateState) => void) => () => void
+  /** Whether this PC holds the key for approving players' places. */
+  canReview: () => Promise<boolean>
+  review: (step: import('../server/places').Review) => Promise<{ status: number; body: unknown }>
   getSettings: () => Promise<OverlaySettings>
   setSettings: (
     partial: SettingsPatch,

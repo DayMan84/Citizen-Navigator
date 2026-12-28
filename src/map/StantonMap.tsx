@@ -18,11 +18,14 @@ import { hologramFor, LEVSKI_SCALE, StationHologram } from '@/map/stationHologra
 import { SelectionRing } from '@/map/selectionRing'
 import { hasClouds } from '@/map/lushWorld'
 import { ReliefBall } from '@/map/surfaceRelief'
-import { useMyFinds, useOreHeat } from '@/components/OreFinder'
+import { SurveyWatch } from '@/map/surveyWatch'
+import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
+import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
+import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
-import { placePassesFilters } from '@/map/poiFilters'
+import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
 import { UniverseBackdrop } from '@/map/milkyWay'
 import { GatewayNebulae } from '@/map/gatewayNebula'
@@ -69,23 +72,13 @@ const LANDMARK_ON = 0.085
 const LANDMARK_OFF = 0.065
 const SURFACE_ON = 0.34
 const SURFACE_OFF = 0.26
+/** Close enough to tell apart the places around one settlement, typically 2.4 km from the next. Opening a settlement gives 18.7. */
+const CLOSE_ON = 17
+const CLOSE_OFF = 14
 
 function locationHostCandidates(): MapPlace[] {
   const bodies = getRenderableBodies()
   return bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && (b.kind !== 'moon' || b.parentId))
-}
-
-/** Cities, outposts, mines, facilities, comm arrays, and stations. The rest are close-in sites. */
-function isLandmarkPoi(place: MapPlace) {
-  const kind = classifyPoi(place)
-  return (
-    kind === 'city' ||
-    kind === 'outpost' ||
-    kind === 'mining' ||
-    kind === 'facility' ||
-    kind === 'comm' ||
-    kind === 'station'
-  )
 }
 
 /**
@@ -94,26 +87,31 @@ function isLandmarkPoi(place: MapPlace) {
  */
 function useLocationHosts() {
   const { camera } = useThree()
-  const [hosts, setHosts] = useState<{ landmarks: string[]; surface: string[] }>({
+  const [hosts, setHosts] = useState<{ landmarks: string[]; surface: string[]; close: string[] }>({
     landmarks: [],
     surface: [],
+    close: [],
   })
   const prev = useRef('')
   const landOn = useRef(new Set<string>())
   const surfOn = useRef(new Set<string>())
+  const closeOn = useRef(new Set<string>())
   const localKey = `${''}:${''}`
   const localKeyRef = useRef(localKey)
 
-  useFrame(() => {
+  useFrame(({ controls }) => {
+    const target = (controls as { target?: THREE.Vector3 } | null)?.target
     if (localKeyRef.current !== localKey) {
       localKeyRef.current = localKey
       landOn.current = new Set()
       surfOn.current = new Set()
+      closeOn.current = new Set()
     }
     const fov = ((('fov' in camera ? camera.fov : 50) as number) * Math.PI) / 180
     const span = 2 * Math.tan(fov / 2)
     const landmarks: string[] = []
     const surface: string[] = []
+    const close: string[] = []
     const nextLand = new Set<string>()
     const nextSurf = new Set<string>()
     for (const b of locationHostCandidates()) {
@@ -132,21 +130,28 @@ function useLocationHosts() {
         nextSurf.add(b.id)
         surface.push(b.id)
       }
+      // From the ground being looked at, which is further off than the ground below in a slanted view.
+      const onGround = target && target.distanceTo(_nearBody) > R * 0.9 && target.distanceTo(_nearBody) < R * 1.1
+      const reach = Math.max(d - R, onGround ? camera.position.distanceTo(target) : 0, 1e-6)
+      const groundFrac = (R * 2) / (reach * span)
+      if (groundFrac >= (closeOn.current.has(b.id) ? CLOSE_OFF : CLOSE_ON)) close.push(b.id)
     }
     landOn.current = nextLand
     surfOn.current = nextSurf
+    closeOn.current = new Set(close)
     landmarks.sort()
     surface.sort()
-    const key = `${landmarks.join('|')}#${surface.join('|')}`
+    close.sort()
+    const key = `${landmarks.join('|')}#${surface.join('|')}#${close.join('|')}`
     if (key !== prev.current) {
       prev.current = key
-      setHosts({ landmarks, surface })
+      setHosts({ landmarks, surface, close })
     }
   })
   return hosts
 }
 import { estimateMotion, extrapolate, remainingTargets } from '@/nav/liveNav'
-import { inDetailRange, overviewPlanetAt, showLocationName } from './detailRange'
+import { inDetailRange, overviewPlanetAt, showLocationName, thinPlaces } from './detailRange'
 import { PersonalPins, surfacePick } from './PersonalPins'
 import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
@@ -154,6 +159,7 @@ import { Haze } from '@/map/haze'
 import { FramePace } from '@/map/framePace'
 import { useLiveConditions, useTelemetry } from '@/hooks/useTelemetry'
 import { useNavStore } from '@/store/navStore'
+import { usePlaces } from '@/store/placeStore'
 import { useOverlayStore, type RenderStyle } from '@/store/overlayStore'
 import { useTrail } from '@/store/trailStore'
 import { sunPosition } from '@/nav/sun'
@@ -250,6 +256,7 @@ function BodySurface({
   bodyColor,
   kind = 'rocky',
   relief = false,
+  bodyId,
   star = false,
   starColor = '#ffb347',
   starGlow = '#ff9a3c',
@@ -261,6 +268,7 @@ function BodySurface({
   bodyColor: string
   kind?: string
   relief?: boolean
+  bodyId?: string
   star?: boolean
   starColor?: string
   starGlow?: string
@@ -327,7 +335,7 @@ function BodySurface({
     )
   }
   return (
-    <ReliefBall radius={radius} map={map} kind={kind} enabled={relief} />
+    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} />
   )
 }
 
@@ -824,9 +832,10 @@ function PlanetBody({
   const showRelief = useOverlayStore((s) => s.showRelief)
   const live = useLiveConditions(body.id)
   const heat = useOreHeat(body.id)
-  const finds = useMyFinds(body.id)
+  const mine = useMyFinds(body.id)
+  const finds = useOreSpots(body.id)
   const nameColor = heat === undefined ? undefined : heat?.color ?? '#8a949d'
-  const name = heat ? `${body.name}  ·  ${heat.share}%` : body.name
+  const name = heat ? `${body.name}  ·  ${shareLabel(heat)}` : body.name
   const liveName = live ? `${name}  ·  LIVE ${live}` : name
   const lightDir = useMemo(() => starDirection(body), [body])
 
@@ -887,6 +896,7 @@ function PlanetBody({
             bodyColor={body.color}
             kind={texKind}
             relief={showRelief}
+            bodyId={body.id}
           />
         )}
         {body.atmosphere && body.haze && style === 'textured' && showAtmosphere && (
@@ -896,11 +906,12 @@ function PlanetBody({
           <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
         )}
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
+        {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
         {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
       </group>
-      {heat && !heat.zones && finds.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
+      {heat && !heat.zones && mine.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
       {body.atmosphere && style === 'textured' && showAtmosphere && (
         <AtmosphereShell
           radius={Math.max(r, 0.00005)}
@@ -2501,6 +2512,7 @@ function SceneContent() {
 
   const jumpPoints = useMemo(() => (ready ? getJumpPoints() : []), [ready])
 
+  const placesRev = usePlaces((s) => s.rev)
   // System overview: landing-zone stations around planets/moons + deep-space stations.
   const systemMarkers = useMemo(() => {
     if (!ready) return []
@@ -2510,10 +2522,10 @@ function SceneContent() {
       if (!c || (c.kind !== 'planet' && c.kind !== 'moon') || !isOrbitalAroundContainer(p, c)) return false
       return Math.hypot(...poiLocalKm(p, c)) < (c.radiusKm ?? 1) * 3
     })
-    return [...stations, ...getSpacePois().filter((p) => p.qtMarker)].filter((p) =>
+    return [...stations, ...getSpacePois().filter((p) => p.qtMarker || p.fromPlayers)].filter((p) =>
       placePassesFilters(p, poiFilters),
     )
-  }, [ready, poiFilters])
+  }, [ready, poiFilters, placesRev])
 
   // Places appear as their planet or moon grows on screen, then caves once it fills the view.
   const locationHosts = useLocationHosts()
@@ -2524,9 +2536,10 @@ function SceneContent() {
     const seen = new Set<string>()
     const take = (id: string) => {
       const full = surface.has(id)
-      for (const p of getBodyPois(id)) {
-        if (seen.has(p.id) || p.kind === 'orbital-marker') continue
-        if (!placePassesFilters(p, poiFilters)) continue
+      const all = getBodyPois(id)
+      const wanted = all.filter((p) => p.kind !== 'orbital-marker' && placePassesFilters(p, poiFilters))
+      for (const p of thinPlaces(wanted, all.length, locationHosts.close.includes(id))) {
+        if (seen.has(p.id)) continue
         if (!full && !isLandmarkPoi(p)) continue
         if (
           full &&
@@ -2543,7 +2556,7 @@ function SceneContent() {
     for (const id of locationHosts.landmarks) take(id)
     for (const id of locationHosts.surface) take(id)
     return out
-  }, [ready, locationHosts, poiFilters])
+  }, [ready, locationHosts, poiFilters, placesRev])
 
   const bmGroups = useBookmarkStore((s) => s.groups)
   const bmList = useSystemBookmarks()
@@ -2619,6 +2632,7 @@ function SceneContent() {
       ))}
       {showOrbits && <AxisCross />}
       <CameraController bodies={bodies} />
+      <SurveyWatch />
 
       {showOrbits &&
         star &&
@@ -2738,6 +2752,7 @@ function SceneContent() {
       <PlayerTrail />
       <PlayerMarker />
       {ready && <PersonalPins />}
+      {ready && <DangerInSpace />}
       <RouteLine />
       <MeasureLine />
       <OrbitControls

@@ -11,6 +11,7 @@ export type NavPosition = ParsedPosition & { source: 'clipboard' | 'log' }
 
 export type OverlayCommand = 'toggle-chrome' | 'toggle-background' | 'toggle-follow'
   | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset' | 'log-ore' | 'next-ore'
+  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet'
 
 export type CardDrag = { phase: 'start' | 'move' | 'end'; grip: Grip; dx: number; dy: number }
 
@@ -39,6 +40,8 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('update:state', handler)
     return () => { ipcRenderer.removeListener('update:state', handler) }
   },
+  canReview: (): Promise<boolean> => ipcRenderer.invoke('review:can'),
+  review: (step: unknown): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step),
   getSettings: (): Promise<OverlaySettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (partial: SettingsPatch): Promise<OverlaySettings> =>
     ipcRenderer.invoke('settings:set', partial),
