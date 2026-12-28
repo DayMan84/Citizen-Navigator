@@ -70,6 +70,18 @@ The same information in a ring that fits a round cockpit display. At stations an
 
 Fly through a jump point and the card changes to a tunnel, with the system you are heading for and your time inside. The arrival title waits until you are out.
 
+### Finding your way in space
+
+![The flight card in space, with a blue diamond over the waypoint](docs/images/space.jpg)
+
+With a destination set, the disc shows the sky ahead of you while you fly in space. The middle is where you are going, and the blue diamond is your waypoint. Steer until the diamond is in the middle and you will reach it. When it is behind you, an arrow at the edge shows the shorter way round. Once you enter the air of a planet, or come close to the ground of a moon, the card changes back to the view from above.
+
+How closely it follows you depends on what the game shares:
+
+- **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. Up is away from the ground, so fly with your wings level.
+- **In open space** the game shares your speed but not where your nose points. The app finds your course from your last two `/showlocation` readings, so it does not see a turn until you have flown straight for two more. The card says how old the course is. [Auto /showlocation](#automatic-position-updates) keeps it fresh.
+- **Your roll is never shared.** In open space, up on the card is the north of the star system. If you are rolled another way, go by the number of degrees off course: turn, and see whether it falls.
+
 ### In orbit
 
 ![The flight card showing a planet from orbit](docs/images/orbit.jpg)

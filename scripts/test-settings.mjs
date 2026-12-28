@@ -54,7 +54,7 @@ test('mini map previews render both ends of each transition without a live fix',
   const expected = {
     open: ['flight', 'flight'], land: ['flight', 'landed'],
     station: ['flight', 'foot-station'], jump: ['flight', 'quantum'],
-    return: ['quantum', 'flight'], moon: ['quantum', 'flight'], dock: ['quantum', 'space'],
+    return: ['quantum', 'flight'], moon: ['quantum', 'flight'], dock: ['quantum', 'space'], entry: ['space', 'flight'],
     wormhole: ['flight', 'wormhole'], exit: ['wormhole', 'space'],
     fold: ['flight', 'compact'], expand: ['compact', 'flight'],
   }
@@ -68,7 +68,8 @@ test('mini map previews render both ends of each transition without a live fix',
         return 'compact'
       }
       assert.ok(html.includes('game-card-disc'))
-      assert.equal(html.includes('visibility:hidden'), frame.card.mode === 'quantum' || frame.card.mode === 'wormhole')
+      assert.equal(html.includes('visibility:hidden'), frame.card.mode === 'quantum' || frame.card.mode === 'wormhole' || Boolean(frame.card.space))
+      assert.equal(html.includes('card-space-marker'), id === 'entry' && !after)
       return frame.card.mode
     })
     assert.deepEqual(states, expected[id], id)

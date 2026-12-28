@@ -20,6 +20,7 @@ The tests are separate scripts and need no game:
 ```bash
 node scripts/test-navigation.mjs
 node scripts/test-telemetry.mjs
+node scripts/test-space-view.mjs
 ```
 
 The other `scripts/test-*.mjs` files run the same way.
@@ -67,6 +68,7 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - Transparent Electron overlay — drag the title bar, resize the window; position persists
 - Game mode while flying (`Ctrl+Shift+N`): a small flight card with your position, heading, speed, height and distance. Clicks go to the game, and the 3D map stops drawing. Set its corner, size and screen under **Settings → Mini Map → Game mode**, or choose **Move and resize card** there to drag it into place on the screen. **Camera → Map heading** sets which way is up on the card: **Lock map north** turns your icon, **Player north** turns the map and compass around you
 - **Automatic modes**: the flight card's large readouts follow what you are doing. Flying over a world shows heading, speed and height. In space, landed, driving and quantum travel show fuel, hull or ETA. On foot, in a station or in EVA shows food, water and blood oxygen, which stay on this computer. The fourth readout is the distance whenever a destination is set
+- **Space view**: with a destination set and no air or ground close by, the disc shows the sky along the ship's course with the waypoint on it (`src/nav/spaceNav.ts`, `src/components/SpaceView.tsx`). SDK sc-5.0.5 has a compass heading and climb rate near a world, and no pitch, roll or attitude anywhere. Near a world the course is heading plus climb rate, so it is the way the ship travels, not where the nose points. In open space it is the line between two fixes that agree with the distance flown. The view from above returns at an air density of 0.002 kg/m³, or below 3% of the radius (30 km at most). That density is a provisional figure, not yet checked in the game
 - **Quantum destination**: with a quantum destination set in the game, the flight card names it in open space. During a jump, the destination and percentage sit at the centre of a moving star field. On arrival, the planet, moon or station zooms into the disc before the compass and markers fade in. The frame and telemetry stay visible throughout the jump. The card estimates speed from the distance left
 - **Player marker**: the map and flight card mark you with a top-down icon that matches what you are flying, driving or walking. The Gladius, Avenger, Cutlass, Prospector, Constellation and Hercules have their own drawings, and other ships get one by size. Pick a fixed icon, the arrow or a colour under **Settings → Navigation → Player marker**. The icons are original fan art, not taken from game or website models
 - **Easy on the graphics card**: the map draws at about 60 frames a second while the view moves and 30 while it rests, whatever the screen's refresh rate, and not at all in game mode

@@ -37,6 +37,11 @@ export function globalToLocalKm(globalM: Vec3, body: MapPlace, atMs = Date.now()
   return rotateZ(rel, rad)
 }
 
+/** Turns a direction in a body's own frame onto the system's axes. */
+export function directionToGlobal(local: Vec3, body: MapPlace, atMs = Date.now()): Vec3 {
+  return rotateZ(local, bodySpinRad(body, atMs))
+}
+
 /** A point a short way ahead over the ground of someone on `body` facing `heading` (degrees). Null at the poles. */
 export function pointAhead(globalM: Vec3, body: MapPlace, heading: number, atMs = Date.now()): Vec3 | null {
   const at = globalToLocalKm(globalM, body, atMs)

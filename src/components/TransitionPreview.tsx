@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { getBodies } from '@/data/stanton'
+import { lineCourse, type SpaceNav } from '@/nav/spaceNav'
 import { FlightCard, type CardData } from './GameCard'
 
 export const demos = [
   ['open', 'Open mini map'],
   ['land', 'Landing readouts'],
   ['station', 'Station arrival'],
+  ['entry', 'Space to atmosphere'],
   ['jump', 'Quantum departure'],
   ['return', 'Quantum to planet'],
   ['moon', 'Quantum to moon'],
@@ -25,10 +27,17 @@ export function previewFrame(demo: Demo, after: boolean) {
   return { card: sample(demo, after), demo: { folded } }
 }
 
+/** A waypoint a little up and to the right of the way ahead. */
+const ahead: SpaceNav = {
+  name: 'Destination', via: null, toward: [0.17, 0.97, 0.17], course: { ...lineCourse([0, 1, 0], 0)!, source: 'live' },
+  off: 14, onCourse: false, blocker: null,
+}
+
 function sample(demo: Demo, after: boolean): CardData {
   const station = (demo === 'station' || demo === 'dock' || demo === 'exit') && after
   const wormhole = demo === 'wormhole' && after || demo === 'exit' && !after
   const quantum = demo === 'jump' && after || isArrival(demo) && !after
+  const space = demo === 'entry' && !after
   const landed = demo === 'land' && after
   const bodies = getBodies()
   const world = bodies.find(b => b.kind === (demo === 'moon' ? 'moon' : 'planet'))
@@ -36,12 +45,12 @@ function sample(demo: Demo, after: boolean): CardData {
   const body = station || quantum || wormhole ? undefined : world
   const name = demo === 'dock' ? 'Orbital Station' : world?.name ?? 'Destination'
   return {
-    body, player: body ? new Vector3(0, 0, 1) : null, target: null,
+    body, space: space ? ahead : null, now: Date.now(), player: body ? new Vector3(0, 0, 1) : null, target: null,
     wrongMap: null, radar: undefined, sun: null, change: null, heading: 68, unplaced: null, about: false,
     station: station ? { name: 'Orbital Station', model: 'ring' } : null,
     trip: wormhole ? { name: 'Pyro', travelling: true, progress: 0, speed: null, wormhole: { to: 'Pyro', since: Date.now() - (after ? 0 : 92_000) } } : quantum ? { name, travelling: true, progress: 0.46, speed: 24000000 } : null,
     name: quantum ? name : wormhole ? 'Pyro' : undefined,
-    mode: wormhole ? 'wormhole' : quantum ? 'quantum' : station ? (demo === 'dock' || demo === 'exit' ? 'space' : 'foot-station') : landed ? 'landed' : 'flight',
+    mode: wormhole ? 'wormhole' : quantum ? 'quantum' : station ? (demo === 'dock' || demo === 'exit' ? 'space' : 'foot-station') : landed ? 'landed' : space ? 'space' : 'flight',
     position: { state: 'FIXED', text: 'PREVIEW', color: '#7fd3f5' }, signal: 'good',
     rows: wormhole ? [
       { title: 'TIME INSIDE', value: after ? '0:00' : '1:32' }, { title: 'QT FUEL', value: after ? '84' : '64', unit: '%' },

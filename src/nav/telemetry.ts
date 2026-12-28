@@ -143,7 +143,7 @@ class SpaceCourse {
   private flown = 0
   private clock?: number
   private ship?: string
-  private way?: Vec
+  way?: Vec
   /** Share of the distance flown that the estimate may be out by. */
   error = 0
   /** Metres flown since the frame before, for every frame whether or not a position is known. */
@@ -204,6 +204,8 @@ export class Tracker {
   private correction?: number
   private canCompare = false
   get lastCorrection() { return this.correction }
+  /** Direction flown in open space, found at the last measurement. */
+  get spaceWay() { return this.space.way }
   get measuredAt() { return this.anchor || undefined }
   private forgetCalibration() {
     this.errorRate = 0.025
