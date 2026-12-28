@@ -229,8 +229,10 @@ test('bad, large and too many maps are turned down', async () => {
   const s = service()
   for (const head of [{ id: 'x' }, { reporter: 'x' }, { system: 'sol' }, { body: 'a b' }, { items: 0 }, { items: 1e9 }, { note: 'x'.repeat(201) }, { note: 3 }]) assert.equal((await send(s, head)).status, 400, JSON.stringify(head))
   assert.equal((await send(s, {}, '"}<script>')).status, 400)
-  assert.equal((await send(s, {}, `H4sI${'A'.repeat(500_000)}`)).status, 400)
-  assert.equal((await send(s, {}, `H4sI${'A'.repeat(600_000)}`)).status, 413)
+  assert.equal((await send(s, {}, `H4sI${'A'.repeat(299_999)}`)).status, 413)
+  assert.deepEqual((await send(s, {}, `H4sI${'A'.repeat(600_000)}`)).body, { error: 'Too large', max: 300_000 })
+  assert.equal((await send(s, {}, `H4sI${'A'.repeat(299_996)}`)).status, 200)
+  s.sql.exec('DELETE FROM maps')
   assert.equal((await s.post('', 'no line')).status, 400)
   const reporter = ID()
   for (let i = 0; i < 10; i++) assert.equal((await send(s, { reporter })).status, 200)
@@ -288,8 +290,28 @@ test('more than fits is sent in parts', async () => {
   await a.m.submitMap('hurston', 'big')
   const first = a.m.useSharedMaps.getState().mine[0]
   console.log(`${first.items} strokes of 40 points in one go`)
-  assert.ok(first.items >= 1000 && first.items < 6000)
+  assert.ok(first.items >= 1200 && first.items < 2500)
   assert.equal(a.m.unsentOf('hurston').length, 6000 - first.items)
   await until(() => a.m.useSharedMaps.getState().mine[0].state === 'waiting', 'sent')
+  a.m.stop()
+})
+
+test('a map that is too large for the service is cut, and nothing of it is lost', async () => {
+  const s = service(), real = s.fetch, a = await player(s), max = 3000
+  // A service with a lower limit than this copy of the app.
+  s.fetch = async (url, init) => (init?.method === 'POST' && String(url).endsWith('/v1/maps') && init.body.length - init.body.indexOf('\n') > max
+    ? new Response(JSON.stringify({ error: 'Too large', max }), { status: 413 }) : real(url, init))
+  for (let i = 0; i < 100; i++) paint(a.m, { lat: i / 4, lon: i / 2 })
+  a.m.useSurvey.setState({ objectKind: 'pad' })
+  a.m.placeObject(A)
+  const ids = a.m.useSurvey.getState().strokes.hurston.map((v) => v.id)
+  await a.m.submitMap('hurston', 'big')
+  // Cleared at once: what was submitted still has to arrive.
+  a.m.clearSurvey()
+  await until(() => { const { mine } = a.m.useSharedMaps.getState(); return mine.length > 1 && mine.every((m) => m.state === 'waiting') }, 'all parts sent')
+  const rows = s.sql.prepare('SELECT data, note, items FROM maps ORDER BY n').all(), back = await Promise.all(rows.map((r) => a.m.unpack(r.data, 1000)))
+  assert.deepEqual(back.flatMap((p) => p.strokes.map((v) => v.id)), ids, 'in the order they were painted')
+  assert.equal(back.flatMap((p) => p.objects).length, 1)
+  assert.ok(rows.every((r) => r.note === 'big' && r.data.length <= max))
   a.m.stop()
 })

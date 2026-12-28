@@ -33,8 +33,8 @@ export type MapReview =
   | { action: 'remove'; system: string; body: string; layer: number }
 
 export const NOTE_MAX = 200
-/** Letters in the packed data of one layer. A row of the database holds 2 MB, and a request has 10 ms of work. */
-export const DATA_MAX = 500_000
+/** Letters in the packed data of one layer. The free plan gives a request 10 ms of work, and 500,000 letters took 14. */
+export const DATA_MAX = 300_000
 export const ITEMS_MAX = 20_000
 /** One copy of the app can send this many a day. */
 export const PER_DAY = 10
@@ -48,6 +48,8 @@ const MOST_LAYERS = 300
 const REFUSED_MS = 30 * 24 * 3600_000
 const DAY = 24 * 3600_000
 const HEAD_MAX = 2_000
+/** Tells the app what does fit, so that a copy with another limit can send the map in smaller parts. */
+const tooLarge = () => reply(413, { error: 'Too large', max: DATA_MAX })
 
 const SYSTEMS = ['stanton', 'pyro', 'nyx']
 const isBody = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
@@ -55,7 +57,7 @@ const isWorld = (v: { system?: unknown; body?: unknown }) => SYSTEMS.includes(v.
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
 const readNote = (v: unknown) => (typeof v === 'string' && plain(v).length <= NOTE_MAX ? plain(v) : null)
 /** Packed data is gzip written as base64. Its contents are checked by the app, which has to unpack it anyway. */
-const isData = (v: string) => v.length <= DATA_MAX && v.startsWith('H4sI') && /^[A-Za-z0-9+/]+={0,2}$/.test(v)
+const isData = (v: string) => v.startsWith('H4sI') && /^[A-Za-z0-9+/]+={0,2}$/.test(v)
 
 const version = (r: Row): MapVersion => ({ n: Number(r.n), at: Number(r.at), why: r.why as MapVersion['why'], about: Number(r.about), note: String(r.note ?? ''), layers: JSON.parse(String(r.layers)) })
 const live = async (db: Database, system: string, body: string) => {
@@ -152,15 +154,16 @@ export async function handleMaps(request: Request, pathname: string, db: Databas
     return reply(200, { versions: rows.map(version) })
   }
   if (request.method !== 'POST' || more !== undefined) return reply(404, { error: 'Not found' })
-  if (Number(request.headers.get('content-length') ?? 0) > DATA_MAX + HEAD_MAX) return reply(413, { error: 'Too large' })
+  if (Number(request.headers.get('content-length') ?? 0) > DATA_MAX + HEAD_MAX) return tooLarge()
   const text = await request.text()
-  if (text.length > DATA_MAX + HEAD_MAX) return reply(413, { error: 'Too large' })
+  if (text.length > DATA_MAX + HEAD_MAX) return tooLarge()
   // A line about the map and then its data, so that the long part never has to be read as JSON.
   const cut = what === undefined ? text.indexOf('\n') : text.length
   if (cut < 0 || cut > HEAD_MAX) return reply(400, { error: 'Bad map' })
   let head: Record<string, unknown>
   try { head = JSON.parse(text.slice(0, cut)) ?? {} } catch { return reply(400, { error: 'Bad JSON' }) }
 
+  if (what === undefined && text.length - cut - 1 > DATA_MAX) return tooLarge()
   if (what === undefined) return add(db, head, text.slice(cut + 1), now)
   if (what === 'review') {
     if (!(await sameKey(request.headers.get('authorization')?.replace(/^Bearer /, ''), reviewKey))) return reply(403, { error: 'Not allowed' })

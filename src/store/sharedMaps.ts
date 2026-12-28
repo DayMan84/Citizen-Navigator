@@ -34,6 +34,8 @@ const KEY = 'sc-nav-shared-maps-v1'
 const TICK_MS = 5 * 60_000
 /** New maps are rare, and the free service has a daily limit. */
 const FETCH_MS = 6 * 3600_000
+/** Longer layers than this are not read. More than DATA_MAX, which may change. */
+const READ_MAX = 2_000_000
 
 const isLive = (m: LiveMap) => typeof m?.system === 'string' && typeof m.body === 'string' && Number.isInteger(m.n) && Array.isArray(m.layers) && m.layers.every(Number.isInteger)
 function load(): Saved {
@@ -57,7 +59,7 @@ export const liveOf = (body: string) => get().live.find((m) => m.body === body &
 
 async function ask<T>(path: string, body?: string): Promise<T> {
   const res = await fetch(`${SERVICE}/v1/maps${path}`, { ...(body === undefined ? {} : { method: 'POST', body }), signal: AbortSignal.timeout(30_000) })
-  if (!res.ok) throw Object.assign(new Error(`Map service answered ${res.status}`), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(`Map service answered ${res.status}`), { status: res.status, max: res.status === 413 ? ((await res.json().catch(() => null)) as { max?: number } | null)?.max : undefined })
   return res.json() as Promise<T>
 }
 const post = <T>(path: string, body: object) => ask<T>(path, JSON.stringify({ ...body, reporter: get().reporter }))
@@ -68,7 +70,7 @@ async function layer(n: number, radiusKm: number): Promise<Painted> {
   let data = await readLayer(n).catch(() => undefined)
   if (data === undefined) {
     ({ data } = await ask<{ data: string }>(`/layer/${n}`))
-    if (typeof data !== 'string' || data.length > DATA_MAX) data = ''
+    if (typeof data !== 'string' || data.length > READ_MAX) data = ''
     await keepLayer(n, data).catch(() => {})
   }
   return (await unpack(data, radiusKm)) ?? { strokes: [], objects: [] }
@@ -161,13 +163,15 @@ export async function submitMap(body: string, note: string): Promise<boolean> {
   if (!radiusKm || !all.length) return false
   let part = all.slice(0, ITEMS_MAX), data = ''
   for (;;) {
+    let fits = 0.5
     const strokes = part.filter(isStroke)
     if (workOf(strokes, radiusKm) <= WORK_MAX) {
       data = await pack({ strokes, objects: part.filter((v): v is SurveyObject => !isStroke(v)) })
       if (data.length <= DATA_MAX) break
+      fits = Math.min(0.95, (DATA_MAX / data.length) * 0.97)
     }
     if (part.length === 1) { hint('One of these strokes is too large to send.'); return false }
-    part = part.slice(0, Math.ceil(part.length / 2))
+    part = part.slice(0, Math.max(1, Math.floor(part.length * fits)))
   }
   const own: SentMap = { id: crypto.randomUUID(), system: systemNow(), body, note, items: part.length, state: 'unsent' }, marks = part.map(mark)
   try { await keepSent({ id: own.id, data, marks }) } catch { hint('Could not save: storage is full'); return false }
@@ -195,11 +199,27 @@ function forget(id: string) {
 }
 const setState = (id: string, state: SentMap['state']) => save({ mine: get().mine.map((m) => (m.id === id ? { ...m, state } : m)) })
 
+/** Cuts a map that was too large for the service into parts, in the order they were painted. Null when it can't be cut. */
+async function split(own: SentMap, data: string, max: number): Promise<SentMap[] | null> {
+  const all = await unpack(data, Infinity), items = all ? [...all.strokes, ...all.objects] : []
+  const size = Math.min(Math.floor((items.length * max * 0.9) / data.length), Math.ceil(items.length / 2))
+  if (items.length < 2 || !(size >= 1)) return null
+  const parts: SentMap[] = []
+  for (let i = 0; i < items.length; i += size) {
+    const part = items.slice(i, i + size), id = crypto.randomUUID(), marks = part.map(mark)
+    await keepSent({ id, data: await pack({ strokes: part.filter(isStroke), objects: part.filter((v): v is SurveyObject => !isStroke(v)) }), marks })
+    sent.set(id, new Set(marks))
+    parts.push({ ...own, id, items: part.length, state: 'unsent' })
+  }
+  return parts
+}
+
 let fetched = 0
 let busy: Promise<void> | null = null
 /** Sends what is waiting to go, and now and then asks which maps there are. */
 export function syncMaps(force = false): Promise<void> {
   if (!SERVICE) return Promise.resolve()
+  let again = false
   return (busy ??= (async () => {
     const todo = get().mine.filter((m) => m.state === 'unsent').reverse(), rows = todo.length ? new Map((await readSent()).map((r) => [r.id, r])) : null
     // A service that has no maps yet answers 400 to a map, as if the map were bad. This throws then, and it stays unsent.
@@ -214,7 +234,18 @@ export function syncMaps(force = false): Promise<void> {
         setState(own.id, 'waiting')
         hint('Map sent for approval')
       } catch (err) {
-        const { status } = err as { status?: number }
+        const { status, max } = err as { status?: number; max?: number }
+        if (status === 413) {
+          const parts = await split({ ...own, state: 'unsent' }, row.data, max && max > 0 ? max : row.data.length / 2)
+          // The newest comes first in the list, and the oldest is sent first. Taken back in the meantime, there is nothing to replace.
+          if (parts) {
+            save({ mine: get().mine.flatMap((m) => (m.id === own.id ? [...parts].reverse() : [m])) })
+            forget(own.id)
+            hint(`This map is sent in ${parts.length} parts`)
+            again = true
+            break
+          }
+        }
         if (status === 400 || status === 413) setState(own.id, 'refused')
         if (status === 429) hint('The service takes no more maps today. Yours will be sent later.')
         if (status === 507) hint('The shared maps are full, so yours could not be sent.')
@@ -229,7 +260,7 @@ export function syncMaps(force = false): Promise<void> {
     // Refused maps are forgotten after a while.
     save({ live, ...(states ? { mine: get().mine.map((m) => (m.state === 'waiting' ? { ...m, state: states.get(m.id) ?? 'refused' } : m)) } : {}) })
     showAll()
-  })().catch((err) => console.warn('Shared maps not loaded', err)).finally(() => { busy = null }))
+  })().catch((err) => console.warn('Shared maps not loaded', err)).finally(() => { busy = null; if (again) void syncMaps() }))
 }
 
 // ---------------------------------------------------------------- the owner's decisions
