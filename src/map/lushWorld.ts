@@ -85,7 +85,7 @@ const SNOW = hex('#f2f0ea')
  * Paints a map a few rows at a time, so the map stays responsive while it fills in.
  * `start` is the flat colour shown until it is ready.
  */
-function paint(start: string, width: number, height: number, pixel: (x: number, y: number, z: number, out: Uint8ClampedArray, i: number) => void) {
+export function paint(start: string, width: number, height: number, pixel: (x: number, y: number, z: number, out: Uint8ClampedArray, i: number) => void) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
