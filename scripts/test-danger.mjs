@@ -20,7 +20,7 @@ const run = (code, localStorage, fetch) => {
   new Function('module', 'exports', 'require', 'localStorage', 'fetch', code)(mod, mod.exports, createRequire(import.meta.url), localStorage, fetch)
   return mod.exports
 }
-const APP = `export * from './src/store/dangerStore'; export * from './src/nav/danger'; export * from './server/rules'
+const APP = `export * from './src/store/dangerStore'; export * from './src/store/holdStore'; export * from './src/nav/danger'; export * from './server/rules'
   export { patches } from './src/map/dangerZones'; export { toGlobe } from './src/nav/globeView'
   export { useNavStore } from './src/store/navStore'; export { useOverlayStore } from './src/store/overlayStore'
   export { loadSystemDump, getBody, getBodies, getAllPlaces } from './src/data/stanton'; export { localKmToGlobal, currentGlobalPosition } from './src/nav/frames'`
@@ -44,13 +44,17 @@ function service() {
   }
   return s
 }
-const settle = () => new Promise((r) => setTimeout(r, 40))
+const quiet = () => new Promise((r) => setTimeout(r, 40))
+/** Every copy of the app in a test, so that settling also ends the time to cancel. */
+const copies = []
+const settle = () => { copies.forEach((m) => m.releaseAll()); return quiet() }
 async function player(remote) {
   const store = new Map()
   const local = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const load = () => run(remote ? connected : alone, local, async (url, init) => String(url).startsWith('/data')
     ? { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'public', String(url).split('?')[0]), 'utf8')) } : remote.fetch(url, init))
   const m = load()
+  copies.push(m)
   await m.loadSystemDump('stanton')
   const stop = m.startDanger()
   let clock = Date.now() - 1000
@@ -280,6 +284,52 @@ test('a name can be added without the service, corrected once shared, and not by
   const logged = { ...report, id: id(), km: [900, 0, 0], killer: 'Log_Pilot' }
   await post('/v1/reports', { report: logged })
   assert.equal((await post('/v1/name', { id: logged.id, killer: 'Other' }))[0], 409, 'the log stands')
+})
+test('a report can be cancelled before anyone else sees it, and goes out when nobody does', async () => {
+  const s = service()
+  const a = await player(s)
+  const posts = () => s.sent.length
+  await a.stand('hurston', 0)
+  a.reportHere('pvp')
+  await quiet(); await a.sync()
+  assert.equal(posts(), 0, 'held, also from the regular exchange')
+  const [held] = a.useHolds.getState().items
+  assert.deepEqual([held.text, held.shared, held.until - Date.now() > 9000], ['PvP report', true, true])
+  a.cancelHold(held.id)
+  await quiet(); await a.sync()
+  assert.deepEqual([posts(), a.state().areas.length, a.state().naming, a.useHolds.getState().items.length], [0, 0, null, 0])
+  a.reportHere('griefing')
+  assert.equal(a.state().areas.length, 1, 'a cancelled report does not count as a repeat')
+  await a.nameAttacker('Bad_Pilot')
+  await settle()
+  assert.equal(posts(), 1, 'the name goes along with it')
+  assert.deepEqual([a.state().areas[0].kind, a.state().areas[0].killer, a.state().areas[0].typed], ['griefing', 'Bad_Pilot', true])
+  a.onDeath('Some_Pilot', await a.stand('hurston', 400))
+  assert.match(a.useHolds.getState().items[0].text, /on Some_Pilot/)
+  a.cancelHold(a.useHolds.getState().items[0].id)
+  await quiet()
+  assert.deepEqual([posts(), a.state().offenders.length], [1, 1], 'nobody is blamed for a cancelled one')
+  a.stop()
+})
+test('cancelling works while a report waits for a position, and while it is on its way', async () => {
+  const s = service()
+  const [a, b] = [await player(s), await player(s)]
+  a.reportHere('pvp')
+  const [wait] = a.useHolds.getState().items
+  assert.equal(wait.waiting, true)
+  assert.equal(a.cancellable([wait], true), undefined, 'a question on screen keeps its key')
+  assert.equal(a.cancellable([wait], false), wait)
+  a.cancelHold(wait.id)
+  await a.stand('hurston', 0)
+  assert.equal(a.state().areas.length, 0)
+  a.reportHere('pvp')
+  const { id } = a.state().naming
+  a.releaseAll()
+  await a.undoReport(id)
+  await quiet(); await b.sync()
+  assert.equal(s.sent.length, 2, 'it had left, so it is taken back')
+  assert.deepEqual([a.state().areas.length, b.state().areas.length], [0, 0])
+  a.stop(); b.stop()
 })
 test('a report made offline is sent later, and turning sharing off keeps it here', async () => {
   const s = service()

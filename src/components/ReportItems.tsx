@@ -59,7 +59,7 @@ export function ReportItems({ place, surface, onPickOre, run }: {
 }
 
 /** Second step of an ore find: which ore. Lists what the wiki has for the world, or every ore where it has nothing. */
-export function OrePicker({ surface, onBack, run }: { surface: SurfacePick; onBack: () => void; run: (fn: () => void) => () => void }) {
+export function OrePicker({ surface, onBack, onCancel, run }: { surface: SurfacePick; onBack: () => void; onCancel: () => void; run: (fn: () => void) => () => void }) {
   const data = useOres()
   const system = useSystemStore((s) => s.systemId)
   const chosen = useOverlayStore((s) => s.ore)
@@ -88,6 +88,7 @@ export function OrePicker({ surface, onBack, run }: { surface: SurfacePick; onBa
         )
       })}
       {!list.length && <small>No such ore on this world.</small>}
+      <button type="button" className="ovl-chip" onClick={onCancel}>Cancel</button>
     </div>
   )
 }

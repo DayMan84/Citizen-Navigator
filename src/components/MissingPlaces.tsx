@@ -62,14 +62,14 @@ function Editor({ draft }: { draft: NonNullable<ReturnType<typeof usePlaces.getS
   return (
     <dialog ref={dialog} className="pin-editor" onCancel={closeDraft} aria-label="Submit a missing location">
       <form className="pins" onSubmit={(e) => { e.preventDefault(); setError(submit(words) ?? '') }}>
-        <header><strong>Submit a missing location</strong><button type="button" onClick={closeDraft}>Cancel</button></header>
+        <header><strong>Submit a missing location</strong></header>
         <small>{where(draft)}<br />{SOURCE[draft.source]} · {new Date(draft.at).toLocaleString()}</small>
         <Doubts place={{ ...draft, ...words }} />
         {draft.source !== 'map' && Date.now() - draft.at > 30_000 && <b>This position is not fresh. If you have moved, cancel and use /showlocation again.</b>}
         <Words value={words} onChange={setWords} />
         <small>The name, notes and position are sent for approval. Your player name is not. If it is approved, everyone sees the place on their map.</small>
         {error && <b role="alert">{error}</b>}
-        <div className="pin-actions"><button type="submit" className="pin-primary">Send for approval</button></div>
+        <div className="pin-actions"><button type="submit" className="pin-primary">Send for approval</button><button type="button" onClick={closeDraft}>Cancel</button></div>
       </form>
     </dialog>
   )

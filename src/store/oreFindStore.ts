@@ -5,6 +5,7 @@ import { loadOres, oresAt, useOres, type Ore, type OreData } from '@/data/ores'
 import { isSystemId, type SystemId } from '@/data/systems'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { trackPointFor } from '@/nav/liveNav'
+import { HOLD_MS, dropHold, hold } from '@/store/holdStore'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -111,9 +112,23 @@ function add(data: OreData, ore: Ore, fix: { containerId: string | null; localKm
     ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours),
     ...(share ? { sent: false } : {}),
   }
-  if (save([...finds, find])) {
+  // Held before it is saved, because saving sends whatever is not held.
+  hold({ id: find.id!, text: `${ore.name} find`, until: Date.now() + HOLD_MS, shared: share, cancel: () => dropFind(find.id!) })
+  if (!save([...finds, find])) dropHold(find.id!)
+  else {
     say(`${ore.name} logged · ${here.length + 1} on ${body.name}`, true)
   }
+}
+
+function dropFind(id: string) {
+  if (save(useOreFinds.getState().finds.filter((f) => f.id !== id))) say('Ore find cancelled', true)
+}
+
+/** The hold of a press that still needs a position. */
+const WAITING = 'ore-position'
+function stopWaiting() {
+  dropHold(WAITING)
+  useOreFinds.setState({ waiting: null })
 }
 
 /** Save the chosen ore at the player's position. */
@@ -131,6 +146,7 @@ export async function logOre(now = Date.now()) {
   if (fix) return add(data, ore, fix)
   useOreFinds.setState({ waiting: { ore: ore.name, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
+  hold({ id: WAITING, text: `${ore.name} find needs /showlocation`, until: now + WAIT_MS, waiting: true, cancel: () => { stopWaiting(); say('Ore find cancelled', true) } }, now)
 }
 
 /** Save an ore at a spot picked on the map, and show that ore. */
@@ -140,7 +156,7 @@ export async function logOreAt(name: string, pick: { bodyId: string; localKm: Ve
   if (!data || !ore) return say('The ore list did not load')
   useOverlayStore.getState().set({ ore: name, oreMap: true })
   // A press still waiting for a position was for something else.
-  useOreFinds.setState({ waiting: null })
+  stopWaiting()
   add(data, ore, { containerId: pick.bodyId, localKm: pick.localKm, at: pick.at, accuracyM: pick.accuracyM }, true)
 }
 
@@ -159,7 +175,7 @@ export async function nextOre() {
   const next = list[(list.indexOf(name) + 1) % list.length]
   set({ ore: next, oreMap: true })
   // A press still waiting was for the ore before.
-  useOreFinds.setState({ waiting: null })
+  stopWaiting()
   say(`Ore: ${next}`, true)
 }
 
@@ -167,10 +183,15 @@ export function undoFind() {
   const { finds } = useOreFinds.getState()
   const last = finds.at(-1)
   if (last && save(finds.slice(0, -1))) say(`Removed the last ${last.ore}`, true)
+  // Only now: a find that is no longer held may be sent at once.
+  if (last?.id) dropHold(last.id)
 }
 
 export function clearFinds(ore: string) {
-  return save(useOreFinds.getState().finds.filter((f) => f.ore !== ore))
+  const { finds } = useOreFinds.getState()
+  const saved = save(finds.filter((f) => f.ore !== ore))
+  for (const f of finds) if (f.ore === ore && f.id) dropHold(f.id)
+  return saved
 }
 
 /** Finishes a waiting press when a position arrives, until the returned function is called. */
@@ -179,10 +200,10 @@ export function startOreFinds() {
     const { waiting } = useOreFinds.getState()
     if (!waiting || !s.player || s.player === prev.player) return
     const now = Date.now()
-    if (now - waiting.at > WAIT_MS) return useOreFinds.setState({ waiting: null })
+    if (now - waiting.at > WAIT_MS) return stopWaiting()
     const fix = spot(s.player, now)
     if (!fix || s.player.at < waiting.at) return
-    useOreFinds.setState({ waiting: null })
+    stopWaiting()
     void loadOres().then((data) => {
       const ore = data.ores.find((o) => o.name === waiting.ore)
       if (ore) add(data, ore, fix)

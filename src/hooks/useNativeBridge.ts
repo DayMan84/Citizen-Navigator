@@ -3,8 +3,9 @@ import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
+import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
-import { answer, onDeath, onSeen, reportHere } from '@/store/dangerStore'
+import { answer, onDeath, onSeen, reportHere, useDanger } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -141,7 +142,13 @@ export function useNativeBridge() {
         else if (command === 'report-pvp') void reportHere('pvp')
         else if (command === 'report-griefing') void reportHere('griefing')
         else if (command === 'area-active') void answer(true)
-        else if (command === 'area-quiet') void answer(false)
+        else if (command === 'area-quiet') {
+          // The same key is "no" to a report just made.
+          const { sighting, alert } = useDanger.getState()
+          const held = cancellable(useHolds.getState().items, !sighting && Boolean(alert?.ask))
+          if (held) cancelHold(held.id)
+          else void answer(false)
+        }
         else if (command === 'toggle-follow') {
           overlay.toggle('followPlayer')
           setHint(useOverlayStore.getState().followPlayer ? 'Following player' : 'Follow off')

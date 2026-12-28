@@ -23,7 +23,7 @@ const run = (code, localStorage, fetch) => {
   return mod.exports
 }
 const [app, server, watcher] = await Promise.all([
-  bundle(`export * from './src/store/oreFindStore'; export * from './src/store/sharedOreStore'; export * from './src/nav/findHeat'; export * from './server/ores'
+  bundle(`export * from './src/store/oreFindStore'; export * from './src/store/holdStore'; export * from './src/store/sharedOreStore'; export * from './src/nav/findHeat'; export * from './server/ores'
     export { useNavStore } from './src/store/navStore'; export { useOverlayStore } from './src/store/overlayStore'; export { useSystemStore } from './src/store/systemStore'
     export { loadSystemDump, getBody } from './src/data/stanton'; export { localKmToGlobal } from './src/nav/frames'; export { useDanger } from './src/store/dangerStore'`,
   { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }),
@@ -46,13 +46,17 @@ function service() {
   s.stale = () => sql.exec('UPDATE ore_map SET built = 0')
   return s
 }
-const settle = () => new Promise((r) => setTimeout(r, 60))
+const quiet = () => new Promise((r) => setTimeout(r, 60))
+/** Every copy of the app in a test, so that settling also ends the time to cancel. */
+const copies = []
+const settle = () => { copies.forEach((m) => m.releaseAll()); return quiet() }
 async function player(remote, system = 'stanton') {
   const store = new Map()
   const local = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const load = () => run(app, local, async (url, init) => String(url).startsWith('/data')
     ? { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'public', String(url).split('?')[0]), 'utf8')) } : remote.fetch(url, init))
   const m = load()
+  copies.push(m)
   await m.loadSystemDump(system)
   if (system !== 'stanton') m.useSystemStore.setState({ systemId: system })
   m.useOverlayStore.getState().set({ ore: 'Quantainium', oreMap: true })
@@ -133,6 +137,35 @@ test('taking a find back removes it for everyone, also after being offline', asy
   await a.syncOres()
   assert.equal(s.sql.prepare('SELECT COUNT(*) n FROM ore_finds').get().n, 0)
   assert.equal(a.useSharedOres.getState().gone.length, 0)
+  a.stop()
+})
+test('a find can be cancelled, undone or cleared before it is sent', async () => {
+  const s = service()
+  const a = await player(s)
+  const at = () => a.useNavStore.getState().player
+  await a.log('aberdeen', 20)
+  const posts = () => s.asked.filter((q) => q.startsWith('POST')).length
+  assert.equal(posts(), 1)
+  const body = a.getBody('aberdeen')
+  const pick = (x) => a.logOreAt('Quantainium', { bodyId: 'aberdeen', localKm: [x, 0, 80], at: Date.now(), accuracyM: 10 })
+  for (const back of [() => a.cancelHold(a.useHolds.getState().items[0].id), () => a.undoFind()]) {
+    await pick(-body.radiusKm)
+    assert.equal(a.finds().length, 2)
+    await quiet(); await a.syncOres()
+    back()
+    await quiet(); await a.syncOres()
+    assert.deepEqual([posts(), a.finds().length, a.useHolds.getState().items.length], [1, 1, 0])
+  }
+  await pick(-body.radiusKm)
+  a.clearFinds('Quantainium')
+  await settle()
+  assert.equal(s.asked.filter((q) => q === 'POST /v1/ores').length, 1, 'only the first was ever sent')
+  a.useNavStore.getState().setPlayer({ ...at(), at: Date.now() - 60_000 })
+  await a.logOre()
+  const [wait] = a.useHolds.getState().items
+  assert.equal(wait.waiting, true)
+  a.cancelHold(wait.id)
+  assert.equal(a.useOreFinds.getState().waiting, null)
   a.stop()
 })
 test('Nyx I takes finds, which wait off the map until its turning is known', async () => {

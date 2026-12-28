@@ -36,7 +36,7 @@ import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { DangerPanel } from '@/components/DangerPanel'
-import { MapDanger } from '@/components/DangerAlert'
+import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
@@ -173,6 +173,7 @@ export default function App() {
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
           {interactive && <MapDanger />}
+          {interactive && <MapHolds />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && canEnterOrbit && (

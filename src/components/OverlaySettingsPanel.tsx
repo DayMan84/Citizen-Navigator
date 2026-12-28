@@ -242,7 +242,7 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   reportPvp: 'Report PvP here',
   reportGriefing: 'Report griefing here',
   areaActive: 'Reported area: still there',
-  areaQuiet: 'Reported area: not there',
+  areaQuiet: 'Reported area: not there / cancel a report',
   showLocation: 'Paste /showlocation in chat',
 }
 

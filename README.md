@@ -165,13 +165,15 @@ If the game does not say what zone you are in, no icon is shown. Turn them on or
 
 Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The app needs to know your position, so send `/showlocation` first or follow your flight with telemetry. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
 
+**To cancel**, choose **Cancel** on the map or press `Ctrl+Alt+N` within 10 seconds. The report is only sent after that, so nobody else sees a cancelled one. This works the same for ore finds and for reports the app makes from the game log.
+
 When you come within 75 km of a reported area, a warning flashes red. Inside the area it asks whether the trouble is still there. Answer with `Ctrl+Alt+Y` for yes or `Ctrl+Alt+N` for no:
 
 - One **no** turns the area yellow.
 - A **no** from a second player removes it.
 - A **yes** makes it red again. Without any news, an area goes after 24 hours.
 
-After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or skip it. You have 30 minutes to add a name.
+After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or choose **Skip name** to keep the report without one. **Cancel report** removes the whole report. You have 30 minutes to add a name.
 
 When the game log says another player killed you, the app reports it for you and counts it against that player. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
 
@@ -244,6 +246,7 @@ The app draws simple planets at first. Under **Settings → Map → Optional dow
 | `Ctrl+Alt+P` | Report PvP where you are |
 | `Ctrl+Alt+G` | Report griefing where you are |
 | `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Answer whether an attack is still going on |
+| `Ctrl+Alt+N` | Cancel the report or ore find you just made |
 
 Change them under **Settings → Hotkeys**.
 

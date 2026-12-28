@@ -3510,6 +3510,10 @@ button.ark-system-title:hover {
 .map-danger > div { display: flex; gap: 8px; align-items: center; }
 .map-danger-name { border-width: 1px; }
 .map-danger-name input { width: 170px; padding: 5px 8px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line); color: var(--text); font: inherit; }
+.map-danger-name small { opacity: 0.75; }
+.map-danger-name button { white-space: nowrap; }
+.map-holds { position: absolute; bottom: 54px; left: 50%; z-index: 70; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; max-width: 90%; }
+.map-hold { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: rgba(2, 12, 24, 0.96); border: 1px solid var(--accent); color: var(--text); font: 500 13px/1.35 var(--font-body); }
 .danger-actions { margin: 8px 0; }
 .danger-players { display: grid; gap: 3px; margin: 8px 0; font: 500 12px/1.4 var(--font-body); }
 

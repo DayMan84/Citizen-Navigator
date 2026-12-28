@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { SERVICE } from '@/store/dangerStore'
+import { isHeld, useHolds } from '@/store/holdStore'
 import { useFindsAt, useOreFinds, markFinds, usePatch, type OreFind } from '@/store/oreFindStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -50,7 +51,7 @@ async function call(path: string, body?: object) {
   return res.json() as Promise<unknown>
 }
 
-const waiting = () => useOreFinds.getState().finds.filter((f) => f.sent === false && f.id)
+const waiting = () => useOreFinds.getState().finds.filter((f) => f.sent === false && f.id && !isHeld(f.id))
 
 async function send() {
   while (useSharedOres.getState().gone.length) {
@@ -100,7 +101,9 @@ export function syncOres(): Promise<void> {
         console.warn('Ore finds of other players not loaded', err)
       }
     } while (again)
-  })().finally(() => { busy = null })
+    // In the same step as the last look at `again`, so that no request falls between the two.
+    busy = null
+  })()
   return busy
 }
 
@@ -114,6 +117,10 @@ export function startSharedOres() {
       const gone = prev.finds.filter((f) => f.id && typeof f.sent === 'number' && !kept.has(f.id)).map((f) => f.id!)
       if (gone.length) update({ gone: [...useSharedOres.getState().gone, ...gone] })
       if (gone.length || s.finds.length > prev.finds.length) void syncOres()
+    }),
+    // Nobody cancelled in time.
+    useHolds.subscribe((s, prev) => {
+      if (s.items.length < prev.items.length && waiting().length) void syncOres()
     }),
     useOverlayStore.subscribe((s, prev) => {
       if ((s.oreMap && !prev.oreMap) || (s.sharedOres && !prev.sharedOres) || (s.shareOres && !prev.shareOres)) void syncOres()

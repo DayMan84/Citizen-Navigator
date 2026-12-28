@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { DANGER, record } from '@/nav/danger'
 import { DISC } from '@/nav/globeView'
-import { answer, nameAttacker, skipName, useDanger } from '@/store/dangerStore'
+import { answer, nameAttacker, skipName, undoReport, useDanger } from '@/store/dangerStore'
+import { cancelHold, cancellable, useHolds, type Hold } from '@/store/holdStore'
 import { useNavStore } from '@/store/navStore'
 
 type Shown = { key: string; colour: string; title: string; lines: string[]; ask: boolean }
@@ -25,11 +26,64 @@ function useAnswerKeys() {
   return keys
 }
 
+const isAsking = (shown: Shown | null) => Boolean(shown?.ask)
+
+/** The report the shortcut would cancel now. */
+export function useCancellable() {
+  const items = useHolds((s) => s.items)
+  return cancellable(items, isAsking(useDangerAlert()))
+}
+
+/** When a held report goes out, counting down. */
+function useLeft(item: Hold | undefined) {
+  const [now, setNow] = useState(Date.now)
+  const id = item && !item.waiting ? item.id : undefined
+  useEffect(() => {
+    if (!id) return
+    setNow(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(tick)
+  }, [id])
+  if (!item || item.waiting) return ''
+  return `${item.shared ? 'sends' : 'saves'} in ${Math.max(1, Math.min(10, Math.ceil((item.until - now) / 1000)))} s`
+}
+
+/** A report that can still be cancelled, on the flight card. Clicks go to the game there, so it names the shortcut. */
+function CardHold({ item, cancelKey }: { item: Hold; cancelKey?: string }) {
+  const left = useLeft(item)
+  const lines = [[item.text, left].filter(Boolean).join(' · '), ...(cancelKey ? [`${cancelKey} cancels`] : [])]
+  const height = 12 + lines.length * 19
+  return (
+    <g className="card-danger-note">
+      <rect x={DISC.x - 146} y={DISC.y - 86 - height} width={292} height={height} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke="#8aeaff" strokeOpacity={0.8} />
+      {lines.map((line, i) => <text key={i} x={DISC.x} y={DISC.y - 86 - height + 20 + i * 19} textAnchor="middle" fontSize={14} fontWeight={600} fill={i ? '#8aeaff' : '#fff'} {...fit(line)}>{line}</text>)}
+    </g>
+  )
+}
+
+/** Every report that can still be cancelled, over the full map. */
+export function MapHolds() {
+  const items = useHolds((s) => s.items)
+  return items.length > 0 && <div className="map-holds">{items.map((item) => <MapHold key={item.id} item={item} />)}</div>
+}
+function MapHold({ item }: { item: Hold }) {
+  const left = useLeft(item)
+  return (
+    <div className="map-hold">
+      <span role="status">{item.text}</span>
+      {left && <span>{left}</span>}
+      <button type="button" className="ovl-chip" onClick={() => cancelHold(item.id)}>Cancel</button>
+    </div>
+  )
+}
+
 /** Warning on the flight card, in the card's own units. It flashes briefly, then stays still while it asks. */
 export function CardDanger() {
   const shown = useDangerAlert()
   const note = useDanger((s) => s.note)
   const keys = useAnswerKeys()
+  const held = useCancellable()
+  if (held && (!held.waiting || !shown)) return <CardHold item={held} cancelKey={keys.no} />
   if (!shown) return note && <CardNote {...note} />
   const { key, colour, title, lines, ask } = shown
   const rows = [...lines, ...(ask ? ['Still there?'] : [])]
@@ -66,8 +120,10 @@ export function MapDanger() {
   const shown = useDangerAlert()
   const note = useDanger((s) => s.note)
   const naming = useDanger((s) => s.naming)
-  if (!shown && naming) return <NameAttacker key={naming.id} kind={naming.kind} />
-  if (!shown) return note && <div className="map-danger-note" data-good={note.good} role="status">{note.text}</div>
+  const waiting = useDanger((s) => s.waiting)
+  if (!shown && naming) return <NameAttacker key={naming.id} id={naming.id} kind={naming.kind} />
+  // While a report waits for a position, its Cancel button says so.
+  if (!shown) return note && !waiting && <div className="map-danger-note" data-good={note.good} role="status">{note.text}</div>
   return (
     <div key={shown.key} className="map-danger" role="alert" style={{ borderColor: shown.colour }}>
       <i className="danger-flash" style={{ background: shown.colour }} />
@@ -85,7 +141,7 @@ export function MapDanger() {
 }
 
 /** Asks who did it after a report by hand. Shown on the map, because the flight card can't be typed into. */
-function NameAttacker({ kind }: { kind: 'pvp' | 'griefing' }) {
+function NameAttacker({ id, kind }: { id: string; kind: 'pvp' | 'griefing' }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const note = useDanger((s) => s.note)
@@ -94,16 +150,23 @@ function NameAttacker({ kind }: { kind: 'pvp' | 'griefing' }) {
     setBusy(true)
     if (!(await nameAttacker(name))) setBusy(false)
   }
+  const drop = async () => {
+    setBusy(true)
+    await undoReport(id)
+    setBusy(false)
+  }
   return (
     <form className="map-danger map-danger-name" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <strong>{kind === 'pvp' ? 'PvP reported' : 'Griefing reported'}</strong>
+      <strong>{kind === 'pvp' ? 'PvP report' : 'Griefing report'}</strong>
       <label htmlFor="attacker">Who did it? Leave it out if you are not sure.</label>
       <div>
         <input id="attacker" value={name} onChange={(e) => setName(e.target.value)} placeholder="Player name" maxLength={60} list="attackers" autoComplete="off" spellCheck={false} />
         <datalist id="attackers">{offenders.slice(0, 200).map((o) => <option key={o.handle} value={o.handle} />)}</datalist>
         <button type="submit" className="ovl-chip" disabled={busy || !name.trim()}>Add</button>
-        <button type="button" className="ovl-chip" onClick={skipName}>Skip</button>
+        <button type="button" className="ovl-chip" onClick={skipName}>Skip name</button>
+        <button type="button" className="ovl-chip" disabled={busy} onClick={() => void drop()}>Cancel report</button>
       </div>
+      <small>Skip name keeps the report. Cancel report removes it for everyone.</small>
       {note && !note.good && <span role="status">{note.text}</span>}
     </form>
   )

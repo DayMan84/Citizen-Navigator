@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { areasNear, describe, LEFT_KM, sampleOf, SPOT_MS, spotOf, type Sample } from '@/nav/danger'
+import { HOLD_MS, dropHold, hold, isHeld } from '@/store/holdStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -119,26 +120,45 @@ async function call(path: string, body?: object): Promise<Snapshot> {
   }
 }
 
+/** Reports on their way to the service. One taken back meanwhile has to arrive first. */
+const sending = new Map<string, Promise<unknown>>()
+
+/** Sends one report. Undefined when the service refused it. */
+async function send(a: Own) {
+  let shared: Snapshot
+  try {
+    shared = await call('/v1/reports', { report: readReport(a) })
+  } catch (err) {
+    // Refused, so sending it again would not help. It stays on this computer.
+    if (![400, 429].includes((err as { status?: number }).status ?? 0)) throw err
+    update({ own: useDanger.getState().own.map((o) => (o.id === a.id ? { ...o, sent: undefined } : o)) })
+    say('The report service did not take this report')
+    return
+  }
+  // Named while the report was on its way.
+  const { killer } = useDanger.getState().own.find((o) => o.id === a.id) ?? {}
+  if (killer && !shared.areas.find((o) => o.id === a.id)?.killer) shared = await call('/v1/name', { id: a.id, killer })
+  update({ shared, own: useDanger.getState().own.filter((o) => o.id !== a.id) })
+  return shared
+}
+
 /** Sends what is waiting, then fetches everyone's reports. */
 export async function sync() {
   if (!SERVICE) return
   try {
     let shared: Snapshot | undefined
     if (sharing()) {
-      for (const a of useDanger.getState().own.filter((o) => o.sent === false)) {
+      for (const { id } of useDanger.getState().own.filter((o) => o.sent === false && !isHeld(o.id))) {
+        // It may have been taken back, named or sent while the one before it was on its way.
+        const a = useDanger.getState().own.find((o) => o.id === id)
+        if (!a || sending.has(id)) continue
+        const job = send(a)
+        sending.set(id, job)
         try {
-          shared = await call('/v1/reports', { report: readReport(a) })
-        } catch (err) {
-          // Refused, so sending it again would not help. It stays on this computer.
-          if (![400, 429].includes((err as { status?: number }).status ?? 0)) throw err
-          update({ own: useDanger.getState().own.map((o) => (o.id === a.id ? { ...o, sent: undefined } : o)) })
-          say('The report service did not take this report')
-          continue
+          shared = (await job) ?? shared
+        } finally {
+          sending.delete(id)
         }
-        // Named while the report was on its way.
-        const { killer } = useDanger.getState().own.find((o) => o.id === a.id) ?? {}
-        if (killer && !shared.areas.find((o) => o.id === a.id)?.killer) shared = await call('/v1/name', { id: a.id, killer })
-        update({ shared, own: useDanger.getState().own.filter((o) => o.id !== a.id) })
       }
     }
     update({ shared: shared ?? (await call('/v1/areas')) })
@@ -160,13 +180,13 @@ function add(kind: Kind, where: Sample | Spot, now: number, killer?: string) {
   if (reported.some((r) => repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
   visits.set(report.id, { asked: true })
   reported = [...reported.filter((r) => now - r.at < SPOT_MS * 10), { ...report, at: now }]
+  hold({ id: report.id, text: `${label(kind)} report${killer ? ` on ${killer}` : ''}`, until: now + HOLD_MS, shared: sharing(), cancel: () => void undoReport(report.id), done: () => void sync() }, now)
   update({
     own: [...own, { ...report, at: now, lastAt: now, gone: 0, ...(sharing() ? { sent: false } : {}) }],
     kills: killer ? [...kills, { id: report.id, handle: killer, at: now }] : kills,
   }, now)
   if (!killer) useDanger.setState({ naming: { id: report.id, kind, at: now } })
   say(killer ? `Killed by ${killer} · area reported` : `${label(kind)} reported · add a name on the map`, true)
-  void sync()
 }
 const label = (kind: Kind) => (kind === 'pvp' ? 'PvP' : 'Griefing')
 
@@ -215,15 +235,20 @@ export function reportHere(kind: Kind, now = Date.now()) {
   if (here && now - here.at < SPOT_MS && here.system === useSystemStore.getState().systemId) return add(kind, here, now)
   useDanger.setState({ waiting: { kind, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
+  hold({ id: WAITING, text: `${label(kind)} report needs /showlocation`, until: now + WAIT_MS, waiting: true, cancel: () => { useDanger.setState({ waiting: null }); say('Report cancelled', true) } }, now)
 }
+/** The hold of a report that still needs a position. */
+const WAITING = 'pvp-position'
 
 /** Report the area around a place picked on the map, wherever the player is. */
 export const reportAt = (kind: Kind, where: Sample | Spot, now = Date.now()) => add(kind, where, now)
 
-/** Takes back the last report made in this session. */
-export async function undoReport() {
-  const last = reported.at(-1)
+/** Takes back a report made in this session, or else the last one. One that was not sent yet never leaves this computer. */
+export async function undoReport(id = reported.at(-1)?.id) {
+  const last = reported.find((r) => r.id === id)
   if (!last) return
+  dropHold(last.id)
+  await sending.get(last.id)?.catch(() => undefined)
   const { own, kills, shared } = useDanger.getState()
   const sent = !own.some((a) => a.id === last.id)
   if (sent) {
@@ -234,10 +259,10 @@ export async function undoReport() {
     }
     if (useDanger.getState().shared?.areas.some((a) => a.id === last.id)) return say('Too late to take that report back')
   }
-  reported = reported.slice(0, -1)
+  reported = reported.filter((r) => r.id !== last.id)
   update({ own: own.filter((a) => a.id !== last.id), kills: kills.filter((k) => k.id !== last.id), ...(sent ? {} : { shared }) })
   if (useDanger.getState().naming?.id === last.id) skipName()
-  say('Report taken back', true)
+  say(sent ? 'Report taken back' : 'Report cancelled', true)
 }
 
 /** The game log says another player killed this one. */
@@ -320,6 +345,7 @@ export function startDanger() {
     const { waiting } = useDanger.getState()
     if (waiting) {
       useDanger.setState({ waiting: null })
+      dropHold(WAITING)
       if (now - waiting.at < WAIT_MS) add(waiting.kind, sample, now)
     }
     if (now - checked < 1000) return

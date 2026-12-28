@@ -58,7 +58,7 @@ export function MapContextMenu() {
   if (picking && menu.surface) return (
     <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
       <div className="map-ctx-title">{getBody(menu.surface.bodyId)?.name}</div>
-      <OrePicker surface={menu.surface} onBack={() => setPicking(false)} run={run} />
+      <OrePicker surface={menu.surface} onBack={() => setPicking(false)} onCancel={close} run={run} />
     </div>
   )
 

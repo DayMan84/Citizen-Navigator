@@ -27,7 +27,7 @@ import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
 import { DangerGround } from '@/map/dangerZones'
-import { CardDanger, useDangerAlert } from '@/components/DangerAlert'
+import { CardDanger, useCancellable, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
@@ -404,7 +404,9 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
 /** What the last press of the ore hotkeys did. */
 function OreNote() {
   const note = useOreFinds((s) => s.note)
-  if (!note) return null
+  const held = useCancellable()
+  // The report that can be cancelled is drawn in the same place.
+  if (!note || held) return null
   const width = Math.min(312, note.text.length * 7.4 + 28)
   return (
     <g className="card-ore-note">
