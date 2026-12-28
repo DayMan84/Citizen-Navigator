@@ -1,29 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDistance, getBody, getBodyPois, type MapPlace } from '@/data/stanton'
 import { BIOMES } from '@/data/biomes'
+import { scatters } from '@/data/surveyObjects'
 import { SurveyPanel } from '@/components/SurveyPanel'
 import { FlatMap, flatX, flatY, type FlatView } from '@/map/flatMap'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { classifyPoi, getSymbolTexture } from '@/map/poiIcons'
 import { useBodyTexture } from '@/map/textures'
 import { globalToLocalKm, isSurfaceOffset, latLonOf } from '@/nav/frames'
-import { angleBetween, greatCircle, groundCircle, groundKm, wrapLon, type LatLon } from '@/nav/survey'
+import { angleBetween, greatCircle, groundCircle, groundKm, onObject, surveyAt, wrapLon, type LatLon, type SurveyObject } from '@/nav/survey'
 import { useMapTools, type SurfacePick } from '@/store/mapToolsStore'
 import { editMarker, useMarkers } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePlaces } from '@/store/placeStore'
-import { endStroke, moveStroke, redoStroke, startStroke, surveyCamera, surveyLayer, undoStroke, useSurvey, type SurveyTool } from '@/store/surveyStore'
+import { editObject, endStroke, moveStroke, placeObject, redoStroke, removeObject, startStroke, surveyCamera, surveyLayer, surveyNow, undoStroke, useSurvey, type SurveyTool } from '@/store/surveyStore'
 import { useSystemStore } from '@/store/systemStore'
 import './survey.css'
 
 type Mark = LatLon & { id: string; name: string; symbol: CanvasImageSource | null; color?: string; first: boolean }
 const UNROLL_MS = 900
-/** Closest view: one metre of ground to a pixel. */
-const FINEST_M = 1
+/** Closest view, in metres of ground to a pixel. */
+const FINEST_M = 0.05
 /** Clicks this close to a mark, in pixels, mean the mark. */
 const NEAR = 12
-const STEPS = [30, 15, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001]
+const STEPS = [30, 15, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 5e-4, 2e-4, 1e-4, 5e-5, 2e-5, 1e-5]
 const OMS: [string, number, number][] = [['OM-1', 90, 0], ['OM-2', -90, 0], ['OM-3', 0, 0], ['OM-4', 0, 180], ['OM-5', 0, -90], ['OM-6', 0, 90]]
 
 const degrees = (v: number, [plus, minus]: string, digits: number) => `${Math.abs(v).toFixed(digits)}°${Math.abs(v) < 1e-9 ? '' : v > 0 ? plus : minus}`
@@ -44,7 +45,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
   const size = useRef({ width: 1, height: 1 })
   const view = useRef<FlatView>({ ...surveyCamera.over(body.id), scale: 0 })
   const pointer = useRef<{ x: number; y: number } | null>(null)
-  const hold = useRef<{ x: number; y: number; from: FlatView; moved: boolean; painting: boolean } | null>(null)
+  const hold = useRef<{ x: number; y: number; from: FlatView; moved: boolean; painting: boolean; object: 'move' | 'trail' | null; last?: LatLon; grab?: LatLon } | null>(null)
   const space = useRef(false)
   const tool = useSurvey((s) => s.tool)
   const systemId = useSystemStore((s) => s.systemId)
@@ -78,6 +79,9 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
 
   const latest = useRef({ marks, spot, route, tool, texture })
   latest.current = { marks, spot, route, tool, texture }
+
+  // Nothing is left chosen when the tool changes.
+  useEffect(() => { useSurvey.setState({ chosen: null }) }, [tool])
 
   const kmPerDegree = (Math.PI * radiusKm) / 180
   const placeAt = useCallback((x: number, y: number): LatLon | null => {
@@ -144,17 +148,17 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       }
       const flat = still ? 1 : Math.min(1, (now - start) / UNROLL_MS)
       const { texture: picture, ...rest } = latest.current
-      map.draw(view.current, flat, picture, surveyLayer(body.id), useOverlayStore.getState().showRelief, useSurvey.getState().tool === 'height')
+      map.draw(view.current, flat, picture, surveyLayer(body.id), surveyNow(body.id), useOverlayStore.getState().showRelief, useSurvey.getState().tool === 'height' ? contourStep((kmPerDegree * 1000) / view.current.scale) : 0)
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       ctx.clearRect(0, 0, s.width, s.height)
       if (flat < 1) return
       sketch(ctx, { ...rest, view: view.current, size: s, body, radiusKm, pointer: pointer.current })
       // Here rather than on a mouse move, as undoing and zooming change it too.
-      const says = pointer.current ? tell(body.id, placeAt(pointer.current.x, pointer.current.y)) : ''
+      const says = pointer.current ? tell(body.id, radiusKm, placeAt(pointer.current.x, pointer.current.y), view.current.scale) : ''
       if (readout.current && readout.current.textContent !== says) readout.current.textContent = says
     })
     return () => { cancelAnimationFrame(frame); map.dispose() }
-  }, [paused, body, radiusKm, placeAt])
+  }, [paused, body, radiusKm, kmPerDegree, placeAt])
 
   // Not a React handler: those can't stop the page from scrolling.
   useEffect(() => {
@@ -171,10 +175,13 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       v.lon = wrapLon(old.lon + x / before - x / v.scale)
       v.lat = old.lat + y / before - y / v.scale
       settle()
+      // A brush that covers the whole view is of no use there.
+      const most = clampBrush((s.height / v.scale) * kmPerDegree * 0.3, radiusKm), { brushKm } = useSurvey.getState()
+      if (brushKm > most) useSurvey.setState({ brushKm: most })
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [settle])
+  }, [settle, kmPerDegree, radiusKm])
 
   useEffect(() => { surveyCamera.flat = () => ({ lat: view.current.lat, lon: view.current.lon }) }, [])
   useEffect(() => {
@@ -184,7 +191,8 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       if (typing(e)) return
       const { brushKm } = useSurvey.getState()
       if (e.key === ' ') { space.current = true; if (!(e.target as HTMLElement).closest('button')) e.preventDefault() }
-      else if (e.key === 'Escape') useSurvey.setState({ tool: 'move' })
+      else if (e.key === 'Escape') useSurvey.setState(useSurvey.getState().chosen ? { chosen: null } : { tool: 'move' })
+      else if (e.key === 'Delete' || e.key === 'Backspace') removeObject()
       else if (e.key === '[' || e.key === ']') useSurvey.setState({ brushKm: clampBrush(brushKm * (e.key === '[' ? 1 / 1.2 : 1.2), radiusKm) })
       else if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redoStroke(); else undoStroke() }
       else if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redoStroke() }
@@ -227,13 +235,29 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           const at = local(e), p = placeAt(at.x, at.y)
           const paint = e.button === 0 && !space.current && (tool === 'biome' || tool === 'height')
-          hold.current = { ...at, from: { ...view.current }, moved: false, painting: paint && p !== null && startStroke(p) }
+          hold.current = { ...at, from: { ...view.current }, moved: false, painting: paint && p !== null && startStroke(p), object: null }
+          if (tool !== 'object' || e.button !== 0 || space.current || !p) return
+          const hit = objectAt(body.id, radiusKm, p, (kmPerDegree * 4000) / view.current.scale)
+          if (hit) useSurvey.setState({ chosen: hit.id })
+          const o = hit ?? placeObject(p)
+          hold.current.object = !hit && scatters(o.kind) ? 'trail' : 'move'
+          hold.current.last = p
+          hold.current.grab = { lat: o.lat - p.lat, lon: o.lon - p.lon }
         }}
         onPointerMove={(e) => {
           const at = local(e), h = hold.current
           pointer.current = at
           const p = placeAt(at.x, at.y)
           if (h?.painting) { if (p) moveStroke(p) }
+          else if (h?.object) {
+            h.moved ||= Math.hypot(at.x - h.x, at.y - h.y) > 3
+            if (!p || !h.moved) return
+            if (h.object === 'move') editObject({ lat: Math.max(-90, Math.min(90, p.lat + h.grab!.lat)), lon: wrapLon(p.lon + h.grab!.lon) }, true)
+            else {
+              const { sizes, objectKind } = useSurvey.getState()
+              if (angleBetween(h.last!, p) * radiusKm * 1000 >= sizes[objectKind].long * 0.8) { placeObject(p, true); h.last = p }
+            }
+          }
           else if (h && (h.moved || Math.hypot(at.x - h.x, at.y - h.y) > 4)) {
             h.moved = true
             view.current.lon = h.from.lon - (at.x - h.x) / h.from.scale
@@ -245,7 +269,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
           const h = hold.current
           hold.current = null
           if (h?.painting) endStroke()
-          else if (h && !h.moved && e.button === 0) click(h.x, h.y)
+          else if (h && !h.object && !h.moved && e.button === 0) click(h.x, h.y)
         }}
         onPointerCancel={() => { if (hold.current?.painting) endStroke(); hold.current = null }}
         onPointerLeave={() => { pointer.current = null }}
@@ -267,14 +291,29 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
 }
 
 /** Where the pointer is, and what was drawn there. */
-function tell(bodyId: string, p: LatLon | null) {
+function tell(bodyId: string, radiusKm: number, p: LatLon | null, scale: number) {
   if (!p) return ''
-  const raster = surveyLayer(bodyId)?.raster
-  const biome = raster?.biomeAt(p), rise = raster ? Math.round(raster.metresAt(p)) : 0
-  return [showLatLon(p), biome && BIOMES[biome].label, rise && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
+  const now = surveyNow(bodyId)
+  const { biome, metres } = surveyAt(now ? (now.live ? [...now.strokes, now.live] : now.strokes) : [], p, radiusKm)
+  const rise = Math.abs(metres) < 10 ? Math.round(metres * 10) / 10 : Math.round(metres)
+  // As many decimals as one pixel can tell apart.
+  const digits = Math.min(7, Math.max(4, Math.ceil(Math.log10(scale))))
+  return [showLatLon(p, digits), biome && BIOMES[biome].label, rise && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
 }
 
-export const clampBrush = (km: number, radiusKm: number) => Math.min(radiusKm * 0.6, Math.max(((2 * Math.PI * radiusKm) / 2048) * 2, km))
+/** The object under a point. The smallest one wins, so that a rock on a landing pad can still be picked. */
+function objectAt(bodyId: string, radiusKm: number, p: LatLon, spareM: number): SurveyObject | null {
+  let best: SurveyObject | null = null
+  for (const o of useSurvey.getState().objects[bodyId] ?? []) {
+    if (Math.abs(o.lat - p.lat) > 5 || onObject(o, p, radiusKm, spareM) === null) continue
+    if (!best || o.long * o.wide <= best.long * best.wide) best = o
+  }
+  return best
+}
+
+/** From two metres across up to most of the world. */
+export const clampBrush = (km: number, radiusKm: number) => Math.min(radiusKm * 0.6, Math.max(0.001, km))
+const contourStep = (metresPerPixel: number) => (metresPerPixel > 200 ? 500 : metresPerPixel > 40 ? 100 : metresPerPixel > 8 ? 25 : metresPerPixel > 1.5 ? 5 : 1)
 
 /** Everything on top of the ground: lines, places, measurements and the brush. */
 function sketch(ctx: CanvasRenderingContext2D, o: {
@@ -330,6 +369,26 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
   if (step >= 5) for (const [name, lat, lon] of OMS) {
     const x = lat ? width / 2 : X(lon), y = Y(lat)
     text(name, x, Math.min(bottom - 24, Math.max(top + 12, y - 9)), '#ffc86a')
+  }
+
+  // Objects too small to see are dots. The one being changed has a frame.
+  const { objects, chosen: held } = useSurvey.getState(), perMetre = v.scale / kmPerDegree / 1000, mine = objects[o.body.id]
+  ctx.fillStyle = 'rgba(255, 200, 106, 0.85)'
+  for (const o of mine ?? []) {
+    if (Math.max(o.long, o.wide) * perMetre > 3 && o.id !== held) continue
+    const x = X(o.lon), y = Y(o.lat)
+    if (x < -50 || y < -50 || x > width + 50 || y > height + 50) continue
+    if (o.id !== held) { ctx.fillRect(x - 1, y - 1, 2, 2); continue }
+    const t = (o.turn * Math.PI) / 180, stretch = 1 / Math.max(0.01, Math.cos((o.lat * Math.PI) / 180))
+    const spare = 4 / perMetre, a = Math.max(o.long / 2 + spare, spare * 2), b = Math.max(o.wide / 2 + spare, spare * 2)
+    const at = (ahead: number, aside: number): [number, number] => [x + (ahead * Math.sin(t) + aside * Math.cos(t)) * perMetre * stretch, y - (ahead * Math.cos(t) - aside * Math.sin(t)) * perMetre]
+    ctx.beginPath()
+    for (const p of [at(a, -b), at(a, b), at(-a, b), at(-a, -b)]) ctx.lineTo(...p)
+    ctx.closePath()
+    ctx.moveTo(...at(a, 0)); ctx.lineTo(...at(a + spare * 3, 0))
+    ctx.lineWidth = 1.5
+    ctx.strokeStyle = '#3dd6ff'
+    ctx.stroke()
   }
 
   // Places. Where they crowd together only the first keeps its symbol, and the rest are dots.
@@ -439,7 +498,7 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
 
   // The brush, with the ground it really covers.
   if (at && (o.tool === 'biome' || o.tool === 'height') && Math.abs(at.lat) <= 90) {
-    const { brushKm, biome, tool } = useSurvey.getState()
+    const { brushKm, biome, tool, biomeBlend, heightBlend } = useSurvey.getState()
     trace(groundCircle(at, brushKm / o.radiusKm))
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(0, 8, 18, 0.7)'
@@ -447,6 +506,20 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
     ctx.lineWidth = 1.5
     ctx.strokeStyle = tool === 'biome' && biome ? BIOMES[biome].color : '#ffffff'
     ctx.stroke()
+    // Inside this it works at full strength.
+    const core = brushKm * (1 - (tool === 'biome' ? biomeBlend : heightBlend))
+    if (core / kmPerDegree * v.scale > 3) {
+      trace(groundCircle(at, core / o.radiusKm))
+      ctx.setLineDash([3, 4])
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    if (brushKm / kmPerDegree * v.scale < 4) {
+      const { x, y } = o.pointer!
+      ctx.beginPath()
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 6, y + dy * 6); ctx.lineTo(x + dx * 12, y + dy * 12) }
+      ctx.stroke()
+    }
   }
 
   // Scale, right for the middle of the view.

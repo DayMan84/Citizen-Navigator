@@ -1,5 +1,6 @@
 import { DataUtils } from 'three'
 import { BIOMES, BIOME_IDS, isBiome, type BiomeId } from '@/data/biomes'
+import { isObjectKind, type ObjectKind } from '@/data/surveyObjects'
 
 /**
  * The geometry behind survey mode. Everything is worked out on the sphere, because the flat map stretches
@@ -133,7 +134,11 @@ function invert(m: number[][]): number[][] | null {
 // ---------------------------------------------------------------- brush strokes
 
 /** `path` is lat, lon, lat, lon, ... in degrees. A biome of null rubs paint out. */
-export type Stroke = { id: string; at: number; radiusKm: number; path: number[] } & (
+export type Stroke = {
+  id: string; at: number; radiusKm: number; path: number[]
+  /** Share of the brush, from its rim inward, over which it fades into what is there. Strokes from before this have none. */
+  blend?: number
+} & (
   | { kind: 'biome'; biome: BiomeId | null }
   /** `raise` adds metres, or takes them away below zero. `level` brings the change in height to that many metres. */
   | { kind: 'height'; op: 'raise' | 'level'; metres: number }
@@ -148,12 +153,104 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export function readStroke(v: unknown): Stroke | null {
   const s = v as Stroke
   if (!s || typeof s.id !== 'string' || !/^[\w-]{8,64}$/.test(s.id) || !finite(s.at) || !finite(s.radiusKm) || s.radiusKm <= 0 || s.radiusKm > 20_000) return null
+  if (s.blend !== undefined && !(finite(s.blend) && s.blend >= 0 && s.blend <= 1)) return null
   if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length % 2 || s.path.length > MAX_POINTS * 2) return null
   if (!s.path.every((n, i) => finite(n) && Math.abs(n) <= (i % 2 ? 360 : 90))) return null
-  const base = { id: s.id, at: s.at, radiusKm: s.radiusKm, path: [...s.path] }
+  const base = { id: s.id, at: s.at, radiusKm: s.radiusKm, path: [...s.path], ...(s.blend === undefined ? {} : { blend: s.blend }) }
   if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome } : null
   if (s.kind === 'height') return (s.op === 'raise' || s.op === 'level') && finite(s.metres) && Math.abs(s.metres) <= MAX_METRES ? { ...base, kind: 'height', op: s.op, metres: s.metres } : null
   return null
+}
+
+/** How strongly a brush works at `d` of its radius. The graphics card has the same sum in surveyDetail.ts. */
+export function brushShare(d: number, kind: Stroke['kind'], blend = plainBlend(kind)) {
+  if (d >= 1) return 0
+  const t = blend > 1e-3 ? Math.min(1, (1 - d) / blend) : 1
+  // Ground bulges up without a crease. Paint only needs a smooth fade.
+  return kind === 'height' ? (1 - (1 - t) ** 2) ** 2 : t * t * (3 - 2 * t)
+}
+export const plainBlend = (kind: Stroke['kind']) => (kind === 'height' ? 1 : 0.15)
+
+type Way = { points: Vec3[]; middle: Vec3; reach: number }
+const ways = new WeakMap<number[], Way>()
+/** The points of a finished stroke as directions, and a cap of the sphere that holds them all. */
+export function strokeWay(path: number[]): Way {
+  const hit = ways.get(path)
+  if (hit && hit.points.length === path.length / 2) return hit
+  const points: Vec3[] = []
+  for (let i = 0; i < path.length; i += 2) points.push(groundKm({ lat: path[i], lon: path[i + 1] }, 1))
+  const sum = points.reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]] as Vec3, [0, 0, 0])
+  const size = Math.hypot(...sum)
+  const middle = size > 1e-6 ? sum.map((v) => v / size) as Vec3 : points[0]
+  const reach = Math.max(...points.map((p) => apart(middle, p)))
+  // A line between two points stays inside the cap only while the cap is less than half the world.
+  const way = { points, middle, reach: size > 1e-6 && reach < Math.PI / 2 ? reach : Math.PI }
+  ways.set(path, way)
+  return way
+}
+/** Angle between two directions. Exact for ones that are metres apart, where an arc cosine is not. */
+export const apart = (a: Vec3, b: Vec3) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2))
+
+/** What the strokes make of one point, worked out exactly and not from the painted layers. */
+export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { biome: BiomeId | null; metres: number } {
+  const p = groundKm(at, 1)
+  let biome: BiomeId | null = null, metres = 0
+  for (const s of strokes) {
+    const angle = Math.min(s.radiusKm / radiusKm, Math.PI), { points, middle, reach } = strokeWay(s.path)
+    if (apart(p, middle) > reach + angle) continue
+    let least = Infinity
+    points.forEach((b, i) => { least = Math.min(least, i ? fromLine(p, points[i - 1], b) : apart(p, b)) })
+    const f = brushShare(least / angle, s.kind, s.blend)
+    if (f <= 0) continue
+    if (s.kind === 'biome') { if (f >= 0.5) biome = s.biome }
+    else metres = clamp(s.op === 'raise' ? metres + s.metres * f : metres + (s.metres - metres) * f, -MAX_METRES, MAX_METRES)
+  }
+  return { biome, metres }
+}
+function fromLine(p: Vec3, a: Vec3, b: Vec3) {
+  // Taking the difference first keeps the direction of a line that is only metres long.
+  const side = cross(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]), size = Math.hypot(...side)
+  if (size > 1e-13) {
+    const n = side.map((v) => v / size) as Vec3
+    if (dot(p, cross(n, a)) > 0 && dot(p, cross(b, n)) > 0) return Math.asin(Math.min(1, Math.abs(dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], n))))
+  }
+  return Math.min(apart(p, a), apart(p, b))
+}
+
+// ---------------------------------------------------------------- a flat patch of ground
+
+/** Ground seen from straight above `centre`. Lengths are shares of the world's radius. */
+export type Patchwork = { centre: LatLon; up: Vec3; east: Vec3; north: Vec3 }
+export function patchAt(centre: LatLon): Patchwork {
+  const up = groundKm(centre, 1), lat = centre.lat * RAD, lon = centre.lon * RAD
+  return { centre, up, east: [-Math.cos(lon), -Math.sin(lon), 0], north: [Math.sin(lat) * Math.sin(lon), -Math.sin(lat) * Math.cos(lon), Math.cos(lat)] }
+}
+/** East, north and up from the middle of a patch. */
+export function onPatch({ up, east, north }: Patchwork, p: Vec3): Vec3 {
+  const d: Vec3 = [p[0] - up[0], p[1] - up[1], p[2] - up[2]]
+  return [dot(d, east), dot(d, north), dot(d, up)]
+}
+
+// ---------------------------------------------------------------- objects
+
+/** `turn` is where its front points, in degrees clockwise from north. `long` is front to back. */
+export type SurveyObject = { id: string; at: number; kind: ObjectKind; lat: number; lon: number; long: number; wide: number; turn: number }
+export const MIN_SIZE = 0.5
+export const MAX_SIZE = 5_000
+export function readObject(v: unknown): SurveyObject | null {
+  const o = v as SurveyObject
+  if (!o || typeof o.id !== 'string' || !/^[\w-]{8,64}$/.test(o.id) || !isObjectKind(o.kind)) return null
+  if (![o.at, o.lat, o.lon, o.long, o.wide, o.turn].every(finite) || Math.abs(o.lat) > 90 || Math.abs(o.lon) > 360 || Math.abs(o.turn) > 360) return null
+  if ([o.long, o.wide].some((m) => m < MIN_SIZE || m > MAX_SIZE)) return null
+  return { id: o.id, at: o.at, kind: o.kind, lat: o.lat, lon: o.lon, long: o.long, wide: o.wide, turn: o.turn }
+}
+/** Where a point is on an object, as shares of its half length and half width, or null when it is off it by more than `spareM`. */
+export function onObject(o: SurveyObject, p: LatLon, radiusKm: number, spareM = 0): number | null {
+  const [x, y, z] = onPatch(patchAt(o), groundKm(p, 1)).map((v) => v * radiusKm * 1000)
+  if (z < -radiusKm * 500) return null
+  const t = o.turn * RAD, ahead = x * Math.sin(t) + y * Math.cos(t), aside = x * Math.cos(t) - y * Math.sin(t)
+  const far = Math.max(Math.abs(ahead) / (o.long / 2 + spareM), Math.abs(aside) / (o.wide / 2 + spareM))
+  return far <= 1 ? far : null
 }
 
 const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].color.slice(i, i + 2), 16)))
@@ -179,6 +276,7 @@ export class SurveyRaster {
   private slot = new Map<number, number>()
   private reach: number[] = []
   private last: LatLon | null = null
+  private strength = 1
 
   constructor(readonly radiusKm: number, readonly width = 2048) {
     this.height = width / 2
@@ -211,7 +309,10 @@ export class SurveyRaster {
   /** Carries the stroke on to a point, along the shortest way over the ground. */
   extend(p: LatLon) {
     if (!this.brush) return
-    const angle = Math.min(this.brush.radiusKm / this.radiusKm, Math.PI)
+    const real = Math.min(this.brush.radiusKm / this.radiusKm, Math.PI)
+    // A brush thinner than a cell would fall between them. It is drawn a cell wide and fainter instead.
+    const angle = Math.max(real, (Math.PI * 2 * 0.75) / this.width)
+    this.strength = real / angle
     this.sweep(this.last ?? p, p, angle)
     this.last = p
   }
@@ -241,7 +342,7 @@ export class SurveyRaster {
   /** Touches everything within `angle` of the shortest way from `a` to `b`. */
   private sweep(a: LatLon, b: LatLon, angle: number) {
     const { width: w, height: h } = this
-    const soft = this.brush!.kind === 'height'
+    const { kind, blend } = this.brush!
     // Which cells to look at in each row: those near points along the way, a little wider as the points are apart.
     const spans = new Map<number, [number, number]>()
     const start = this.column(a.lon), wide = Math.min(angle * 1.04, Math.PI), cosWide = Math.cos(wide)
@@ -276,10 +377,7 @@ export class SurveyRaster {
         const beside = moves && dot(p, afterA) > 0 && dot(p, beforeB) > 0
         const d = (beside ? Math.asin(Math.min(1, Math.abs(dot(p, side)))) : Math.acos(clamp(Math.max(dot(p, A), dot(p, B)), -1, 1))) / angle
         if (d >= 1) continue
-        let f: number
-        if (soft) f = (1 - d * d) ** 2
-        else { const t = Math.min(1, (1 - d) / 0.15); f = t * t * (3 - 2 * t) }
-        this.touch(row * w + col, f)
+        this.touch(row * w + col, brushShare(d, kind, blend) * this.strength)
       }
     }
   }

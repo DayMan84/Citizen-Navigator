@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BIOMES, BIOME_IDS } from '@/data/biomes'
+import { OBJECT_KINDS, OBJECTS, scatters } from '@/data/surveyObjects'
 import { formatDistance, type MapPlace } from '@/data/stanton'
 import { clampBrush, playerSpot, showLatLon } from '@/components/SurveyView'
 import { surfaceBearingDeg } from '@/nav/frames'
@@ -9,7 +10,7 @@ import type { SurfacePick } from '@/store/mapToolsStore'
 import { markSurface, movePin, useMarkers } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
 import { submitSurface } from '@/store/placeStore'
-import { clearStrokes, closeSurvey, exportSurvey, importSurvey, openSurvey, redoStroke, setShown, surveyCamera, undoStroke, useSurvey, type HeightMode, type SurveyTool } from '@/store/surveyStore'
+import { clearSurvey, closeSurvey, editObject, exportSurvey, importSurvey, openSurvey, redoStroke, removeObject, setShown, surveyCamera, undoStroke, useSurvey, type HeightMode, type SurveyTool } from '@/store/surveyStore'
 import { useSystemStore } from '@/store/systemStore'
 
 const TOOLS: [SurveyTool, string, string][] = [
@@ -18,6 +19,7 @@ const TOOLS: [SurveyTool, string, string][] = [
   ['measure', 'Measure', 'Distances, bearings and areas over the ground'],
   ['biome', 'Biome', 'Paint what kind of ground it is'],
   ['height', 'Terrain', 'Raise and lower the ground'],
+  ['object', 'Objects', 'Buildings, landing pads, rocks, trees and wrecks'],
 ]
 const HEIGHTS: [HeightMode, string][] = [['raise', 'Raise'], ['lower', 'Lower'], ['level', 'Level to'], ['restore', 'Restore']]
 const hint = (text: string) => useNavStore.getState().setHint(text)
@@ -43,6 +45,8 @@ export function SurveyPanel(props: Props) {
       {tool === 'place' && <Place {...props} />}
       {tool === 'measure' && <Measure {...props} />}
       {(tool === 'biome' || tool === 'height') && <Paint radiusKm={props.radiusKm} />}
+      {tool === 'object' && <Objects bodyId={props.body.id} />}
+      {(tool === 'biome' || tool === 'height' || tool === 'object') && <Edits />}
     </aside>
   )
 }
@@ -149,13 +153,21 @@ function Measure({ radiusKm, route, onRoute }: Props) {
   )
 }
 
+const metresText = (m: number) => (m < 10 ? `${Math.round(m * 10) / 10} m` : m < 1000 ? `${Math.round(m)} m` : `${m < 10_000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`)
+/** A slider that gives small and large values the same room. */
+function Slide({ label, value, least, most, onChange }: { label: string; value: number; least: number; most: number; onChange: (v: number) => void }) {
+  return (
+    <label className="survey-slide">
+      {label} <output>{metresText(value)}</output>
+      <input type="range" min={0} max={1} step={0.002} value={Math.log(value / least) / Math.log(most / least)} onChange={(e) => onChange(least * (most / least) ** Number(e.target.value))} />
+    </label>
+  )
+}
+
 function Paint({ radiusKm }: { radiusKm: number }) {
-  const { tool, biome, heightMode, metres, brushKm, shown, bodyId, redo } = useSurvey()
-  const count = useSurvey((s) => (bodyId ? s.strokes[bodyId]?.length ?? 0 : 0))
-  const [sure, setSure] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
+  const { tool, biome, heightMode, metres, brushKm, biomeBlend, heightBlend } = useSurvey()
   const least = clampBrush(0, radiusKm), most = clampBrush(Infinity, radiusKm)
-  useEffect(() => setSure(false), [count])
+  const blend = tool === 'biome' ? biomeBlend : heightBlend
   return (
     <>
       {tool === 'biome' ? (
@@ -170,24 +182,63 @@ function Paint({ radiusKm }: { radiusKm: number }) {
           <div className="survey-tools" role="group" aria-label="Terrain brush">
             {HEIGHTS.map(([id, label]) => <button key={id} type="button" aria-pressed={heightMode === id} onClick={() => useSurvey.setState({ heightMode: id })}>{label}</button>)}
           </div>
-          {heightMode !== 'restore' && (
-            <label className="survey-slide">
-              {heightMode === 'level' ? 'Height' : 'Each stroke'} <output>{heightMode === 'level' ? metres : Math.abs(metres)} m</output>
-              <input type="range" min={heightMode === 'level' ? -5000 : 50} max={5000} step={50} value={heightMode === 'level' ? metres : Math.abs(metres)} onChange={(e) => useSurvey.setState({ metres: Number(e.target.value) })} />
-            </label>
-          )}
-          <small>Metres above or below the ground as it is on the map. While you shape, raised ground is amber and lowered ground blue, with a line every 500 m.</small>
+          {heightMode === 'level' && <label>Height in metres<input type="number" min={-5000} max={5000} step="any" value={metres} onChange={(e) => useSurvey.setState({ metres: Math.max(-5000, Math.min(5000, Number(e.target.value) || 0)) })} /></label>}
+          {(heightMode === 'raise' || heightMode === 'lower') && <Slide label="Each stroke" value={Math.max(0.5, Math.abs(metres))} least={0.5} most={5000} onChange={(v) => useSurvey.setState({ metres: Number(v.toPrecision(2)) })} />}
+          <small>Metres above or below the ground as it is on the map. While you shape, raised ground is amber and lowered ground blue, with contour lines.</small>
         </>
       )}
+      <Slide label="Brush radius" value={brushKm * 1000} least={least * 1000} most={most * 1000} onChange={(v) => useSurvey.setState({ brushKm: v / 1000 })} />
       <label className="survey-slide">
-        Brush radius <output>{brushKm < 10 ? brushKm.toFixed(1) : Math.round(brushKm)} km</output>
-        <input type="range" min={0} max={1} step={0.005} value={Math.log(brushKm / least) / Math.log(most / least)} onChange={(e) => useSurvey.setState({ brushKm: least * (most / least) ** Number(e.target.value) })} />
+        {tool === 'biome' ? 'Blend' : 'Slope'} <output>{blend > 0 ? `${Math.round(blend * 100)}% · ${metresText(blend * brushKm * 1000)}` : 'Hard edge'}</output>
+        <input type="range" min={0} max={1} step={0.01} value={blend} onChange={(e) => useSurvey.setState({ [tool === 'biome' ? 'biomeBlend' : 'heightBlend']: Number(e.target.value) })} />
       </label>
-      <small>Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
+      <small>{tool === 'biome' ? 'How far the colour fades into the ones next to it.' : 'How wide the sides are. At 0% they are cliffs.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
+    </>
+  )
+}
+
+function Objects({ bodyId }: { bodyId: string }) {
+  const { objectKind, sizes, chosen, objects } = useSurvey()
+  const held = chosen ? objects[bodyId]?.find((o) => o.id === chosen) : undefined
+  const kind = held?.kind ?? objectKind, now = held ?? sizes[kind], even = scatters(kind)
+  const change = (patch: Partial<{ long: number; wide: number; turn: number }>) => {
+    useSurvey.setState({ sizes: { ...sizes, [kind]: { long: now.long, wide: now.wide, turn: now.turn, ...patch } } })
+    if (held) editObject(patch)
+  }
+  return (
+    <>
+      <div className="survey-biomes" role="group" aria-label="Object">
+        {OBJECT_KINDS.map((id) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => useSurvey.setState({ objectKind: id, chosen: null })}>{OBJECTS[id].label}</button>)}
+      </div>
+      {even
+        ? <Slide label="Size" value={now.long} least={1} most={1000} onChange={(v) => change({ long: v, wide: (v * now.wide) / now.long })} />
+        : <><Slide label="Length" value={now.long} least={1} most={1000} onChange={(long) => change({ long })} /><Slide label="Width" value={now.wide} least={1} most={1000} onChange={(wide) => change({ wide })} /></>}
+      {(!even || held) && (
+        <label className="survey-slide">
+          Heading <output>{Math.round(now.turn)}°</output>
+          <input type="range" min={0} max={359} step={1} value={now.turn} onChange={(e) => change({ turn: Number(e.target.value) })} />
+        </label>
+      )}
+      <small>{even ? 'Click to put one down, or drag to leave a trail of them.' : 'Click to put one down.'} Click one on the map to change it, and drag it to move it. They are drawn to scale, so zoom in to see them.</small>
+      {held && <button type="button" title="Delete" onClick={removeObject}>Remove this {OBJECTS[kind].label.toLowerCase()}</button>}
+    </>
+  )
+}
+
+/** What can be done with all edits of a world. */
+function Edits() {
+  const { shown, bodyId, redo } = useSurvey()
+  const count = useSurvey((s) => (bodyId ? (s.strokes[bodyId]?.length ?? 0) + (s.objects[bodyId]?.length ?? 0) : 0))
+  const past = useSurvey((s) => s.past.length > 0 || Boolean(bodyId && s.strokes[bodyId]?.length))
+  const [sure, setSure] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  useEffect(() => setSure(false), [count])
+  return (
+    <>
       <div className="survey-row">
-        <button type="button" title="Ctrl+Z" disabled={!count} onClick={undoStroke}>Undo</button>
+        <button type="button" title="Ctrl+Z" disabled={!past} onClick={undoStroke}>Undo</button>
         <button type="button" title="Ctrl+Y" disabled={!redo.length} onClick={redoStroke}>Redo</button>
-        <button type="button" disabled={!count} onClick={() => (sure ? clearStrokes() : setSure(true))}>{sure ? 'Confirm clear' : 'Clear'}</button>
+        <button type="button" disabled={!count} onClick={() => (sure ? clearSurvey() : setSure(true))}>{sure ? 'Confirm clear' : 'Clear'}</button>
       </div>
       <div className="survey-row">
         <button type="button" disabled={!count} onClick={exportSurvey}>Export</button>
@@ -195,7 +246,7 @@ function Paint({ radiusKm }: { radiusKm: number }) {
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => {
           const picked = e.target.files?.[0]
           e.target.value = ''
-          if (picked) hint(picked.size > 32e6 ? 'This file is too large.' : importSurvey(await picked.text()))
+          if (picked) hint(picked.size > 64e6 ? 'This file is too large.' : importSurvey(await picked.text()))
         }} />
       </div>
       <label className="survey-check"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show on the globe and flight card</label>

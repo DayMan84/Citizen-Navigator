@@ -180,7 +180,10 @@ When you focus a place on the ground, the camera circles it freely and tilts fro
 - `src/map/surveyWatch.tsx` offers the switch while a world fills enough of the view. `SurveyView.tsx` draws the flat map with `src/map/flatMap.ts`, from the same pictures as the globe.
 - The flat map is equirectangular, 2:1, with OM-1 at the top. The app shows longitude 0 at OM-3. The painted layers put OM-5 in the middle, so they use the shown longitude plus 90.
 - Distances, areas and brushes are worked out on the sphere in `src/nav/survey.ts`, not on the flat picture.
-- Edits are kept as brush strokes (path, radius and what they do) in `localStorage` under `sc-nav-survey-v1`. They are drawn into layers of 2048 by 1024 cells, about 3 km a cell on a world with a radius of 1,000 km.
+- Edits are kept as brush strokes (path, radius, blend and what they do) and objects (kind, place, size and heading) in IndexedDB, database `sc-nav-survey`. Strokes from the first version are moved there from `localStorage`. A stroke of 40 points takes about 1 KB and an object about 150 bytes.
+- Strokes have no resolution. They are drawn twice: into layers of 2048 by 1024 cells for the whole world (about 3 km a cell on a world with a radius of 1,000 km), and by `src/map/surveyDetail.ts` on the graphics card into a square of ground just larger than the view. Nothing of that square is stored. `brushShare` in `src/nav/survey.ts` and the shader there must stay the same sum.
+- On an integrated Radeon 890M, drawing 5,000 strokes of 40 points into that square takes about 0.2 seconds, spread over several frames. It is only done when the view leaves the square, or a stroke is taken back.
+- The pictures of objects are drawn by `src/data/surveyObjects.ts`. They are our own, not game art.
 - Terrain edits are metres above or below the ground as mapped. They only change the shading, which exaggerates slopes. The globe stays a smooth sphere.
 - PvP reports and ore shading are not drawn on the flat map.
 
