@@ -26,13 +26,13 @@ function load(): string | null {
 
 export const canReview = () => load() !== null
 
-/** Sends one review step. The address is fixed here, so the key can't be sent anywhere else. */
-export async function review(step: unknown): Promise<{ status: number; body: unknown }> {
+/** Sends one review step, about places or painted maps. The addresses are fixed here, so the key can't be sent anywhere else. */
+export async function review(step: unknown, of: unknown): Promise<{ status: number; body: unknown }> {
   const key = load()
   if (!key) return { status: 403, body: null }
   try {
-    const res = await fetch(`${(!app.isPackaged && process.env.VITE_REPORT_URL) || ADDRESS}/v1/places/review`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(step), redirect: 'error', signal: AbortSignal.timeout(15_000),
+    const res = await fetch(`${(!app.isPackaged && process.env.VITE_REPORT_URL) || ADDRESS}/v1/${of === 'maps' ? 'maps' : 'places'}/review`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(step), redirect: 'error', signal: AbortSignal.timeout(30_000),
     })
     return { status: res.status, body: await res.json().catch(() => null) }
   } catch {

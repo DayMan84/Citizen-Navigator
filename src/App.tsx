@@ -34,6 +34,7 @@ import { startOreFinds } from '@/store/oreFindStore'
 import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
+import { startSharedMaps } from '@/store/sharedMaps'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
@@ -93,6 +94,7 @@ export default function App() {
   useEffect(startSharedOres, [])
   useEffect(startDanger, [])
   useEffect(startPlaces, [])
+  useEffect(startSharedMaps, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)

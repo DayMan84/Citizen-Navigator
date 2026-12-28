@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BIOMES, BIOME_IDS } from '@/data/biomes'
 import { OBJECT_KINDS, OBJECTS, scatters } from '@/data/surveyObjects'
 import { formatDistance, type MapPlace } from '@/data/stanton'
+import { SendMap, SharedMap } from '@/components/SharedMap'
 import { clampBrush, playerSpot, showLatLon } from '@/components/SurveyView'
 import { surfaceBearingDeg } from '@/nav/frames'
 import { angleBetween, fixFromMarkers, groundArea, groundKm, wrapLon, type LatLon } from '@/nav/survey'
@@ -42,6 +43,7 @@ export function SurveyPanel(props: Props) {
         ))}
       </div>
       {tool === 'move' && <p>Drag to move and scroll to zoom. Click a place for its details, or right-click the ground for more.</p>}
+      {tool === 'move' && <SharedMap bodyId={props.body.id} />}
       {tool === 'place' && <Place {...props} />}
       {tool === 'measure' && <Measure {...props} />}
       {(tool === 'biome' || tool === 'height') && <Paint radiusKm={props.radiusKm} />}
@@ -250,7 +252,7 @@ function Edits() {
         }} />
       </div>
       <label className="survey-check"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show on the globe and flight card</label>
-      <small>These edits stay on this computer.</small>
+      {bodyId && <SendMap bodyId={bodyId} />}
     </>
   )
 }
