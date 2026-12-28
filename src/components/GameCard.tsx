@@ -30,6 +30,7 @@ import { DangerGround } from '@/map/dangerZones'
 import { CardDanger, useCancellable, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
+import { useSurvey } from '@/store/surveyStore'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
 import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
@@ -252,13 +253,14 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
   const heat = useOreHeat(body.id)
   const finds = useOreSpots(body.id)
   const map = useBodyTexture(kind, body.id, hiRes ? '8k' : 'standard')
+  const survey = useSurvey((s) => (s.shown ? s.rev : -1))
   const invalidate = useThree((s) => s.invalidate)
   // Painted maps finish in slices, so look again for a moment after they arrive.
   useEffect(() => {
     invalidate()
     const timers = [200, 800, 2000, 4000].map((ms) => window.setTimeout(invalidate, ms))
     return () => timers.forEach((t) => window.clearTimeout(t))
-  }, [map, invalidate])
+  }, [map, survey, invalidate])
   // Lit from the upper left of the card, whichever way the globe is turned. With the night side shown,
   // the light is nearly head-on instead, or its shadow would look like night.
   const slant = sun ? 0.5 : 1.5
@@ -267,7 +269,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
     <>
       <ambientLight intensity={sun ? 2 : 0.85} />
       <directionalLight position={light} intensity={sun ? 3 : 2.1} color="#fff6e8" />
-      <ReliefBall radius={1} map={map} kind={kind} enabled={relief} evenLight />
+      <ReliefBall bodyId={body.id} radius={1} map={map} kind={kind} enabled={relief} evenLight />
       {/* Zoomed in on a trail, the ground matters more than the view from orbit. */}
       {air && body.atmosphere && body.haze && <Haze radius={1} color={body.atmosphere} amount={view.scale > DISC.r * 3 ? body.haze * 0.4 : body.haze} />}
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}

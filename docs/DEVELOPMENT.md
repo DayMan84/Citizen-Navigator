@@ -171,6 +171,15 @@ Stars, planets and belts provide orientation while you explore. Toggle those nam
 
 When you focus a place on the ground, the camera circles it freely and tilts from straight above to side-on. Double-click a planet once for its moons and again to go to the planet itself.
 
+### Survey mode
+
+- `src/map/surveyWatch.tsx` offers the switch while a world fills enough of the view. `SurveyView.tsx` draws the flat map with `src/map/flatMap.ts`, from the same pictures as the globe.
+- The flat map is equirectangular, 2:1, with OM-1 at the top. The app shows longitude 0 at OM-3. The painted layers put OM-5 in the middle, so they use the shown longitude plus 90.
+- Distances, areas and brushes are worked out on the sphere in `src/nav/survey.ts`, not on the flat picture.
+- Edits are kept as brush strokes (path, radius and what they do) in `localStorage` under `sc-nav-survey-v1`. They are drawn into layers of 2048 by 1024 cells, about 3 km a cell on a world with a radius of 1,000 km.
+- Terrain edits are metres above or below the ground as mapped. They only change the shading, which exaggerates slopes. The globe stays a smooth sphere.
+- PvP reports and ore shading are not drawn on the flat map.
+
 ### Weather
 
 - **Live conditions** show the temperature, pressure and breathable air that the game reports where you are. They appear in the telemetry panel and HUD, and on the map label and details of the planet or moon you are on or near. They stay on your computer. Cabin and indoor air is recognised and not shown as a world's weather.

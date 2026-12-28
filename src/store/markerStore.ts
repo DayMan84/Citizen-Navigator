@@ -128,11 +128,11 @@ export function markPlace(place: MapPlace) {
   editMarker(draft)
 }
 /** Mark the exact ground point of a right-click. */
-export function markSurface(pick: SurfacePick, weather = false) {
+export function markSurface(pick: SurfacePick, weather = false, note = '') {
   const body = getBody(pick.bodyId)
   if (!body) return
   const draft = makePin(localKmToGlobal(pick.localKm,body,pick.at), pick.at, 'Map surface', body.name, body)
-  Object.assign(draft, { containerId: body.id, containerName: body.name, localKm: pick.localKm, accuracyM: pick.accuracyM })
+  Object.assign(draft, { containerId: body.id, containerName: body.name, localKm: pick.localKm, accuracyM: pick.accuracyM, note })
   editMarker(weather ? asWeather(draft) : draft)
 }
 // Earlier map picks stored the orbital offset rotated by the host's angle at the
@@ -170,6 +170,24 @@ export function savePin(pin: Pin) {
     })
     nav.recomputeQtPlan()
   }
+  return true
+}
+
+/** Puts a marker somewhere else on the ground, and keeps the rest of it. */
+export function movePin(id: string, pick: SurfacePick) {
+  const pin = useMarkers.getState().pins.find(p => p.id === id)
+  const body = getBody(pick.bodyId)
+  if (!pin || !body) return false
+  const { anchorId: _old, ...rest } = pin
+  const position = localKmToGlobal(pick.localKm,body,pick.at)
+  if (!savePin({ ...rest, position, containerId: body.id, containerName: body.name, localKm: pick.localKm, accuracyM: pick.accuracyM, source: 'Survey map', at: pick.at })) return false
+  // A route holds its own copy of the position.
+  const nav = useNavStore.getState()
+  useNavStore.setState({
+    destination: nav.destination?.id === id ? { ...nav.destination, position } : nav.destination,
+    waypoints: nav.waypoints.map(w => w.id === id ? { ...w, position } : w),
+  })
+  nav.recomputeQtPlan()
   return true
 }
 

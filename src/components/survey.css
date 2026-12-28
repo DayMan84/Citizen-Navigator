@@ -1,0 +1,43 @@
+.survey { position:absolute; inset:0; z-index:20; background:#03060c; -webkit-app-region:no-drag }
+.survey canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; user-select:none }
+.survey-lines { cursor:grab }
+.survey-lines:active { cursor:grabbing }
+.survey-lines.tool-place,.survey-lines.tool-measure { cursor:crosshair }
+.survey-lines.tool-biome,.survey-lines.tool-height { cursor:none }
+.survey-readout { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); padding:5px 10px; background:rgba(2,12,24,.82); color:var(--text); font:600 13px/1 var(--font-body); font-variant-numeric:tabular-nums; white-space:pre; pointer-events:none }
+.survey-readout:empty { display:none }
+.survey-switch { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:32; display:flex; align-items:center; gap:9px; padding:7px 13px; border:1px solid var(--line); background:rgba(2,12,24,.86); color:var(--text); font:600 11px/1 var(--font-display); letter-spacing:.08em; cursor:pointer; -webkit-app-region:no-drag }
+.survey-switch i { position:relative; width:26px; height:14px; border-radius:7px; background:#29485a }
+.survey-switch i::after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#cfe6f2; transition:transform .15s }
+.survey-switch[aria-checked=true] { border-color:var(--accent) }
+.survey-switch[aria-checked=true] i { background:var(--accent) }
+.survey-switch[aria-checked=true] i::after { transform:translateX(12px); background:#04131f }
+.survey-switch:hover { border-color:var(--accent) }
+.survey-panel { position:absolute; top:12px; left:12px; width:284px; max-height:calc(100% - 24px); overflow:auto; display:grid; grid-template-columns:minmax(0,1fr); gap:9px; padding:12px; background:rgba(4,18,30,.94); border:1px solid var(--line-dim); color:#ceecfb; font:500 13px/1.4 var(--font-body); zoom:var(--ui-scale,1) }
+.survey-panel header strong { font:600 13px/1.2 var(--font-display) }
+.survey-panel p { margin:0 }
+.survey-panel small { color:#96bacd; font-size:12px }
+.survey-panel section { display:grid; gap:7px; padding-top:9px; border-top:1px solid #345268 }
+.survey-panel section b { font-size:15px; font-variant-numeric:tabular-nums }
+.survey-panel button { border:1px solid #32607b; background:#102b3c; padding:6px 8px; color:#bcecff; font:inherit; cursor:pointer }
+.survey-panel button:hover:not(:disabled),.survey-panel button[aria-pressed=true],.survey-panel .survey-main { border-color:currentColor; background:#154764; color:#e7fbff }
+.survey-panel button:disabled { opacity:.5; cursor:default }
+.survey-panel :focus-visible,.survey-switch:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+.survey-panel input:not([type=checkbox]):not([type=range]),.survey-panel select { width:100%; min-width:0; padding:6px 7px; background:#020e17; color:#f1fbff; border:1px solid #37657d; font:inherit; user-select:text }
+.survey-panel label { color:#96bacd; font-size:12px }
+.survey-panel input[type=range] { width:100%; accent-color:var(--accent) }
+.survey-panel summary { cursor:pointer }
+.survey-panel details form { display:grid; gap:8px; padding-top:8px }
+.survey-tools { display:flex; flex-wrap:wrap; gap:4px }
+.survey-tools button { flex:1 1 auto; padding:6px 5px }
+.survey-row { display:flex; gap:6px; align-items:end }
+.survey-row > * { flex:1 1 0; min-width:0 }
+.survey-row > form,.survey-row > button { flex:0 1 auto }
+.survey-oms { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+.survey-biomes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
+.survey-biomes button { display:flex; align-items:center; gap:7px; text-align:left }
+.survey-biomes i { flex:none; width:14px; height:14px; border:1px solid #0008 }
+.survey-biomes i.none { background:repeating-linear-gradient(45deg,#cfe6f2 0 3px,#29485a 3px 6px) }
+.survey-slide output { float:right; color:var(--text); font-variant-numeric:tabular-nums }
+.survey-panel .survey-check { display:flex; gap:7px; align-items:center; color:inherit }
+@media (prefers-reduced-motion:reduce) { .survey-switch i::after { transition:none } }
