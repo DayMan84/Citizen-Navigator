@@ -5,6 +5,13 @@ import type { BoundsPreset, CardDrag, NavPosition, OverlayCommand } from '../ele
 import type { LogEvent } from '../electron/services/gameLogWatcher'
 import type { HiResProgress } from '../electron/services/hiResTextures'
 
+declare global {
+  interface ImportMetaEnv {
+    /** Address of the shared report service. */
+    readonly VITE_REPORT_URL?: string
+  }
+}
+
 type WindowRect = { x: number; y: number; width: number; height: number }
 export type WindowState = {
   pinned: boolean

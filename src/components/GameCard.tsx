@@ -21,11 +21,13 @@ import { useTrip } from '@/hooks/useTrip'
 import { cardMove, lerp, nearEdge, panelPath, type FoldPose } from '@/nav/cardFold'
 import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
-import { useMappedOre, useMyFinds, useOreHeat } from '@/components/OreFinder'
-import { ENOUGH } from '@/nav/findHeat'
+import { useMappedOre, useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
+import { ENOUGH, OTHERS } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
-import { clusterReadings } from '@/data/ores'
+import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
+import { DangerGround } from '@/map/dangerZones'
+import { CardDanger, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
@@ -248,7 +250,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
   const air = useOverlayStore((s) => s.showAtmosphere)
   const kind = body.texture ?? 'rocky'
   const heat = useOreHeat(body.id)
-  const finds = useMyFinds(body.id)
+  const finds = useOreSpots(body.id)
   const map = useBodyTexture(kind, body.id, hiRes ? '8k' : 'standard')
   const invalidate = useThree((s) => s.invalidate)
   // Painted maps finish in slices, so look again for a moment after they arrive.
@@ -271,6 +273,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
+      <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       {sun && <NightShade sun={sun} />}
     </>
   )
@@ -381,14 +384,14 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
   const heat = useOreHeat(bodyId ?? '')
   const finds = useMyFinds(bodyId ?? '')
   if (!ore) return null
-  const absent = bodyId && !heat
+  const absent = heat === null
   const x = corner ? -46 : 20
   const y = corner ? [480, 463, 447] : [66, 84, 99]
   return (
     <>
       {heat && !heat.zones && finds.length < ENOUGH && <circle className="card-ore-ring" cx={DISC.x} cy={DISC.y} r={164} fill="none" stroke={heat.color} strokeWidth={5} />}
       <text className="card-ore" x={x} y={y[0]} fontSize={12} fontWeight={600} fill={heat?.color ?? '#a3adb6'}>
-        {absent ? `No ${ore.name}` : heat ? `${ore.name} ${heat.share}%` : ore.name}
+        {absent ? `No ${ore.name}` : heat ? `${ore.name} ${shareLabel(heat)}` : ore.name}
       </text>
       {!absent && ore.signature && <text className="card-signature" x={x} y={y[1]} fontSize={14} fontWeight={700} fill="#fff">{ore.signature}</text>}
       {!absent && clusterReadings(ore).map((r, i) => (
@@ -555,8 +558,10 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const motion = useOverlayStore((s) => s.cardMotion) || preview
   const hub = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
+  // A warning needs the open card.
+  const danger = useDangerAlert()
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (hub && compact && !placing), motion, ring ? 1.6 : 1)
+  const fold = useFold(demo?.folded ?? (hub && compact && !placing && !danger), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const space = card.trip?.travelling ? null : card.space
   const sun = showSun && !station && !space && !card.trip?.travelling ? card.sun : null
@@ -655,8 +660,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     () => (showFixMarkers ? fixes.flatMap((p) => (p.localKm && p.containerId === bodyId ? [toGlobe(p.localKm)] : [])) : []),
     [fixes, bodyId, showFixMarkers],
   )
-  const finds = useMyFinds(bodyId ?? '')
-  const found = useMemo(() => finds.map((f) => toCard(view, toGlobe(f.localKm))).filter((p) => p.front), [finds, view])
+  const finds = useOreSpots(bodyId ?? '')
+  const found = useMemo(() => finds.map((f) => ({ ...toCard(view, toGlobe(f.localKm)), mine: f.mine })).filter((p) => p.front), [finds, view])
   const trail = useMemo(() => stretches.map((run) => arcPath(view, run)).join(''), [stretches, view])
   const dots = useMemo(() => spots.map((p) => toCard(view, p)).filter((p) => p.front), [spots, view])
 
@@ -766,7 +771,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           {dots.map((p, i) => (
             <circle key={i} className="card-fix" cx={p.x} cy={p.y} r={5} fill={trailColor} stroke="#04141a" strokeWidth={1.5} />
           ))}
-          {found.map((p, i) => <circle key={i} className="card-find" cx={p.x} cy={p.y} r={3} fill="#fff" stroke="#04141a" strokeWidth={1.2} />)}
+          {found.map((p, i) => <circle key={i} className="card-find" cx={p.x} cy={p.y} r={3} fill={p.mine ? '#fff' : OTHERS} stroke="#04141a" strokeWidth={1.2} />)}
           {path && (
             <>
               <path d={path} fill="none" stroke="#00141a" strokeOpacity={0.55} strokeWidth={8} strokeLinecap="round" strokeDasharray="0.1 10.5" />
@@ -856,6 +861,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         {/* Beside the last readout once the card has folded. */}
         {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
         {!preview && pose.marks > 0 && <OreNote />}
+        {!preview && pose.marks > 0 && <CardDanger />}
         {showHint && hotkey && (
           <g className="game-card-hint" opacity={fold ? pose.marks : undefined}>
             <rect x={DISC.x - 128} y={DISC.y + 148} width={256} height={30} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke="#2ff3f0" strokeOpacity={0.6} />

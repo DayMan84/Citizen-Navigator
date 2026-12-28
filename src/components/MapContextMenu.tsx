@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { OrePicker, ReportItems } from '@/components/ReportItems'
 import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
@@ -16,6 +17,17 @@ export function MapContextMenu() {
   const bookmarks = useSystemBookmarks()
   const addBookmark = useBookmarkStore((s) => s.add)
   const removePlace = useBookmarkStore((s) => s.removePlace)
+
+  const [picking, setPicking] = useState(false)
+  useEffect(() => setPicking(false), [menu])
+  // Kept inside the window, however many entries there are.
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!menu || !box.current) return
+    const { offsetWidth, offsetHeight, style } = box.current
+    style.left = `${Math.max(4, Math.min(menu.x, window.innerWidth - offsetWidth - 4))}px`
+    style.top = `${Math.max(4, Math.min(menu.y, window.innerHeight - offsetHeight - 4))}px`
+  })
 
   useEffect(() => {
     if (!menu) return
@@ -41,11 +53,15 @@ export function MapContextMenu() {
     close()
   }
 
-  const left = Math.min(menu.x, window.innerWidth - 220)
-  const top = Math.min(menu.y, Math.max(4,window.innerHeight - 350))
+  if (picking && menu.surface) return (
+    <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
+      <div className="map-ctx-title">{getBody(menu.surface.bodyId)?.name}</div>
+      <OrePicker surface={menu.surface} onBack={() => setPicking(false)} run={run} />
+    </div>
+  )
 
   return (
-    <div className="map-ctx" style={{ left, top }} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
       <div className="map-ctx-title">{place.name}</div>
       {menu.surface && (
         <button
@@ -66,6 +82,7 @@ export function MapContextMenu() {
           Mark weather here
         </button>
       )}
+      <ReportItems place={place} surface={menu.surface} onPickOre={() => setPicking(true)} run={run} />
       {!['planet','moon','star'].includes(place.kind) && (
         <button type="button" onClick={run(() => markPlace(place))}>
           Add marker at {place.name}

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
-import { HEAT_GRADIENT, METHOD_LABELS, clusterReadings, findOres, hasOreZones, heatColor, oresAt, topShare, useOres, type MiningMethod, type Ore, type OrePlace } from '@/data/ores'
+import { HEAT_GRADIENT, METHOD_LABELS, clusterReadings, findOres, hasOreZones, oresAt, placeColor, shareLabel, topShare, useOres, type MiningMethod, type Ore, type OrePlace } from '@/data/ores'
 import { systemName } from '@/data/systems'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { clearFinds, logOre, undoFind, useFindsAt, useOreFinds } from '@/store/oreFindStore'
+import { SERVICE } from '@/store/dangerStore'
+import { useSharedCount, useSpotsAt } from '@/store/sharedOreStore'
 import { HOT } from '@/nav/findHeat'
 import { useSystemStore } from '@/store/systemStore'
 
@@ -16,13 +18,14 @@ function useChosenOre() {
   return { data, on, ore: data?.ores.find((o) => o.name === name) }
 }
 
-/** Colour for one world on the ore map. Undefined while the map is off, null where the ore is absent. */
+/** Colour for one world on the ore map. Undefined while the map is off or where nothing is known, null where the ore is absent. */
 export function useOreHeat(bodyId: string) {
-  const { on, ore } = useChosenOre()
+  const { data, on, ore } = useChosenOre()
   const system = useSystemStore((s) => s.systemId)
   if (!on || !ore) return undefined
   const here = ore.places.find((p) => p.id === bodyId && p.system === system)
-  return here ? { share: here.share, color: heatColor(here.share / topShare(ore)), zones: hasOreZones(bodyId, ore.name) } : null
+  if (here) return { share: here.share, listed: here.listed, color: placeColor(here, topShare(ore)), zones: hasOreZones(bodyId, ore.name) }
+  return data && oresAt(data.ores, system, bodyId).length ? null : undefined
 }
 
 /** The ore on the map, or undefined while the map is off. */
@@ -34,6 +37,36 @@ export function useMappedOre() {
 /** The player's finds of the mapped ore on one world. Empty while the map is off. */
 export function useMyFinds(bodyId: string) {
   return useFindsAt(useMappedOre()?.name, bodyId)
+}
+
+/** Everyone's finds of the mapped ore on one world. Empty while the map is off. */
+export function useOreSpots(bodyId: string) {
+  return useSpotsAt(useMappedOre()?.name, bodyId)
+}
+
+/** Finds by other players, and the switches for sharing. */
+function OtherFinds({ ore }: { ore: string }) {
+  const { shareOres, sharedOres, set } = useOverlayStore()
+  const { places, worlds, unplaced, unplacedOn } = useSharedCount(ore)
+  const listed = useOres()?.ores.flatMap((o) => o.places) ?? []
+  if (!SERVICE) return null
+  return (
+    <div className="ore-finds">
+      {([['sharedOres', 'Show finds from other players', sharedOres], ['shareOres', 'Share the finds I log', shareOres]] as const).map(([key, label, checked]) => (
+        <label key={key} className="ovl-toggle">
+          <input type="checkbox" className="ovl-switch-input" checked={checked} onChange={(e) => set({ [key]: e.target.checked })} />
+          <span className="ovl-switch" aria-hidden />
+          <span className="ovl-toggle-label">{label}</span>
+        </label>
+      ))}
+      {sharedOres && (
+        <small>
+          {places ? `Players found ${ore} in ${places} ${places === 1 ? 'place' : 'places'} on ${worlds} ${worlds === 1 ? 'world' : 'worlds'}.` : `No ${ore} finds from players yet.`}
+          {unplaced > 0 && ` ${unplaced} more on ${unplacedOn.map((id) => listed.find((p) => p.id === id)?.name ?? getBody(id)?.name ?? id).join(', ')}, not on the map: the app doesn't know yet how that world turns.`}
+        </small>
+      )}
+    </div>
+  )
 }
 
 function Scale({ top }: { top: number }) {
@@ -143,6 +176,7 @@ export function OreFinder() {
         <>
           <Signature ore={ore} />
           <MyFinds ore={ore.name} />
+          <OtherFinds ore={ore.name} />
           <Scale top={topShare(ore)} />
           <ul className="ore-places">
             {places.map((p) => {
@@ -150,10 +184,10 @@ export function OreFinder() {
               return (
                 <li key={p.system + p.id}>
                   <button type="button" disabled={!known} onClick={() => go(p)} title={p.system === system ? 'Show on the map' : `Open ${systemName(p.system)}`}>
-                    <i style={{ background: heatColor(p.share / topShare(ore)) }} />
+                    <i style={{ background: placeColor(p, topShare(ore)) }} />
                     <span>{p.name}{p.system !== system && <small> {systemName(p.system)}</small>}</span>
-                    <span title="Ore quality">Q {p.quality[0]}–{p.quality[1]}</span>
-                    <strong>{p.share}%</strong>
+                    <span title="Ore quality">{p.quality && `Q ${p.quality[0]}–${p.quality[1]}`}</span>
+                    <strong title={p.listed && 'The wiki names this ore here, but not its share'}>{shareLabel(p)}</strong>
                   </button>
                 </li>
               )
@@ -162,7 +196,7 @@ export function OreFinder() {
         </>
       )}
       <p className="ovl-note">
-        Shares count rocks of the same mining type. A ring means the ore is on that world, but not where. Log rocks as you find them and those areas are shaded, from blue for one find to red for {HOT} or more close together. They show where you have looked as much as where the ore is. Apart from that, only Arial and Hurston have known areas, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours. {data && `From the Star Citizen Wiki, game version ${data.version}.`}
+        Rings and shares come from the Star Citizen Wiki. Shares count rocks of the same mining type, and a ring means the ore is on that world, but not where. Shaded patches come from players, from blue for one find to red for {HOT} or more close together: white dots are yours, pink dots are from others. They show where people have looked as much as where the ore is, and finds from an earlier patch are fainter. Apart from that, only Arial and Hurston have known areas, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours. {data && `From the Star Citizen Wiki, game version ${data.version}.`}
       </p>
     </PanelSection>
   )
@@ -175,6 +209,7 @@ export function OreLegend() {
   const { on, ore } = useChosenOre()
   const system = useSystemStore((s) => s.systemId)
   const set = useOverlayStore((s) => s.set)
+  const { places } = useSharedCount(ore?.name ?? '', system)
   if (!on || !ore) return null
   const here = ore.places.some((p) => p.system === system)
   const mine = finds.filter((f) => f.ore === ore.name && f.system === system).length
@@ -186,8 +221,8 @@ export function OreLegend() {
       </div>
       <Signature ore={ore} />
       {here ? <Scale top={topShare(ore)} /> : <small>Not found in {systemName(system)}</small>}
-      {here && <small>Share of rocks · ring: place unknown</small>}
-      {mine > 0 && <small className="ore-legend-finds">White dots: your {mine} {mine === 1 ? 'find' : 'finds'}. Shaded blue for one, red for {HOT}+ close together</small>}
+      {here && <small>Wiki: share of rocks · ring: place unknown</small>}
+      {!note && mine + places > 0 && <small className="ore-legend-finds">Players: shaded patches{mine > 0 && ` · ${mine} yours, white`}{places > 0 && ` · ${places} from others, pink`}</small>}
       {note && <small className="ore-legend-finds" role="status">{note.text}</small>}
     </div>
   )
@@ -210,7 +245,7 @@ export function OresHere({ bodyId }: { bodyId: string }) {
             <span>{METHOD_LABELS[method]} mining</span>
             <div className="ovl-chips">
               {group.map((p) => (
-                <button key={p.ore} type="button" className="ovl-chip" title={`Show ${p.ore} on the map`} onClick={() => set({ ore: p.ore, oreMap: true })}>{p.ore} {p.share}%</button>
+                <button key={p.ore} type="button" className="ovl-chip" title={`Show ${p.ore} on the map`} onClick={() => set({ ore: p.ore, oreMap: true })}>{p.ore} {shareLabel(p)}</button>
               ))}
             </div>
           </div>

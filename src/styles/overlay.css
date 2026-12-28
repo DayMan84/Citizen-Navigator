@@ -2717,6 +2717,23 @@ body,
   color: #fff;
 }
 
+.map-ctx {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+
+.map-ctx button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}
+
+.map-ctx-ores { width: 270px; padding: 0 12px 8px; font: 500 12px/1.4 var(--font-body); }
+.map-ctx-ores > button { margin: 0 -12px; width: calc(100% + 24px); }
+.map-ctx-ores .search-input { width: 100%; margin: 4px 0; }
+.map-ctx-ores button.ovl-chip { width: auto; padding: 6px 9px; border: 1px solid var(--line-dim); font: 600 10px/1 var(--font-display); }
+.map-ctx-ores button.ovl-chip.active { color: var(--accent); border-color: var(--accent); }
+
 .map-ctx-sep {
   height: 1px;
   margin: 3px 8px;
@@ -3460,3 +3477,22 @@ button.ark-system-title:hover {
 
 /* Outside the ring there is no panel behind them. */
 .game-card.round .zone-marks { filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px #000c); }
+
+/* PvP and griefing warnings. Four slow flashes, well under the three a second that can harm. */
+.danger-flash { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .danger-flash { animation: danger-flash 1s ease-in-out 4; }
+}
+@keyframes danger-flash {
+  50% { opacity: 0.45; }
+}
+.map-danger, .map-danger-note { position: absolute; top: 54px; left: 50%; z-index: 60; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; max-width: 90%; padding: 10px 18px; background: rgba(2, 12, 24, 0.94); border: 2px solid var(--line); color: var(--text); font: 500 13px/1.35 var(--font-body); text-align: center; }
+.map-danger-note { border-width: 1px; border-color: #ffb02e; }
+.map-danger-note[data-good="true"] { border-color: #27e03a; }
+.map-danger strong { font-size: 16px; }
+.map-danger > i { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.map-danger > div { display: flex; gap: 8px; align-items: center; }
+.map-danger-name { border-width: 1px; }
+.map-danger-name input { width: 170px; padding: 5px 8px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line); color: var(--text); font: inherit; }
+.danger-actions { margin: 8px 0; }
+.danger-players { display: grid; gap: 3px; margin: 8px 0; font: 500 12px/1.4 var(--font-body); }

@@ -219,6 +219,10 @@ type HotkeyId =
   | 'miniZoomReset'
   | 'logOre'
   | 'nextOre'
+  | 'reportPvp'
+  | 'reportGriefing'
+  | 'areaActive'
+  | 'areaQuiet'
   | 'toggleAlwaysOnTop'
   | 'showLocation'
 
@@ -234,6 +238,10 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   miniZoomReset: 'Mini map reset zoom',
   logOre: 'Log the chosen ore here',
   nextOre: 'Choose the next ore',
+  reportPvp: 'Report PvP here',
+  reportGriefing: 'Report griefing here',
+  areaActive: 'Reported area: still there',
+  areaQuiet: 'Reported area: not there',
   showLocation: 'Paste /showlocation in chat',
 }
 

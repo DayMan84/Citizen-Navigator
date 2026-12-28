@@ -466,6 +466,10 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.miniZoomReset, () => sendCommand('mini-zoom-reset'))
   bind(settings.hotkeys.logOre, () => sendCommand('log-ore'))
   bind(settings.hotkeys.nextOre, () => sendCommand('next-ore'))
+  bind(settings.hotkeys.reportPvp, () => sendCommand('report-pvp'))
+  bind(settings.hotkeys.reportGriefing, () => sendCommand('report-griefing'))
+  bind(settings.hotkeys.areaActive, () => sendCommand('area-active'))
+  bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
