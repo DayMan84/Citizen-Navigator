@@ -1,0 +1,160 @@
+import { GROUND_GLSL } from '@/map/groundMaterials'
+
+/* Shaders for the globe, the flat map and the atlas. Nothing here may need the page, as the atlas is drawn in a worker. */
+
+/** Smooth 3D noise with its slope, shared with the clouds. */
+export const NOISE_GLSL = /* glsl */ `
+float cellValue(ivec3 c) {
+  uvec3 q = uvec3(c) * uvec3(1597334673u, 3812015801u, 2798796415u);
+  uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
+  n ^= n >> 15;
+  return float((n * 2246822519u) >> 8) / 16777215.0;
+}
+/** Value noise. x is the value, yzw its slope. */
+vec4 noiseSlope(vec3 p) {
+  vec3 f = floor(p);
+  ivec3 i = ivec3(f);
+  vec3 w = p - f;
+  vec3 u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+  vec3 du = 30.0 * w * w * (w * (w - 2.0) + 1.0);
+  float a = cellValue(i);
+  float b = cellValue(i + ivec3(1, 0, 0));
+  float c = cellValue(i + ivec3(0, 1, 0));
+  float d = cellValue(i + ivec3(1, 1, 0));
+  float e = cellValue(i + ivec3(0, 0, 1));
+  float g = cellValue(i + ivec3(1, 0, 1));
+  float h = cellValue(i + ivec3(0, 1, 1));
+  float k = cellValue(i + ivec3(1, 1, 1));
+  float kx = b - a, ky = c - a, kz = e - a;
+  float kxy = a - b - c + d, kyz = a - c - e + h, kzx = a - b - e + g;
+  float kxyz = -a + b + c - d + e - g - h + k;
+  return vec4(
+    a + kx * u.x + ky * u.y + kz * u.z + kxy * u.x * u.y + kyz * u.y * u.z + kzx * u.z * u.x + kxyz * u.x * u.y * u.z,
+    du * vec3(
+      kx + kxy * u.y + kzx * u.z + kxyz * u.y * u.z,
+      ky + kyz * u.z + kxy * u.x + kxyz * u.z * u.x,
+      kz + kzx * u.x + kyz * u.y + kxyz * u.x * u.y
+    )
+  );
+}
+`
+
+/**
+ * A player's survey over the ground. `uv` has longitude 0 at OM-5 in the middle, which is also how three.js lays a
+ * plain texture on a sphere. `at` is the place in the sharp square round the view (see surveyDetail.ts), from -1 to 1.
+ * Shared by the globe and the flat map.
+ */
+export const SURVEY_GLSL = /* glsl */ `
+uniform float uHeightAlpha;
+uniform float uBiomeAlpha;
+uniform sampler2D uPaint;
+uniform sampler2D uShift;
+uniform sampler2D uHeights;
+/** Ground covered by one cell of the layers, in metres. 0 without a survey. */
+uniform float uCell;
+uniform sampler2D uFinePaint;
+uniform sampler2D uFineShift;
+/** Objects, drawn from above. */
+uniform sampler2D uFineThings;
+uniform sampler2D uFineHeights;
+uniform vec2 uFine;
+/** How much of the sharp square to use. It fades into the coarse layers at its rim. */
+float surveyFine(vec2 at) {
+  return uFine.x > 0.0 ? 1.0 - smoothstep(0.92, 0.99, max(abs(at.x), abs(at.y))) : 0.0;
+}
+/** A colour moved in hue and light. The same sum as varied in nav/survey.ts. */
+vec3 surveyVaried(vec3 c, vec2 by) {
+  float turn = by.x * 0.55, s = sin(turn) * 0.57735027, k = cos(turn);
+  c = c * k + (c.brg - c.gbr) * s + dot(c, vec3(1.0 / 3.0)) * (1.0 - k) + by.x * vec3(0.045, 0.0, -0.055);
+  return clamp(c * (1.0 + 0.5 * by.y), 0.0, 1.0);
+}
+${GROUND_GLSL}
+/** Crests and gullies on ground that was raised or lowered, as a brush alone leaves it as smooth as a pillow. Bare rock has them too. */
+vec4 surveyStone(vec3 dir, float footprint) {
+  return groundBumps(dir + 0.053, footprint, 1.0, -0.05);
+}
+/** East and north part of a slope. */
+vec2 surveyLie(vec3 dir, vec3 slope) {
+  float ring = max(length(dir.xy), 1e-4);
+  return vec2(dot(slope, vec3(-dir.y, dir.x, 0.0)), dot(slope, vec3(-dir.x * dir.z, -dir.y * dir.z, ring * ring))) / ring;
+}
+float surveyRough(float rise) { return smoothstep(15.0, 900.0, abs(rise)) * uHeightAlpha; }
+/** What the player painted here: the ground itself, how much of it there is, and its relief to the east and north. */
+struct Painted { vec3 color; float cover; vec2 slope; float shallow; };
+/** bare is the untouched ground, as light. dir is the direction of the place, in the frame of groundKm in nav/survey.ts. */
+Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2 steep, vec4 stone) {
+  Painted p = Painted(bare, 0.0, vec2(0.0), 0.0);
+  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(uPaint, 0).x) / 6.2831853), 0.0);
+  float fine = surveyFine(at);
+  // The coarse layers have cells of kilometres. Shaken a little, their edges look like ground and not like steps.
+  uv += clamp(surveyLie(dir, stone.xyz) * 0.7, -1.0, 1.0) / vec2(textureSize(uPaint, 0));
+  vec4 paint = textureLod(uPaint, uv, lod), soft = textureLod(uShift, uv, lod);
+  if (fine > 0.0) {
+    paint = mix(paint, textureLod(uFinePaint, at * 0.5 + 0.5, 0.0), fine);
+    soft = mix(soft, textureLod(uFineShift, at * 0.5 + 0.5, 0.0), fine);
+  }
+  if (soft.a < 0.004 || uBiomeAlpha <= 0.0) return p;
+  // Untouched water is known by its colour only.
+  float sea = smoothstep(2.0, 3.5, bare.b / (bare.r + 0.004)) * smoothstep(1.0, 1.25, bare.b / (bare.g + 0.002));
+  float wet = soft.b + (1.0 - soft.a) * sea;
+  p.shallow = sea * (1.0 - smoothstep(0.5, 0.97, wet)) * uBiomeAlpha;
+  if (paint.a < 0.004) return p;
+  // A mix of two biomes looks like a third one, so take the nearest cell where there is one.
+  vec4 plain = fine > 0.5 ? texelFetch(uFinePaint, ivec2((at * 0.5 + 0.5) * vec2(textureSize(uFinePaint, 0))), 0)
+    : lod < 1.0 ? texelFetch(uPaint, ivec2(fract(uv) * vec2(textureSize(uPaint, 0))), 0) : paint;
+  if (plain.a < 0.004) plain = paint;
+  Ground g = groundMade(plain.rgb / plain.a, clamp((soft.rg * 2.0 - soft.a) / soft.a, -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
+  p.color = g.color;
+  p.cover = paint.a * uBiomeAlpha;
+  p.slope = surveyLie(dir, g.slope);
+  return p;
+}
+/** Untouched water gets shallows where land was painted into it. */
+vec3 surveyShallow(vec3 bare, float shallow) { return mix(bare, bare * 1.6 + vec3(0.02, 0.09, 0.08), shallow * shallow); }
+/** Things standing on the ground. */
+vec4 surveyThings(vec2 at) { return surveyFine(at) > 0.0 ? textureLod(uFineThings, at * 0.5 + 0.5, 0.0) * surveyFine(at) : vec4(0.0); }
+float surveyRise(vec2 uv, vec2 at) {
+  float rise = textureLod(uHeights, uv, 0.0).r, fine = surveyFine(at);
+  return (fine > 0.0 ? mix(rise, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).r, fine) : rise);
+}
+/** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
+vec2 surveySteep(vec2 rise, float metres) {
+  rise *= clamp(8.0 * sqrt(metres / 3000.0), 1.0, 8.0) / (2.0 * metres);
+  return rise * inversesqrt(1.0 + 3.0 * dot(rise, rise));
+}
+// Blend the centre gradient with wider diagonal differences. This filters
+// lighting across old stroke joins without moving the measured contour lines.
+vec2 terrainGradient(sampler2D field, vec2 mid, vec2 d) {
+  vec2 x = vec2(d.x, 0.0), y = vec2(0.0, d.y);
+  vec2 axial = vec2(
+    textureLod(field, mid + x, 0.0).r - textureLod(field, mid - x, 0.0).r,
+    textureLod(field, mid + y, 0.0).r - textureLod(field, mid - y, 0.0).r);
+  vec2 a = (x + y) * 1.75, b = (x - y) * 1.75;
+  float first = textureLod(field, mid + a, 0.0).r - textureLod(field, mid - a, 0.0).r;
+  float second = textureLod(field, mid + b, 0.0).r - textureLod(field, mid - b, 0.0).r;
+  return mix(axial, vec2(first + second, first - second) / 3.5, 0.62);
+}
+/** Rise to the east and north made by the survey. */
+vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
+  float fine = surveyFine(at);
+  vec2 slope = vec2(0.0);
+  if (fine < 1.0) {
+    float cells = float(textureSize(uHeights, 0).x);
+    float step = max(1.0, footprint * cells / 6.2831853);
+    vec2 d = vec2(step / cells / max(ring, 0.05), step * 2.0 / cells);
+    slope = surveySteep(terrainGradient(uHeights, uv, d), step * uCell);
+  }
+  if (fine > 0.0) {
+    float cells = float(textureSize(uFineHeights, 0).x);
+    float step = max(1.0, footprint * cells / (2.0 * uFine.x));
+    vec2 mid = at * 0.5 + 0.5;
+    float d = step / cells;
+    slope = mix(slope, surveySteep(terrainGradient(uFineHeights, mid, vec2(d)), step * uFine.y), fine);
+  }
+  return slope;
+}
+/** Raised ground is lighter, lowered ground and steep sides darker, as a ridge along the light would not show at all. */
+float surveyTone(float rise, vec2 slope) {
+  return (1.0 + 0.30 * rise / (abs(rise) + 1500.0)) * (1.0 - 0.10 * dot(slope, slope));
+}
+`

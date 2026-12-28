@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { NOISE_GLSL, setSurvey, SURVEY_GLSL, surveyUniforms } from '@/map/surfaceRelief'
+import { setSurvey, surveyUniforms } from '@/map/surveyShown'
+import { NOISE_GLSL, SURVEY_GLSL } from '@/map/surveyGlsl'
 import { MAX_REACH, SurveyDetail, type Wanted } from '@/map/surveyDetail'
 import { groundKm, onPatch, patchAt } from '@/nav/survey'
 import type { surveyNow } from '@/store/surveyStore'

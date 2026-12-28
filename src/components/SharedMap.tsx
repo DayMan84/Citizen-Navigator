@@ -13,7 +13,7 @@ const what = (v: MapVersion) => (v.why === 'reverted' ? (v.about ? `Back to vers
 /** The map all players see, its older versions, and what waits for the owner. */
 export function SharedMap({ bodyId }: { bodyId: string }) {
   const system = useSystemStore((s) => s.systemId)
-  const { on, pinned, versions, live, loading, canReview, preview } = useSharedMaps()
+  const { on, pinned, versions, live, loading, drawing, canReview, preview } = useSharedMaps()
   const now = live.find((m) => m.body === bodyId && m.system === system), pin = pinned[`${system}/${bodyId}`], list = versions[bodyId]
   const newer = useSurvey((s) => s.shared[bodyId]?.newer)
   const [sure, setSure] = useState('')
@@ -41,7 +41,7 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
           )}
           {pin && on && <small>{pin.n === now.n ? 'This is the newest version. You stay on it when a newer one is added.' : `You are looking at an older version. The newest is version ${now.n}.`}</small>}
           {newer && <NewerMap />}
-          {loading === bodyId && <small role="status">Loading the map…</small>}
+          {drawing[bodyId] !== undefined ? <small role="status">Drawing the map: {Math.round(drawing[bodyId] * 100)}%</small> : loading === bodyId && <small role="status">Loading the map…</small>}
           {canReview && pin && pin.n !== now.n && <button type="button" onClick={twice('revert', () => void reviewMap({ action: 'revert', system, body: bodyId, to: pin.n }).then((ok) => { if (ok) pinVersion(bodyId, null) }))}>{sure === 'revert' ? `Confirm: everyone gets version ${pin.n}` : `Go back to version ${pin.n} for everyone`}</button>}
           {canReview && !pin && seen?.why === 'added' && now.layers.includes(seen.about) && <button type="button" onClick={twice('remove', () => void reviewMap({ action: 'remove', system, body: bodyId, layer: seen.about }))}>{sure === 'remove' ? 'Confirm: take it off for everyone' : 'Take off the last addition'}</button>}
         </>
@@ -49,6 +49,27 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
       {preview && <button type="button" onClick={() => void previewMap(null)}>Stop showing the waiting map</button>}
       {canReview && <Waiting bodyId={bodyId} system={system} />}
     </section>
+  )
+}
+
+/** Pinned under the title bar while a large shared map is drawn. Small ones are done before anyone could read it. */
+export function SharedMapBar() {
+  const id = useSharedMaps((s) => Object.keys(s.drawing)[0]), done = useSharedMaps((s) => (id ? s.drawing[id] : undefined)) ?? 0
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    setLate(false)
+    const timer = id ? setTimeout(() => setLate(true), 800) : undefined
+    return () => clearTimeout(timer)
+  }, [id])
+  if (!id || !late) return null
+  const width = `${Math.round(done * 100)}%`
+  return (
+    <div className="tex-job" role="status">
+      <span className="tex-job-kicker">Shared map</span>
+      <span className="tex-job-msg">Drawing the players’ map of {getBody(id)?.name ?? id}. You can keep using the app.</span>
+      <span className="tex-job-track" aria-hidden><span className="tex-job-fill" style={{ width }} /></span>
+      <span className="tex-job-pct">{width}</span>
+    </div>
   )
 }
 

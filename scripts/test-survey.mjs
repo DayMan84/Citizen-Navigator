@@ -247,3 +247,23 @@ test('painted cells hold one biome each, with a rough edge that is the same ever
   for (let lat = -12; lat <= 32; lat += 0.7) for (let lon = -4; lon <= 44; lon += 0.7) { all++; if ((m.surveyAt([grass, water], { lat, lon }, 1000).biome) === once.biomeAt({ lat, lon })) same++ }
   assert.ok(same / all > 0.97, `${same} of ${all}`)
 })
+
+test('paint follows terrain that was there before it, and stays put when the terrain comes later', () => {
+  const R = 1000, hill = { id: id(), at: 0, kind: 'height', op: 'raise', profile: 'soft', metres: 3000, radiusKm: 60, blend: 1, path: [0, 8] }
+  const paint = (biome, land) => ({ id: id(), at: 0, kind: 'biome', biome, radiusKm: 200, blend: 0.1, path: [0, 0, 0, 1], ...(land ? { land } : {}) })
+  const top = { lat: 0, lon: 8 }, flat = { lat: 0, lon: -8 }
+  const see = (strokes, p) => { const r = new m.SurveyRaster(R); strokes.forEach((s) => r.apply(s)); assert.equal(r.biomeAt(p), m.surveyAt(strokes, p, R).biome, 'layers and exact sum'); return r.biomeAt(p) }
+  for (const biome of ['water', 'forest', 'swamp', 'grass']) {
+    assert.equal(see([hill, paint(biome, [0, 0])], top), null, `${biome} does not climb`)
+    assert.equal(see([hill, paint(biome, [0, 0])], flat), biome)
+    assert.equal(see([hill, paint(biome, [3000, 3000])], top), biome, `${biome} painted at that height stays`)
+    assert.equal(see([hill, paint(biome)], top), biome, 'without the wish')
+    assert.equal(see([paint(biome, [0, 0]), hill], top), biome, 'the hill came later')
+  }
+  assert.equal(see([hill, paint('snow', [3000, 3000])], top), 'snow')
+  assert.equal(see([hill, paint('snow', [3000, 3000])], flat), null, 'snow stays high')
+  assert.equal(see([hill, paint('rock', [0, 0])], top), 'rock')
+  const good = paint('water', [0, -12])
+  assert.deepEqual(m.readStroke(good), good)
+  for (const land of [[0], [0, 1, 2], [0, NaN], [0, 1e6], 'low', null]) assert.equal(m.readStroke({ ...good, land }), null)
+})

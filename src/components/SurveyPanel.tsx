@@ -139,6 +139,7 @@ function Markers({ body, radiusKm, onSpot }: Pick<Props, 'body' | 'radiusKm' | '
 function AtlasExport() {
   const worker = useRef<Worker | null>(null)
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(0)
   const [strength, setStrength] = useState(1)
   useEffect(() => () => worker.current?.terminate(), [])
   function stop() {
@@ -154,8 +155,10 @@ function AtlasExport() {
       const task = new Worker(new URL('../map/atlas.worker.ts', import.meta.url), { type: 'module' })
       worker.current = task
       setBusy(true)
+      setDone(0)
       task.onerror = failed
       task.onmessage = ({ data }) => {
+        if (typeof data === 'number') { setDone(data); return }
         if (!(data instanceof Blob)) { failed(); return }
         const a = document.createElement('a')
         const url = URL.createObjectURL(data)
@@ -174,7 +177,7 @@ function AtlasExport() {
     <label>Relief shading {Math.round(strength * 100)}%
       <input type="range" min="0" max="1.25" step="0.05" disabled={busy} value={strength} onChange={e => setStrength(Number(e.target.value))} />
     </label>
-    <button type="button" onClick={busy ? stop : start}>{busy ? 'Rendering... Cancel' : 'Save 4096 x 2048 PNG'}</button>
+    <button type="button" onClick={busy ? stop : start}>{busy ? `Rendering ${Math.round(done * 100)}%... Cancel` : 'Save 4096 x 2048 PNG'}</button>
   </details>
 }
 
@@ -283,7 +286,7 @@ function Swatch({ biome }: { biome: BiomeId }) {
 }
 
 function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; radiusKm: number }) {
-  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, varyHue, varyLight, varySize, heightBlend, levelBlend } = useSurvey()
+  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, followLand, varyHue, varyLight, varySize, heightBlend, levelBlend } = useSurvey()
   const ground = groundOf(bodyId)
   const [group, setGroup] = useState(ground.biomes.length ? 'suggested' : '')
   const palette = group === 'suggested' ? ground.biomes : BIOME_GROUPS[group] ?? BIOME_IDS
@@ -350,6 +353,8 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
       </label>
       {tool === 'biome' && biome && (
         <>
+          <label className="survey-check"><input type="checkbox" checked={followLand} onChange={(e) => useSurvey.setState({ followLand: e.target.checked })} /> Follow the terrain</label>
+          {followLand && <small>Water stays low, plants stop at high ridges and snow stays high. It follows terrain that is already shaped, so shape it first.</small>}
           <Share label="Hue variation" value={varyHue} onChange={(v) => useSurvey.setState({ varyHue: v })} />
           <Share label="Brightness variation" value={varyLight} onChange={(v) => useSurvey.setState({ varyLight: v })} />
           {(varyHue > 0 || varyLight > 0) && <Slide label="Patch size" value={varySize * brushKm * 1000} least={brushKm * 50} most={brushKm * 2000} onChange={(v) => useSurvey.setState({ varySize: v / 1000 / brushKm })} />}

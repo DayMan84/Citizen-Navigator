@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { BIOMES } from '@/data/biomes'
 import { drawObject, OBJECT_KINDS } from '@/data/surveyObjects'
-import { isLiquid } from '@/map/groundMaterials'
-import { angleBetween, greatCircle, groundKm, MAX_METRES, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
+import { isLiquid, settleOf } from '@/map/groundMaterials'
+import { detailUniforms, type DetailUniforms } from '@/map/surveyLook'
+import { angleBetween, greatCircle, groundKm, landShows, MAX_METRES, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
 
 /**
  * A survey drawn sharply for the ground in view.
@@ -24,14 +25,6 @@ const ROOM = 1.45
 const BATCH = 512
 const WHOLE: Area = { x0: -1, y0: -1, x1: 1, y1: 1 }
 
-/** Uniforms for DETAIL_GLSL. Shared by reference with the materials that show the survey. */
-export const detailUniforms = () => ({
-  uFinePaint: { value: null as THREE.Texture | null }, uFineShift: { value: null as THREE.Texture | null }, uFineHeights: { value: null as THREE.Texture | null }, uFineThings: { value: null as THREE.Texture | null },
-  /** Half width of the square in radii (0 for none), and the metres one of its cells covers. */
-  uFine: { value: new THREE.Vector2() },
-})
-export type DetailUniforms = ReturnType<typeof detailUniforms>
-
 const QUAD = /* glsl */ `
 uniform vec4 uArea;
 varying vec2 vAt;
@@ -40,12 +33,15 @@ void main() { vAt = mix(uArea.xy, uArea.zw, position.xy + 0.5); gl_Position = ve
 const SEGMENT = /* glsl */ `
 attribute vec3 a;
 attribute vec3 b;
+attribute vec2 land;
+varying vec2 vLand;
 uniform float uRadius;
 uniform float uReach;
 varying vec2 vAt;
 varying vec3 vA;
 varying vec3 vB;
 void main() {
+  vLand = land;
   vA = a;
   vB = b;
   vec2 way = b.xy - a.xy;
@@ -57,6 +53,8 @@ void main() {
   gl_Position = vec4(vAt, 0.0, 1.0);
 }
 `
+/** More than any two places can differ in height. */
+const CLIMB = '50000.0'
 /** The same sum as brushShare in nav/survey.ts. */
 const COVER = /* glsl */ `
 uniform float uRadius;
@@ -70,6 +68,11 @@ uniform bool uSoft;
 uniform float uProfile;
 uniform float uFlow;
 uniform mat3 uBasis;
+/** The ground as it is before this stroke, and which way paint settles on it. */
+uniform sampler2D uLie;
+uniform float uWay;
+uniform float uShows;
+varying vec2 vLand;
 varying vec2 vAt;
 varying vec3 vA;
 varying vec3 vB;
@@ -85,7 +88,12 @@ void main() {
   float half2 = min(chord * uHalf * 0.5, 1.0);
   float d = (half2 > 0.01 ? 2.0 * asin(half2) / uHalf : chord) / uRadius;
   if (d >= uReach) discard;
-  if (uPaint) { gl_FragColor = vec4(uReach - d); return; }
+  if (uPaint) {
+    float climb = uShows > 0.0 ? uShows * uWay * (texture2D(uLie, vAt * 0.5 + 0.5).r - mix(vLand.x, vLand.y, t)) : 0.0;
+    // Only the largest is kept, and the least climb is wanted.
+    gl_FragColor = vec4(uReach - d, ${CLIMB} - climb, 0.0, 0.0);
+    return;
+  }
   float f = uBlend > 0.001 ? min(1.0, (1.0 - d) / uBlend) : 1.0;
   if (uFlow > 0.0) {
     vec3 q = uBasis * (p * uHalf + vec3(0.0, 0.0, 1.0)) * uFlow;
@@ -107,6 +115,8 @@ const PAINT = /* glsl */ `
 uniform sampler2D uCover;
 uniform float uEdge;
 uniform float uWide;
+/** How paint holds on higher or lower ground: see Settle in groundMaterials.ts. All 0 when it does not follow the land. */
+uniform vec3 uSettle;
 uniform float uSoftness;
 uniform float uBrushes;
 uniform float uCellAngle;
@@ -138,11 +148,14 @@ vec2 lattice(vec3 p) {
   return mix(low, high, u.z);
 }
 void main() {
-  float seen = texture2D(uCover, vAt * 0.5 + 0.5).r, in2 = uHalf * uHalf * dot(vAt, vAt);
+  vec2 cover = texture2D(uCover, vAt * 0.5 + 0.5).rg;
+  float seen = cover.r, in2 = uHalf * uHalf * dot(vAt, vAt);
   if (in2 > 1.0 || seen <= 0.0) discard;
   vec3 dir = uBasis * vec3(vAt * uHalf, sqrt(1.0 - in2));
   float at = seen - uEdge;
-  if (uWide > 0.0 && abs(at) < uWide + uSoftness) {
+  float climb = ${CLIMB} - cover.g;
+  bool hilly = uSettle.z > 0.0 && climb > 0.01;
+  if (hilly || (uWide > 0.0 && abs(at) < uWide + uSoftness)) {
     float sum = 0.0, weight = 0.95, size = uBrushes * 1.3;
     for (int i = 0; i < 14; i++) {
       float show = clamp((0.6 - size * uCellAngle) / 0.3, 0.0, 1.0);
@@ -151,7 +164,9 @@ void main() {
       weight *= 0.6;
       size *= 2.07;
     }
-    at += uWide * clamp(sum, -1.0, 1.0);
+    sum = clamp(sum, -1.0, 1.0);
+    at += uWide * sum;
+    if (hilly) at = min(at, (uSettle.x + uSettle.y * clamp(0.4 + 1.1 * sum, 0.0, 1.0) - climb) / uSettle.z + uSoftness * clamp(1.0 - climb / uSettle.x, 0.0, 1.0));
   }
   float f = uStrength * (uPart == 0 ? step(0.0, at) : smoothstep(-uSoftness, uSoftness, at));
   if (uRub) { gl_FragColor = vec4(0.0, 0.0, 0.0, f); return; }
@@ -202,7 +217,7 @@ export class SurveyDetail {
   private readonly mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>()
   private readonly quad = cornerQuad()
   private readonly segments = new THREE.InstancedBufferGeometry()
-  private readonly ends = new THREE.InstancedInterleavedBuffer(new Float32Array(BATCH * 6), 6)
+  private readonly ends = new THREE.InstancedInterleavedBuffer(new Float32Array(BATCH * 8), 8)
   private readonly sprites = new THREE.InstancedBufferGeometry()
   private readonly placed = new THREE.InstancedInterleavedBuffer(new Float32Array(BATCH * 7), 7)
   /** `done` has the finished strokes. `show` is a copy with the stroke in hand and the objects on top. */
@@ -215,7 +230,7 @@ export class SurveyDetail {
   private readonly brush = new THREE.ShaderMaterial({
     vertexShader: SEGMENT, fragmentShader: COVER, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uReach: { value: 1 }, uPaint: { value: false }, uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
+    uniforms: { uReach: { value: 1 }, uPaint: { value: false }, uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uLie: { value: null }, uWay: { value: 0 }, uShows: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
   })
   private readonly apply: Record<'paint' | 'crater' | 'raise' | 'level', THREE.ShaderMaterial>
   private readonly copy = flatMaterial('uniform sampler2D uFrom; varying vec2 vAt; void main() { gl_FragColor = texture2D(uFrom, vAt * 0.5 + 0.5); }', { uFrom: { value: null } }, { blending: THREE.NoBlending })
@@ -244,12 +259,12 @@ export class SurveyDetail {
     this.show = sheet()
     this.things = this.target(THREE.RGBAFormat, THREE.UnsignedByteType)
     // Wide brushes have edges far finer than half a float can tell.
-    this.cover = this.target(THREE.RedFormat, full ? THREE.FloatType : THREE.HalfFloatType)
+    this.cover = this.target(THREE.RGFormat, full ? THREE.FloatType : THREE.HalfFloatType)
     const uCover = { value: this.cover.texture }, head = 'uniform sampler2D uCover; uniform float uMetres; varying vec2 vAt; void main() { float f = texture2D(uCover, vAt * 0.5 + 0.5).r; gl_FragColor = '
     const mix = (out: string, extra: object) => flatMaterial(`${head}${out}; }`, { uCover, uMetres: { value: 0 } }, { ...over, ...extra })
     this.apply = {
       paint: flatMaterial(PAINT, {
-        uCover, uEdge: { value: 0 }, uWide: { value: 0 }, uSoftness: { value: 1 }, uBrushes: { value: 1 }, uCellAngle: { value: 1 }, uStrength: { value: 1 }, uPart: { value: 0 }, uRub: { value: false },
+        uCover, uEdge: { value: 0 }, uWide: { value: 0 }, uSettle: { value: new THREE.Vector3() }, uSoftness: { value: 1 }, uBrushes: { value: 1 }, uCellAngle: { value: 1 }, uStrength: { value: 1 }, uPart: { value: 0 }, uRub: { value: false },
         uColor: { value: new THREE.Vector3() }, uWater: { value: 0 }, uAmount: { value: new THREE.Vector2() }, uMany: { value: 1 }, uHalf: { value: 1 }, uBasis: { value: new THREE.Matrix3() },
       }, over),
       crater: mix('vec4(uMetres * f * (1.8 - 2.8 * f))', { blendDst: THREE.OneFactor }),
@@ -266,7 +281,7 @@ void main() {
 }`,
       fragmentShader: 'uniform float uObjects; uniform sampler2D uPictures; varying vec2 vUv; void main() { vec4 c = texture2D(uPictures, vUv); gl_FragColor = uObjects * vec4(c.rgb * c.a, c.a); }',
     })
-    for (const [geometry, buffer, names] of [[this.segments, this.ends, [['a', 3, 0], ['b', 3, 3]]], [this.sprites, this.placed, [['spot', 4, 0], ['look', 3, 4]]]] as const) {
+    for (const [geometry, buffer, names] of [[this.segments, this.ends, [['a', 3, 0], ['b', 3, 3], ['land', 2, 6]]], [this.sprites, this.placed, [['spot', 4, 0], ['look', 3, 4]]]] as const) {
       geometry.index = this.quad.index
       geometry.setAttribute('position', this.quad.attributes.position)
       buffer.setUsage(THREE.DynamicDrawUsage)
@@ -424,6 +439,11 @@ void main() {
     u.uSoft.value = s.kind === 'height'
     const profile = s.kind === 'height' && s.profile
     u.uProfile.value = crater ? 4 : profile === 'ridge' ? 2 : profile === 'smooth' ? 3 : profile ? 1 : 0
+    const land = s.kind === 'biome' ? s.land : undefined, settle = settleOf(s.kind === 'biome' ? s.biome : null)
+    u.uShows.value = land && settle.way ? landShows((real * this.cells) / 2) : 0
+    u.uWay.value = settle.way
+    // Paint leaves the heights as they are, so the finished ones also hold for the stroke in hand.
+    u.uLie.value = this.done.heights.texture
     this.clear(this.cover, area)
     const data = this.ends.array as Float32Array
     let n = 0
@@ -431,18 +451,20 @@ void main() {
       if (!n) return
       this.segments.instanceCount = n
       this.ends.clearUpdateRanges()
-      this.ends.addUpdateRange(0, n * 6)
+      this.ends.addUpdateRange(0, n * 8)
       this.ends.needsUpdate = true
       this.run(this.segments, this.brush, this.cover, area)
       n = 0
     }
     const scaled = (p: [number, number, number]) => onPatch(f, p).map((v) => v / f.half)
-    const add = (a: number[], b: number[]) => {
+    const add = (a: number[], b: number[], from = 0, to = 0) => {
       if (Math.max(a[0], b[0]) < area.x0 - far || Math.min(a[0], b[0]) > area.x1 + far || Math.max(a[1], b[1]) < area.y0 - far || Math.min(a[1], b[1]) > area.y1 + far) return
       // The far side of the world.
       if (Math.max(a[2], b[2]) * f.half < -1) return
-      data.set(a, n * 6)
-      data.set(b, n * 6 + 3)
+      data.set(a, n * 8)
+      data.set(b, n * 8 + 3)
+      data[n * 8 + 6] = from
+      data[n * 8 + 7] = to
       if (++n === BATCH) flush()
     }
     // Short enough that a straight line stays close to the curve of the ground.
@@ -454,14 +476,14 @@ void main() {
         const centre = scaled(point)
         add(centre, centre)
       }
-    } else if (points.length === 1) add(last, last)
+    } else if (points.length === 1) add(last, last, land?.[0], land?.[0])
     else for (let i = 1; i < points.length; i++) {
-      const to = scaled(points[i])
-      if (Math.hypot(to[0] - last[0], to[1] - last[1], to[2] - last[2]) * f.half <= longest) add(last, to)
+      const to = scaled(points[i]), was = land?.[i - 1] ?? 0, is = land?.[i] ?? 0
+      if (Math.hypot(to[0] - last[0], to[1] - last[1], to[2] - last[2]) * f.half <= longest) add(last, to, was, is)
       else {
         const at = (k: number): LatLon => ({ lat: s.path[k * 2], lon: s.path[k * 2 + 1] })
         const way = greatCircle(at(i - 1), at(i), longest).map((p) => scaled(groundKm(p, 1)))
-        for (let k = 1; k < way.length; k++) add(way[k - 1], way[k])
+        for (let k = 1; k < way.length; k++) add(way[k - 1], way[k], was + ((is - was) * (k - 1)) / (way.length - 1), was + ((is - was) * k) / (way.length - 1))
       }
       last = to
     }
@@ -476,6 +498,8 @@ void main() {
       v.uEdge.value = edge!.reach - edge!.at
       v.uWide.value = edge!.wide
       v.uSoftness.value = edge!.soft
+      if (u.uShows.value > 0) v.uSettle.value.set(settle.free, settle.more, settle.over)
+      else v.uSettle.value.set(0, 0, 0)
       v.uBrushes.value = radiusKm / s.radiusKm
       v.uCellAngle.value = cell
       v.uStrength.value = real / radius

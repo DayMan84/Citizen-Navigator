@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -114,6 +114,18 @@ test('the limit on work is a matter of seconds', () => {
     console.log(`brush ${radiusKm} km: a full map takes ${(all / 1000).toFixed(1)} s`)
     assert.ok(all < 60_000)
   }
+})
+
+test('one huge stroke is painted with pauses, tells how far it is, and can be stopped', async () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch })
+  const strokes = [{ id: 'abcdefgh', at: 0, radiusKm: 900, kind: 'biome', biome: 'snow', path: Array.from({ length: 16 }, (_, i) => (i % 2 ? i * 9 : i * 3)) }]
+  const whole = new m.SurveyRaster(1000), parts = new m.SurveyRaster(1000), told = []
+  strokes.forEach((s) => whole.apply(s))
+  assert.equal(await m.paintAll(parts, strokes, (done) => told.push(done) > 0, 0), true)
+  assert.deepEqual(parts.cells, whole.cells)
+  assert.equal(told.length, 8)
+  assert.ok(told.every((v, i) => v > (told[i - 1] ?? 0) && v <= 1 + 1e-9))
+  assert.equal(await m.paintAll(new m.SurveyRaster(1000), strokes, (done) => done < 0.4, 0), false)
 })
 
 test('nobody sees a map before the owner approves it, and then everyone does', async () => {

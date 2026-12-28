@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { getBody } from '@/data/stanton'
 import { SurveyRaster, type LatLon, type Stroke, type SurveyObject } from '@/nav/survey'
 import { ITEMS_MAX, pack, stack, unpack, workOf, WORK_MAX, type Painted } from '@/nav/surveyPack'
+import type { RasterJob, RasterNews } from '@/nav/surveyRaster.worker'
+import { paintAll } from '@/nav/surveyWork'
 import { SERVICE } from '@/store/dangerStore'
 import { makePin } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
@@ -23,6 +25,8 @@ type State = Saved & {
   versions: Record<string, MapVersion[]>
   /** The world whose map is being fetched. */
   loading: string | null
+  /** How much of a world's map is drawn, from 0 to 1, while that is going on. */
+  drawing: Record<string, number>
   /** Only on the PC of the map's owner. */
   canReview: boolean
   waiting: LayerToReview[]
@@ -45,7 +49,7 @@ function load(): Saved {
     return { ...fresh, ...v, reporter: isId(v.reporter) ? v.reporter : fresh.reporter, live: v.live.filter(isLive) }
   } catch { return fresh }
 }
-export const useSharedMaps = create<State>(() => ({ ...load(), versions: {}, loading: null, canReview: false, waiting: [], preview: null }))
+export const useSharedMaps = create<State>(() => ({ ...load(), versions: {}, loading: null, drawing: {}, canReview: false, waiting: [], preview: null }))
 const get = useSharedMaps.getState
 const set = useSharedMaps.setState
 const hint = (text: string) => useNavStore.getState().setHint(text)
@@ -76,18 +80,32 @@ async function layer(n: number, radiusKm: number): Promise<Painted> {
   return (await unpack(data, radiusKm)) ?? { strokes: [], objects: [] }
 }
 const rest = () => new Promise((ok) => setTimeout(ok))
-/** Paints the strokes a few at a time, so that a large map does not hold up the app. Null once nobody waits for it. */
-async function painted(strokes: Stroke[], radiusKm: number, wanted: () => boolean) {
-  const raster = new SurveyRaster(radiusKm)
-  let start = performance.now()
-  for (const s of strokes) {
-    raster.apply(s)
-    if (performance.now() - start < 8) continue
-    await rest()
-    if (!wanted()) return null
-    start = performance.now()
+/** Paints the strokes. A large map takes many seconds, so that is done in a worker. Null once nobody waits for it. */
+async function painted(strokes: Stroke[], radiusKm: number, wanted: () => boolean, tell: (done: number) => void) {
+  if (typeof Worker !== 'undefined') {
+    try { return await paintedAside(strokes, radiusKm, wanted, tell) } catch (err) { console.warn('Drawing the shared map in the page', err) }
   }
-  return raster
+  const raster = new SurveyRaster(radiusKm)
+  return (await paintAll(raster, strokes, async (done) => { tell(done); await rest(); return wanted() })) ? raster : null
+}
+function paintedAside(strokes: Stroke[], radiusKm: number, wanted: () => boolean, tell: (done: number) => void) {
+  const worker = new Worker(new URL('../nav/surveyRaster.worker.ts', import.meta.url), { type: 'module' })
+  return new Promise<SurveyRaster | null>((ok, fail) => {
+    worker.onerror = (e) => { e.preventDefault(); fail(Error(e.message || 'The worker did not start')) }
+    worker.onmessage = ({ data }: MessageEvent<RasterNews>) => {
+      if (!wanted()) ok(null)
+      else if (typeof data === 'number') tell(data)
+      else ok(new SurveyRaster(radiusKm, undefined, data))
+    }
+    worker.postMessage({ strokes, radiusKm } satisfies RasterJob)
+  }).finally(() => worker.terminate())
+}
+/** Null once it is done. */
+function tellDrawing(id: string, done: number | null) {
+  const drawing = { ...get().drawing }
+  if (done === null) delete drawing[id]
+  else drawing[id] = done
+  set({ drawing })
 }
 
 /** What is drawn now, or being made, for each world. */
@@ -112,13 +130,15 @@ async function show(id: string, force = false) {
       if (!wanted()) return
     }
     const all = stack(extra ? [...layers, extra.painted] : layers)
-    const raster = await painted(all.strokes, radiusKm, wanted)
+    const raster = await painted(all.strokes, radiusKm, wanted, (done) => { if (wanted()) tellDrawing(id, done) })
     if (raster && wanted()) setShared(id, { ...all, raster })
   } catch (err) {
     console.warn('Shared map not loaded', err)
     // Tried again on the next look.
     if (wanted()) drawn.delete(id)
   } finally {
+    // A newer round for this world tells its own progress.
+    if (wanted() || !drawn.get(id)) tellDrawing(id, null)
     if (get().loading === id) set({ loading: null })
   }
 }

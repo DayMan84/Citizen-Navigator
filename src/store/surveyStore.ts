@@ -4,7 +4,8 @@ import type { BiomeId } from '@/data/biomes'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
-import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
+import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, surveyAt, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
+import { settleOf } from '@/map/groundMaterials'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
 import { readSurveys, writeSurvey, type Change } from '@/store/surveyDb'
@@ -44,6 +45,8 @@ type State = {
   brushKm: number
   /** Share of the brush that fades into what is around it, for each brush. */
   biomeBlend: number
+  /** New paint follows terrain that is there already. */
+  followLand: boolean
   /** How much the colour of new paint varies in hue and light, from 0 to 1, and how wide its patches are as a share of the brush. */
   varyHue: number
   varyLight: number
@@ -79,7 +82,7 @@ const old = readOld()
 
 export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
-  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
   objectKind: 'building',
   sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
 }))
@@ -207,7 +210,7 @@ export function surveyNow(bodyId: string) {
   return {
     bodyId, radiusKm, controls: get().controls, ...drawnOn(bodyId), base: get().shared[bodyId],
     ...(mine?.trail ? { strokes: mine.trail.preview } : {}),
-    live: mine?.path.length ? { ...mine.brush, id: 'live', at: 0, path: mine.path } as Stroke : null, liveRev,
+    live: mine?.path.length ? { ...mine.brush, id: 'live', at: 0, path: mine.path, ...(mine.land ? { land: mine.land } : {}) } as Stroke : null, liveRev,
   }
 }
 
@@ -263,7 +266,7 @@ export function brushNow(at?: LatLon): Brush | null {
 type Trail = {
   mode: 'smooth' | 'erode'; step: number; last: LatLon; batch: Stroke[]; preview: Stroke[]
 }
-let live: { bodyId: string; brush: Brush; path: number[]; endpoint?: LatLon; trail?: Trail } | null = null
+let live: { bodyId: string; brush: Brush; path: number[]; endpoint?: LatLon; trail?: Trail; /** The terrain that paint has to follow, and its height at each point. */ terrain?: Stroke[]; land?: number[] } | null = null
 let liveRev = 0
 /** A millionth of a degree is less than two centimetres on a world with a radius of 1,000 km. */
 const round = (v: number) => Math.round(v * 1e6) / 1e6
@@ -280,6 +283,8 @@ export function startStroke(at: LatLon) {
     dab(layer, trail, at, brush)
     if (trail.batch.length) refresh(layer, brush.kind)
   } else {
+    const terrain = brush.kind === 'biome' && get().followLand && settleOf(brush.biome).way ? drawnOn(bodyId).strokes.filter((s) => s.kind === 'height') : []
+    if (terrain.length) Object.assign(live, { terrain, land: [] })
     layer.raster.begin(brush)
     moveStroke(at)
   }
@@ -351,15 +356,17 @@ export function moveStroke(at: LatLon, finishing = false) {
     if (km < live.brush.radiusKm / 8 || n >= MAX_POINTS * 2) return
   }
   live.path.push(p.lat, p.lon)
+  const land = live.terrain && Math.round(surveyAt(live.terrain, p, layer.raster.radiusKm).metres)
+  if (land !== undefined) live.land!.push(land)
   liveRev++
-  layer.raster.extend(p)
+  layer.raster.extend(p, land)
   refresh(layer, live.brush.kind)
 }
 export function endStroke() {
   if (live?.endpoint) moveStroke(live.endpoint, true)
   const layer = live && layers.get(live.bodyId)
   if (!live || !layer) return
-  const { bodyId, brush, path, trail } = live
+  const { bodyId, brush, path, trail, land } = live
   live = null
   liveRev++
   if (trail) {
@@ -367,7 +374,7 @@ export function endStroke() {
     return
   }
   const patch = layer.raster.end()
-  keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path } as Stroke), patch)
+  keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path, ...(land ? { land } : {}) } as Stroke), patch)
 }
 function keepPatch(layer: Layer, id: string, patch: Patch) {
   layer.patches.push({ id, patch })

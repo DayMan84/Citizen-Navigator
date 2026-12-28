@@ -6,6 +6,8 @@ import { BIOME_IDS, BIOMES } from '../data/biomes'
 export type AtlasInput = {
   file: SurfaceFile; strokes: Stroke[]; biome: number; height: number
   sites: number[][]; strength?: number
+  /** The strokes as layers, when they are painted already. */
+  edits?: SurveyRaster | null
 }
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
@@ -17,14 +19,14 @@ const palette = BIOME_IDS.map(id => [1,3,5].map(k => parseInt((tint[id] ?? BIOME
 
 // North up, OM-5 at the centre. The generated landforms are for illustration
 // only and never enter the measurement, navigation or shared survey stores.
-export function atlas({ file, strokes, biome, height, sites, strength = 1 }: AtlasInput, w = 4096) {
+export function atlas({ file, strokes, biome, height, sites, strength = 1, edits: painted }: AtlasInput, w = 4096) {
   const h = w / 2, n = w * h, size = Math.min(2048, w), rows = size / 2
   const grid = biomeGrid(file.layers, size, rows)
   const local = nearLand(grid, size, rows, 2)
   const shelf = nearLand(grid, size, rows, Math.max(3, Math.round(size / 110)))
   const relief = new Float32Array(n), pixels = new Uint8ClampedArray(n * 4)
-  const edits = strokes.length ? new SurveyRaster(file.radiusKm, size) : null
-  if (edits) for (const stroke of strokes) edits.apply(stroke)
+  const edits = painted ?? (strokes.length ? new SurveyRaster(file.radiusKm, size) : null)
+  if (edits && !painted) for (const stroke of strokes) edits.apply(stroke)
   const snowId = BIOME_IDS.indexOf('snow')
   const pi = Math.PI
   const cos = Array.from({length:w}, (_,i) => Math.cos(2*pi*((i+.5)/w-.5)))
@@ -41,11 +43,15 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1 }: Atl
     }
   }
   const mix = (a: number, b: number, t: number) => a + (b-a)*t
-  function sample(data: Float32Array | Uint8Array, x: number, y: number, channels=1, channel=0) {
+  function sample(data: Float32Array | Uint8Array, x: number, y: number, channels=1, channel=0, where=cell) {
     const fx = x-Math.floor(x), fy = y-Math.floor(y)
-    const at = (u: number,v: number) => data[cell(u,v)*channels+channel]
+    const at = (u: number,v: number) => data[where(u,v)*channels+channel]
     return mix(mix(at(x,y),at(x+1,y),fx),mix(at(x,y+1),at(x+1,y+1),fx),fy)
   }
+  // The player's edits, which can have a finer grid.
+  const wide = edits?.width ?? size, finer = wide/size
+  const spot = (x: number, y: number) => Math.max(0, Math.min(wide/2-1, Math.floor(y))) * wide + ((Math.floor(x) % wide) + wide) % wide
+  const edited = (data: Float32Array | Uint8Array, u: number, v: number, channels=1, channel=0) => sample(data, u*finer-.5, (rows-v)*finer-.5, channels, channel, spot)
   for (let j=0;j<h;j++) {
     const lat = pi*(.5-(j+.5)/h), y = Math.sin(lat), ring = Math.cos(lat)
     for (let i=0;i<w;i++) {
@@ -61,8 +67,8 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1 }: Atl
       const coast = .77*sample(local,sx-.5,sy-.5) + .23*proximity
       const land = Math.max(sample(protectedLand,u-.5,v-.5), smooth((coast + grain*.42 - .35)/.3))
       const edge = smooth(proximity*1.7)
-      const offset = edits && height ? height*sample(edits.metres,u-.5,rows-v-.5) : 0
-      const alpha = edits ? sample(edits.rgba,u-.5,rows-v-.5,4,3)/255 * biome : 0
+      const offset = edits && height ? height*edited(edits.metres,u,v) : 0
+      const alpha = edits ? edited(edits.rgba,u,v,4,3)/255 * biome : 0
       const k = p*4
       pixels[k+3]=255
       if (land === 0) {
@@ -104,7 +110,7 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1 }: Atl
         }
       }
       if (edits && alpha) {
-        const at = (data: Uint8Array, channels: number, c: number) => sample(data, u-.5, rows-v-.5, channels, c)/255
+        const at = (data: Uint8Array, channels: number, c: number) => edited(data, u, v, channels, c)/255
         const whole = alpha/biome
         let paint = [0,1,2].map(c => at(edits.rgba,4,c)/whole)
         const some = at(edits.shift,4,3)

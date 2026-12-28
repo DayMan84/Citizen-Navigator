@@ -35,6 +35,20 @@ const LOOKUP = BIOME_IDS.map((id) => {
 }).join('\n  ')
 export const isLiquid = (id: BiomeId | null) => id !== null && MATERIALS[id].look === 'water'
 
+/**
+ * How each kind of ground follows terrain. Water runs off anything higher than where it was painted, trees stop at a
+ * ridge, and snow stays up high. `way` is 1 for what stays low, -1 for what stays high and 0 for what does not mind.
+ * It always holds for `free` metres, and gives way somewhere in the `more` metres after that. `over` is how many metres
+ * count as one brush for the width of a shore.
+ */
+export type Settle = { way: number; free: number; more: number; over: number }
+const SETTLES: Record<Look, Settle> = {
+  water: { way: 1, free: 10, more: 900, over: 900 }, swamp: { way: 1, free: 40, more: 800, over: 900 }, lava: { way: 1, free: 30, more: 500, over: 900 }, ice: { way: 1, free: 100, more: 500, over: 1000 },
+  dunes: { way: 1, free: 150, more: 400, over: 1000 }, trees: { way: 1, free: 500, more: 700, over: 1500 }, grass: { way: 1, free: 700, more: 900, over: 1500 },
+  snow: { way: -1, free: 300, more: 600, over: 1500 }, rock: { way: 0, free: 0, more: 0, over: 1 },
+}
+export const settleOf = (id: BiomeId | null) => (id === null ? SETTLES.rock : SETTLES[MATERIALS[id].look])
+
 /** Needs NOISE_GLSL. */
 export const GROUND_GLSL = /* glsl */ `
 const mat3 GROUND_TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
