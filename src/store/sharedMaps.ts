@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { getBody } from '@/data/stanton'
 import { SurveyRaster, type LatLon, type Stroke, type SurveyObject } from '@/nav/survey'
 import { ITEMS_MAX, pack, stack, unpack, workOf, WORK_MAX, type Painted } from '@/nav/surveyPack'
-import type { RasterJob, RasterNews } from '@/nav/surveyRaster.worker'
+import { canPaintAside, paintAside } from '@/nav/surveyAside'
 import { paintAll } from '@/nav/surveyWork'
 import { SERVICE } from '@/store/dangerStore'
 import { makePin } from '@/store/markerStore'
@@ -82,23 +82,15 @@ async function layer(n: number, radiusKm: number): Promise<Painted> {
 const rest = () => new Promise((ok) => setTimeout(ok))
 /** Paints the strokes. A large map takes many seconds, so that is done in a worker. Null once nobody waits for it. */
 async function painted(strokes: Stroke[], radiusKm: number, wanted: () => boolean, tell: (done: number) => void) {
-  if (typeof Worker !== 'undefined') {
-    try { return await paintedAside(strokes, radiusKm, wanted, tell) } catch (err) { console.warn('Drawing the shared map in the page', err) }
+  if (canPaintAside()) {
+    try {
+      const job = paintAside({ strokes, radiusKm }, (done) => { if (wanted()) tell(done); else job.stop() })
+      const made = await job.done
+      return made && new SurveyRaster(radiusKm, undefined, made.cells)
+    } catch (err) { console.warn('Drawing the shared map in the page', err) }
   }
   const raster = new SurveyRaster(radiusKm)
   return (await paintAll(raster, strokes, async (done) => { tell(done); await rest(); return wanted() })) ? raster : null
-}
-function paintedAside(strokes: Stroke[], radiusKm: number, wanted: () => boolean, tell: (done: number) => void) {
-  const worker = new Worker(new URL('../nav/surveyRaster.worker.ts', import.meta.url), { type: 'module' })
-  return new Promise<SurveyRaster | null>((ok, fail) => {
-    worker.onerror = (e) => { e.preventDefault(); fail(Error(e.message || 'The worker did not start')) }
-    worker.onmessage = ({ data }: MessageEvent<RasterNews>) => {
-      if (!wanted()) ok(null)
-      else if (typeof data === 'number') tell(data)
-      else ok(new SurveyRaster(radiusKm, undefined, data))
-    }
-    worker.postMessage({ strokes, radiusKm } satisfies RasterJob)
-  }).finally(() => worker.terminate())
 }
 /** Null once it is done. */
 function tellDrawing(id: string, done: number | null) {

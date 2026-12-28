@@ -1,13 +1,12 @@
-import { SurveyRaster, type Cells, type Stroke } from '@/nav/survey'
-import { paintAll } from '@/nav/surveyWork'
+import { runJob, type RasterJob } from '@/nav/surveyAside'
 
-/** Paints a whole map away from the page. Sends how far it is, from 0 to 1, and then the cells. */
-export type RasterJob = { strokes: Stroke[]; radiusKm: number }
-export type RasterNews = number | Cells
-
-self.onmessage = async ({ data: { strokes, radiusKm } }: MessageEvent<RasterJob>) => {
-  const raster = new SurveyRaster(radiusKm)
-  await paintAll(raster, strokes, (done) => { self.postMessage(done); return true }, 200)
-  const { cells } = raster
-  self.postMessage(cells, { transfer: Object.values(cells).map((v) => v.buffer) })
+self.onmessage = async ({ data }: MessageEvent<RasterJob>) => {
+  try {
+    const done = await runJob(data, (share) => self.postMessage(share))
+    const parts = [done.cells, ...done.patches.map((p) => p.patch)].flatMap((v) => Object.values(v) as unknown as { buffer: ArrayBuffer }[])
+    self.postMessage(done, { transfer: parts.map((v) => v.buffer) })
+  } catch (err) {
+    // An error in a promise does not reach the page by itself.
+    setTimeout(() => { throw err })
+  }
 }

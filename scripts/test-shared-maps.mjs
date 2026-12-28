@@ -12,7 +12,7 @@ import { build } from 'esbuild'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const KEY = 'k'.repeat(43), SERVICE = 'https://maps.test'
 const load = async (contents, args = {}) => {
-  const r = await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, define: { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }, logLevel: 'error', bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.join(root, 'src') } })
+  const r = await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, define: { 'import.meta.url': '"file:///app.js"', 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }, logLevel: 'error', bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.join(root, 'src') } })
   return (values = args) => {
     const mod = { exports: {} }
     new Function('module', 'exports', 'require', ...Object.keys(values), r.outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url), ...Object.values(values))
@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export { runJob, trimPatches } from './src/nav/surveyAside'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -54,11 +54,11 @@ function idb() {
   })
   return { open: (name) => { const o = { result: base(name) }; const fresh = !all[name]; all[name] ??= {}; queueMicrotask(() => { if (fresh) o.onupgradeneeded(); o.onsuccess() }); return o } }
 }
-async function player(s, { owner = false } = {}) {
+async function player(s, { owner = false, more = {} } = {}) {
   const store = new Map(), indexedDB = idb()
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const start = async () => {
-    const m = app({ localStorage, indexedDB, window: { localStorage, ...(owner ? { scNav: { canReview: async () => true, review: (step, of) => { assert.equal(of, 'maps'); return s.review(step) } } } : {}) },
+    const m = app({ ...more, localStorage, indexedDB, window: { localStorage, ...(owner ? { scNav: { canReview: async () => true, review: (step, of) => { assert.equal(of, 'maps'); return s.review(step) } } } : {}) },
       fetch: async (url, init) => (String(url).startsWith('/data') ? { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'public', String(url).split('?')[0]), 'utf8')) } : s.fetch(url, init)) })
     m.useSystemStore.setState({ systemId: 'stanton' })
     await m.loadSystemDump('stanton')
@@ -126,6 +126,66 @@ test('one huge stroke is painted with pauses, tells how far it is, and can be st
   assert.equal(told.length, 8)
   assert.ok(told.every((v, i) => v > (told[i - 1] ?? 0) && v <= 1 + 1e-9))
   assert.equal(await m.paintAll(new m.SurveyRaster(1000), strokes, (done) => done < 0.4, 0), false)
+})
+
+test('a large painting of your own is drawn aside, while you go on painting and undoing', async () => {
+  const jobs = []
+  class Worker {
+    constructor() { jobs.push(this) }
+    postMessage(job) { this.job = structuredClone(job) }
+    terminate() { this.gone = true }
+    // The worker's own code, run when the test wants it.
+    async run() { const done = await this.m.runJob(this.job, (n) => this.gone || this.onmessage({ data: n })); if (!this.gone) this.onmessage({ data: done }); await wait(5) }
+  }
+  const { m } = await player(service(), { more: { Worker } })
+  try {
+    const last = () => Object.assign(jobs.at(-1), { m }), own = () => m.useSurvey.getState().strokes.hurston
+    const right = (why) => {
+      const r = new m.SurveyRaster(m.getBody('hurston').radiusKm), now = m.surveyLayer('hurston').raster
+      own().forEach((s) => r.apply(s))
+      for (const k of ['rgba', 'kinds', 'shift', 'metres', 'half']) assert.ok(Buffer.from(now[k].buffer).equals(Buffer.from(r[k].buffer)), `${why}: ${k}`)
+    }
+    const big = Array.from({ length: 30 }, (_, i) => ({ id: `big-stroke-${i}`, at: i, kind: i % 3 ? 'biome' : 'height', ...(i % 3 ? { biome: ['forest', 'water'][i % 2] } : { op: 'raise', metres: 300 }), radiusKm: 300, blend: 0.4, path: [i - 20, i * 9, i - 10, i * 9 + 20] }))
+    const file = { kind: 'citizen-navigator-survey', version: 2, system: 'stanton', body: 'hurston', strokes: big, objects: [] }
+    paint(m, A); assert.equal(jobs.length, 0, 'small ones are painted at once'); right('small')
+    const before = m.surveyLayer('hurston')
+    m.importSurvey(JSON.stringify(file))
+    assert.equal(jobs.length, 1)
+    assert.equal(m.surveyLayer('hurston'), before, 'the old picture stays')
+    paint(m, B); paint(m, A, { biome: 'ice' }); m.undoStroke()
+    // It is done while the brush is down.
+    m.useSurvey.setState({ tool: 'biome', biome: 'rock' }); m.startStroke(A)
+    await last().run()
+    assert.deepEqual(m.useSurvey.getState().drawing.hurston > 0, true)
+    m.moveStroke(B); m.endStroke()
+    assert.deepEqual(m.useSurvey.getState().drawing, {})
+    right('after import'); assert.equal(jobs.length, 1)
+    for (let i = 0; i < 12; i++) { m.undoStroke(); if (i % 4 === 0) right(`undo ${i}`) }
+    assert.equal(jobs.length, 1, 'undo stays quick afterwards')
+    // A stroke of the ones being painted is taken back, so that work is of no use.
+    m.importSurvey(JSON.stringify({ ...file, strokes: big.map((s) => ({ ...s, id: `${s.id}-b` })) }))
+    const old = last(); m.undoStroke()
+    assert.ok(old.gone); assert.equal(jobs.length, 3)
+    await last().run(); right('undone meanwhile')
+    // A single huge stroke, taken back and put on again.
+    m.importSurvey(JSON.stringify({ ...file, strokes: [{ ...big[1], id: 'huge-stroke', path: Array.from({ length: 60 }, (_, i) => (i % 2 ? i * 3 : i)) }] }))
+    await last().run(); m.undoStroke(); right('huge undone')
+    const n = jobs.length; m.redoStroke(); assert.equal(jobs.length, n + 1); assert.ok(last().job.strokes.length === 1)
+    paint(m, B, { biome: 'snow' }); await last().run(); right('huge again')
+    m.clearSurvey(); right('cleared')
+    // Without a worker it still gets drawn.
+    m.importSurvey(JSON.stringify({ ...file, strokes: big.map((s) => ({ ...s, id: `${s.id}-c` })) }))
+    last().onerror({ preventDefault() {}, message: 'no worker' }); await wait(5); right('worker failed')
+  } finally { m.stop() }
+})
+
+test('kept steps back stay within their memory', () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch }), of = (n) => ({ id: 'x', patch: { cells: { length: n } } })
+  const trimmed = (list, most) => { m.trimPatches(list, most); return list.map((p) => p.patch.cells.length) }
+  assert.deepEqual(trimmed([1, 2, 3].map(of), 2), [2, 3])
+  assert.deepEqual(trimmed([3e6, 2e6, 1e6].map(of), 9), [2e6, 1e6])
+  assert.deepEqual(trimmed([1, 9e6].map(of), 9), [9e6])
+  assert.deepEqual(trimmed([], 9), [])
 })
 
 test('nobody sees a map before the owner approves it, and then everyone does', async () => {

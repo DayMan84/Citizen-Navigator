@@ -4,8 +4,10 @@ import type { BiomeId } from '@/data/biomes'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
-import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, surveyAt, SurveyRaster, type Brush, type LatLon, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
+import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, surveyAt, SurveyRaster, type Brush, type LatLon, compact, type KeptPatch, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
 import { settleOf } from '@/map/groundMaterials'
+import { canPaintAside, paintAside, trimPatches, type RasterDone } from '@/nav/surveyAside'
+import { workOf } from '@/nav/surveyPack'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
 import { readSurveys, writeSurvey, type Change } from '@/store/surveyDb'
@@ -70,11 +72,15 @@ type State = {
   /** Goes up whenever the painted layers of a world change. */
   controls: Record<SheetName, Display>
   rev: number
+  /** How much of this player's own painting is drawn, from 0 to 1, for worlds where that takes long. */
+  drawing: Record<string, number>
 }
 
 const KEY = 'sc-nav-survey-v1'
-/** Strokes that can be taken back without painting the world again. */
-const QUICK_UNDO = 30
+/** Strokes that can be taken back without painting the world again. One pull of the smoothing brush can hold hundreds. */
+const QUICK_UNDO = 500
+/** More work than this is done aside. It is up to about half a second. See workOf. */
+const QUICK_WORK = 2_000_000
 
 const readAll = (list: unknown) => (Array.isArray(list) ? list.flatMap((s) => readStroke(s) ?? []) : [])
 const readOld = (): { shown?: boolean; strokes?: Record<string, unknown> } => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {} } catch { return {} } }
@@ -84,7 +90,7 @@ export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
   bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
   objectKind: 'building',
-  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
+  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, drawing: {}, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
 }))
 const set = useSurvey.setState
 const get = useSurvey.getState
@@ -112,7 +118,7 @@ async function load() {
 
 // ---------------------------------------------------------------- the painted layers
 
-type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: { id: string; patch: Patch }[] }
+type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: KeptPatch[] }
 const layers = new Map<string, Layer>()
 
 function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.PixelFormat, type: THREE.TextureDataType, mips: boolean) {
@@ -133,19 +139,95 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const radiusKm = getBody(bodyId)?.radiusKm
   if (!radiusKm || (!strokes.length && !objects.length && !blank)) return null
   const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm)
-  const patches: Layer['patches'] = []
-  for (let i = base?.strokes.length ?? 0; i < strokes.length; i++) {
-    const patch = raster.apply(strokes[i])
-    if (i >= strokes.length - QUICK_UNDO) patches.push({ id: strokes[i].id, patch })
-  }
-  const layer = {
-    raster, patches,
+  const from = base?.strokes.length ?? 0, aside = heavy(strokes, radiusKm, from)
+  const layer: Layer = {
+    raster, patches: [],
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     shift: texture(raster.shift, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     relief: texture(raster.half, raster, THREE.RedFormat, THREE.HalfFloatType, false),
   }
   layers.set(bodyId, layer)
+  // The sharp view of nearby ground does not need these layers, so the painting can be seen and added to in the meantime.
+  if (aside) drawAside(bodyId)
+  else for (let i = from; i < strokes.length; i++) paintOn(layer, strokes[i], i >= strokes.length - QUICK_UNDO)
   return layer
+}
+function paintOn(layer: Layer, stroke: Stroke, undo = true) {
+  const patch = layer.raster.apply(stroke)
+  if (undo) keepPatch(layer, stroke.id, patch)
+}
+
+let noAside = false
+/** Whether painting these would hold up the app, and can be done aside. */
+function heavy(strokes: Stroke[], radiusKm: number, from = 0) {
+  if (noAside || !canPaintAside()) return false
+  for (let i = from, work = 0; i < strokes.length; i++) if ((work += workOf([strokes[i]], radiusKm)) > QUICK_WORK) return true
+  return false
+}
+/** `strokes` are the ones that will be painted once it is done. `made` waits for the brush to be lifted. */
+type Aside = { strokes: Stroke[]; stop: () => void; made?: RasterDone }
+const asides = new Map<string, Aside>()
+/** Paints a world anew in a worker, or goes on from cells that hold its first `count` strokes. The layer stays as it is until then. */
+function drawAside(bodyId: string, start?: RasterDone & { count: number }) {
+  stopAside(bodyId)
+  const radiusKm = getBody(bodyId)?.radiusKm
+  if (!radiusKm) return
+  const { strokes } = drawnOn(bodyId), base = get().shared[bodyId], count = start?.count ?? base?.strokes.length ?? 0
+  const mine: Aside = { strokes, stop: () => {} }
+  asides.set(bodyId, mine)
+  const failed = (err: unknown) => {
+    if (asides.get(bodyId) !== mine) return
+    console.warn('Drawing the survey in the page', err)
+    noAside = true
+    drop(bodyId)
+    surveyLayer(bodyId, true)
+    set({ rev: get().rev + 1 })
+  }
+  try {
+    const job = paintAside({ strokes: strokes.slice(count), radiusKm, from: start?.cells ?? base?.raster.cells, undo: QUICK_UNDO }, (done) => {
+      if (asides.get(bodyId) === mine) set({ drawing: { ...get().drawing, [bodyId]: done } })
+    })
+    mine.stop = job.stop
+    job.done.then((made) => {
+      if (!made || asides.get(bodyId) !== mine) return
+      mine.made = { cells: made.cells, patches: [...(start?.patches ?? []), ...made.patches] }
+      settle(bodyId)
+    }).catch(failed)
+  } catch (err) { failed(err) }
+}
+function stopAside(bodyId: string) {
+  asides.get(bodyId)?.stop()
+  asides.delete(bodyId)
+  if (!(bodyId in get().drawing)) return
+  const drawing = { ...get().drawing }
+  delete drawing[bodyId]
+  set({ drawing })
+}
+/** Shows what was painted aside, with what was added since. Not while the brush is down, as it is painting on the old layer. */
+function settle(bodyId: string) {
+  const aside = asides.get(bodyId), layer = layers.get(bodyId)
+  if (!aside?.made || !layer || live?.bodyId === bodyId) return
+  const { strokes } = drawnOn(bodyId), { made } = aside, count = aside.strokes.length
+  if (aside.strokes.some((s, i) => s !== strokes[i])) return drawAside(bodyId)
+  if (heavy(strokes, layer.raster.radiusKm, count)) return drawAside(bodyId, { ...made, count })
+  stopAside(bodyId)
+  layer.raster.take(made.cells)
+  layer.patches = made.patches
+  trimPatches(layer.patches, QUICK_UNDO)
+  for (const s of strokes.slice(count)) paintOn(layer, s)
+  refresh(layer, 'height')
+  refresh(layer, 'biome')
+  set({ rev: get().rev + 1 })
+}
+/** Paints a world again after its strokes were changed. The old picture stays up when that takes long. */
+function redraw(bodyId: string, blank: boolean) {
+  const layer = layers.get(bodyId), radiusKm = getBody(bodyId)?.radiusKm
+  if (layer && radiusKm && heavy(drawnOn(bodyId).strokes, radiusKm, get().shared[bodyId]?.strokes.length)) {
+    layer.patches = []
+    return drawAside(bodyId)
+  }
+  drop(bodyId)
+  if (blank) surveyLayer(bodyId, true)
 }
 function refresh(layer: Layer, kind: Brush['kind']) {
   if (kind === 'height') layer.relief.needsUpdate = true
@@ -155,6 +237,7 @@ function refresh(layer: Layer, kind: Brush['kind']) {
   }
 }
 function drop(bodyId: string) {
+  stopAside(bodyId)
   const layer = layers.get(bodyId)
   layer?.paint.dispose()
   layer?.shift.dispose()
@@ -198,9 +281,8 @@ export function setShared(bodyId: string, map: Shared | null) {
   const next = { ...shared }
   if (map) next[bodyId] = map
   else { delete next[bodyId]; mixes.delete(bodyId) }
-  drop(bodyId)
   set({ shared: next, rev: rev + 1 })
-  if (open === bodyId) surveyLayer(bodyId, true)
+  redraw(bodyId, open === bodyId)
 }
 /** Everything on a world, for drawing it sharply. */
 export function surveyNow(bodyId: string) {
@@ -371,14 +453,15 @@ export function endStroke() {
   liveRev++
   if (trail) {
     if (trail.batch.length) addStroke(bodyId, trail.batch[0], trail.batch)
-    return
+    return settle(bodyId)
   }
   const patch = layer.raster.end()
   keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path, ...(land ? { land } : {}) } as Stroke), patch)
+  settle(bodyId)
 }
 function keepPatch(layer: Layer, id: string, patch: Patch) {
-  layer.patches.push({ id, patch })
-  if (layer.patches.length > QUICK_UNDO) layer.patches.shift()
+  layer.patches.push({ id, patch: compact(patch) })
+  trimPatches(layer.patches, QUICK_UNDO)
 }
 function addStroke(bodyId: string, stroke: Stroke, batch = [stroke]) {
   const { strokes, past, rev } = get()
@@ -394,10 +477,7 @@ function removeStroke(bodyId: string, stroke: Stroke, batch = [stroke]) {
   if (layer && batch.every((s, i) => layer.patches.at(i - batch.length)?.id === s.id)) {
     for (let i = batch.length; i > 0; i--) layer.raster.revert(layer.patches.pop()!.patch)
     refresh(layer, stroke.kind)
-  } else {
-    drop(bodyId)
-    surveyLayer(bodyId, true)
-  }
+  } else redraw(bodyId, true)
 }
 
 /** Swaps some objects for others. An object in both lists is changed in place. */
@@ -473,9 +553,16 @@ export function redoStroke() {
   if (!bodyId || !step || live || !editable('stroke' in step ? step.stroke.kind : 'object')) return
   if ('stroke' in step) {
     const layer = surveyLayer(bodyId, true)!
-    for (const stroke of step.batch ?? [step.stroke]) keepPatch(layer, stroke.id, layer.raster.apply(stroke))
-    refresh(layer, step.stroke.kind)
-    addStroke(bodyId, step.stroke, step.batch)
+    const batch = step.batch ?? [step.stroke], count = drawnOn(bodyId).strokes.length
+    if (heavy(batch, layer.raster.radiusKm)) {
+      addStroke(bodyId, step.stroke, batch)
+      // One that is under way takes it along when it is done.
+      if (!asides.has(bodyId)) drawAside(bodyId, { cells: layer.raster.cells, patches: layer.patches, count })
+    } else {
+      for (const stroke of batch) paintOn(layer, stroke)
+      refresh(layer, step.stroke.kind)
+      addStroke(bodyId, step.stroke, batch)
+    }
   } else {
     swapObjects(bodyId, step.before, step.after)
     set({ past: [...get().past, step] })
@@ -525,9 +612,8 @@ export function importSurvey(text: string): string {
   if (fresh.some(s => !editable(s.kind)) || (added.length && !editable('object'))) return 'Show and unlock the affected layers before importing.'
   if (!fresh.length && !added.length) return 'Nothing new in this file.'
   save({ put: [...fresh.map((stroke) => ({ id: stroke.id, body: bodyId, stroke })), ...added.map((object) => ({ id: object.id, body: bodyId, object }))] })
-  drop(bodyId)
   set({ strokes: { ...strokes, [bodyId]: [...own, ...fresh] }, objects: { ...objects, [bodyId]: [...things, ...added] }, past: [], redo: [], rev: get().rev + 1 })
-  surveyLayer(bodyId, true)
+  redraw(bodyId, true)
   const many = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : [])
   return `Added ${[...many(fresh.length, 'brush stroke'), ...many(added.length, 'object')].join(' and ')}.`
 }

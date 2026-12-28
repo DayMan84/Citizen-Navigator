@@ -52,9 +52,10 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
   )
 }
 
-/** Pinned under the title bar while a large shared map is drawn. Small ones are done before anyone could read it. */
-export function SharedMapBar() {
-  const id = useSharedMaps((s) => Object.keys(s.drawing)[0]), done = useSharedMaps((s) => (id ? s.drawing[id] : undefined)) ?? 0
+/** Pinned under the title bar while a large map is drawn, of other players or of this one. Small ones are done before anyone could read it. */
+export function MapDrawingBar() {
+  const shared = useSharedMaps((s) => s.drawing), own = useSurvey((s) => s.drawing)
+  const [id, done] = Object.entries(own)[0] ?? Object.entries(shared)[0] ?? ['', 0], mine = id in own
   const [late, setLate] = useState(false)
   useEffect(() => {
     setLate(false)
@@ -65,8 +66,8 @@ export function SharedMapBar() {
   const width = `${Math.round(done * 100)}%`
   return (
     <div className="tex-job" role="status">
-      <span className="tex-job-kicker">Shared map</span>
-      <span className="tex-job-msg">Drawing the players’ map of {getBody(id)?.name ?? id}. You can keep using the app.</span>
+      <span className="tex-job-kicker">{mine ? 'Your map' : 'Shared map'}</span>
+      <span className="tex-job-msg">Drawing {mine ? 'your' : 'the players’'} map of {getBody(id)?.name ?? id}. You can keep {mine ? 'painting' : 'using the app'}.</span>
       <span className="tex-job-track" aria-hidden><span className="tex-job-fill" style={{ width }} /></span>
       <span className="tex-job-pct">{width}</span>
     </div>

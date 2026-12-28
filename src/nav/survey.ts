@@ -431,7 +431,11 @@ const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].co
 export type Cells = { rgba: Uint8Array<ArrayBuffer>; kinds: Uint8Array<ArrayBuffer>; shift: Uint8Array<ArrayBuffer>; metres: Float32Array<ArrayBuffer>; half: Uint16Array<ArrayBuffer> }
 
 /** What a stroke changed, so that it can be taken back without painting everything again. */
-export type Patch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[]; shift: number[] }
+type OpenPatch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[]; shift: number[] }
+export type Patch = { [K in keyof OpenPatch]: ArrayLike<number> }
+export type KeptPatch = { id: string; patch: Patch }
+/** The same patch in a sixth of the space. */
+export const compact = ({ cells, rgba, kinds, metres, shift }: Patch): Patch => ({ cells: Uint32Array.from(cells), rgba: Uint8Array.from(rgba), kinds: Uint8Array.from(kinds), metres: Float32Array.from(metres), shift: Uint8Array.from(shift) })
 
 /**
  * The painted layers of one world. Row 0 is the south pole, and longitude 0 at OM-5 is in the middle.
@@ -453,7 +457,7 @@ export class SurveyRaster {
   private readonly cosLon: Float64Array
   private readonly sinLon: Float64Array
   private brush: Brush | null = null
-  private patch: Patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
+  private patch: OpenPatch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
   /** Where each cell is in `patch`, counted from 1, or 0 for one that this stroke has not touched. */
   private readonly slot: Int32Array
   private reach: number[] = []
@@ -483,8 +487,12 @@ export class SurveyRaster {
   /** The same picture, to paint on without changing this one. */
   copy() {
     const r = new SurveyRaster(this.radiusKm, this.width)
-    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half); r.shift.set(this.shift)
+    r.take(this)
     return r
+  }
+  /** Becomes the same picture as another one of its size. */
+  take({ rgba, kinds, shift, metres, half }: Cells) {
+    this.rgba.set(rgba); this.kinds.set(kinds); this.metres.set(metres); this.half.set(half); this.shift.set(shift)
   }
   /** Ground covered by one cell at the equator. */
   get cellKm() { return (2 * Math.PI * this.radiusKm) / this.width }
@@ -530,12 +538,13 @@ export class SurveyRaster {
   /** Goes on to point number `i` of a finished stroke. */
   extendTo(s: Stroke, i: number) { this.extend({ lat: s.path[i * 2], lon: s.path[i * 2 + 1] }, s.kind === 'biome' ? s.land?.[i] : undefined) }
   revert({ cells, rgba, kinds, metres, shift }: Patch) {
-    cells.forEach((cell, i) => {
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i]
       for (let k = 0; k < 4; k++) this.rgba[cell * 4 + k] = rgba[i * 4 + k]
       this.kinds[cell] = kinds[i]
       for (let k = 0; k < 4; k++) this.shift[cell * 4 + k] = shift[i * 4 + k]
       this.setMetres(cell, metres[i])
-    })
+    }
   }
 
   private setMetres(cell: number, v: number) {
