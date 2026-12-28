@@ -1,3 +1,4 @@
+import { handleMaps } from './maps'
 import { handleOres } from './ores'
 import { handlePlaces } from './places'
 import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
@@ -99,6 +100,7 @@ export async function handle(request: Request, db: Database, now = Date.now(), r
   const { pathname } = new URL(request.url)
   if (/^\/v1\/ores(\/|$)/.test(pathname)) return handleOres(request, pathname, db, now)
   if (/^\/v1\/places(\/|$)/.test(pathname)) return handlePlaces(request, pathname, db, now, reviewKey)
+  if (/^\/v1\/maps(\/|$)/.test(pathname)) return handleMaps(request, pathname, db, now, reviewKey)
   if (request.method === 'GET' && pathname === '/v1/areas') return reply(200, await snapshot(db, now))
   if (request.method !== 'POST') return reply(404, { error: 'Not found' })
 

@@ -226,7 +226,9 @@ Zoom in to paint with a brush as small as 1 m. What you paint stays sharp at eve
 
 Details you draw line up with each other to a few centimeters. A position from `/showlocation` is less exact, because worlds turn: on Hurston, one second of difference between your PC's clock and the game moves it by up to 700 m.
 
-What you paint also shows on the globe and the flight card. It stays on your computer. **Export** saves it as a file that another player can **Import**.
+What you paint also shows on the globe and the flight card. It stays on your computer until you share it. **Export** saves it as a file that another player can **Import**.
+
+**Share with all players** sends your edits in. They are checked first, and then become part of the map everyone sees. No name is sent. Under **Look → Shared map** you can hide the players' map or pick an older version of it.
 
 ### App updates
 

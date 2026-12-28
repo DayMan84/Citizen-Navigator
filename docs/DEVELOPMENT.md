@@ -184,6 +184,17 @@ When you focus a place on the ground, the camera circles it freely and tilts fro
 - Strokes have no resolution. They are drawn twice: into layers of 2048 by 1024 cells for the whole world (about 3 km a cell on a world with a radius of 1,000 km), and by `src/map/surveyDetail.ts` on the graphics card into a square of ground just larger than the view. Nothing of that square is stored. `brushShare` in `src/nav/survey.ts` and the shader there must stay the same sum.
 - On an integrated Radeon 890M, drawing 5,000 strokes of 40 points into that square takes about 0.2 seconds, spread over several frames. It is only done when the view leaves the square, or a stroke is taken back.
 - The pictures of objects are drawn by `src/data/surveyObjects.ts`. They are our own, not game art.
+
+#### Shared maps
+
+- What a player sends in is a layer, and never changes. A version of a world's map is a list of layers in the order they are drawn. Approving, taking off a layer and going back to an older version each add a new version, so nothing is lost. `server/maps.ts` has the service and `src/store/sharedMaps.ts` the app's side.
+- Approving uses the same key as submitted locations. The owner finds the list under **Look → Shared map** in survey mode, and has to look at a map before approving it.
+- Layers are packed by `src/nav/surveyPack.ts`. Everything that comes in is checked there: its size once unpacked, each stroke and object, and how much work it is to draw.
+- One layer holds up to 500,000 letters, about 1,500 strokes of 40 points. A larger map is sent in parts. A copy of the app can send 10 a day, at most 40 wait for approval, and all layers together stop at 300 MB, because the free plan's database holds 500 MB.
+- The new tables are in `schema.sql`. Create them before deploying the service: `npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql`.
+- To try it without touching the live service, copy `server/` elsewhere, put a made-up `REVIEW_KEY` in `.dev.vars` there, run `npx wrangler dev --local`, and start the app with `VITE_REPORT_URL` set to its address.
+
+Run **node --test scripts/test-shared-maps.mjs** for the tests.
 - Terrain edits are metres above or below the ground as mapped. They only change the shading, which exaggerates slopes. The globe stays a smooth sphere.
 - PvP reports and ore shading are not drawn on the flat map.
 

@@ -289,6 +289,12 @@ export class SurveyRaster {
     this.sinLon = Float64Array.from({ length: width }, (_, i) => Math.sin(((i + 0.5) / width) * Math.PI * 2))
   }
 
+  /** The same picture, to paint on without changing this one. */
+  copy() {
+    const r = new SurveyRaster(this.radiusKm, this.width)
+    r.rgba.set(this.rgba); r.kinds.set(this.kinds); r.metres.set(this.metres); r.half.set(this.half)
+    return r
+  }
   /** Ground covered by one cell at the equator. */
   get cellKm() { return (2 * Math.PI * this.radiusKm) / this.width }
 

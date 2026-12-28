@@ -184,6 +184,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
   }, [settle, kmPerDegree, radiusKm])
 
   useEffect(() => { surveyCamera.flat = () => ({ lat: view.current.lat, lon: view.current.lon }) }, [])
+  useEffect(() => { surveyCamera.go = (p, km) => { if (km) view.current.scale = 0; goTo(p, km) }; return () => { surveyCamera.go = () => {} } }, [goTo])
   useEffect(() => {
     if (paused) return
     const typing = (e: KeyboardEvent) => Boolean((e.target as HTMLElement).closest?.('input, textarea, select, dialog'))

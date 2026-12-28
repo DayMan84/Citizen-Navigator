@@ -29,3 +29,17 @@ CREATE TABLE IF NOT EXISTS places (
 );
 CREATE INDEX IF NOT EXISTS places_state ON places (state, decided);
 CREATE INDEX IF NOT EXISTS places_reporter ON places (reporter, saved);
+-- Layers of painted maps that players sent in. A layer never changes. `size` is the length of `data`.
+CREATE TABLE IF NOT EXISTS maps (
+  n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, reporter TEXT NOT NULL, system TEXT NOT NULL, body TEXT NOT NULL,
+  note TEXT NOT NULL, items INTEGER NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL, decided INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS maps_state ON maps (state, saved);
+CREATE INDEX IF NOT EXISTS maps_reporter ON maps (reporter, saved);
+CREATE INDEX IF NOT EXISTS maps_size ON maps (size);
+-- Each version of a world's shared map: the layers in the order they are drawn. The one with `live` = 1 is what players see.
+CREATE TABLE IF NOT EXISTS map_versions (
+  system TEXT NOT NULL, body TEXT NOT NULL, n INTEGER NOT NULL, at INTEGER NOT NULL, why TEXT NOT NULL, about INTEGER NOT NULL, layers TEXT NOT NULL, live INTEGER NOT NULL,
+  PRIMARY KEY (system, body, n)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS map_versions_live ON map_versions (system, body) WHERE live = 1;
