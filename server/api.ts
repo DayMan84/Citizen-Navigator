@@ -1,3 +1,4 @@
+import { handleOres } from './ores'
 import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
 
 type Row = Record<string, string | number | null>
@@ -10,7 +11,8 @@ const DAY = 24 * 3600_000
 const PER_HOUR = 20
 const MAX_BODY = 8_000
 
-const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: HEADERS })
+/** A string is JSON already. */
+export const reply = (status: number, body: unknown) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: HEADERS })
 
 function area(r: Row): Area {
   return {
@@ -94,6 +96,7 @@ async function undo(db: Database, reporter: string, id: string, now: number) {
 export async function handle(request: Request, db: Database, now = Date.now()): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: HEADERS })
   const { pathname } = new URL(request.url)
+  if (/^\/v1\/ores(\/|$)/.test(pathname)) return handleOres(request, pathname, db, now)
   if (request.method === 'GET' && pathname === '/v1/areas') return reply(200, await snapshot(db, now))
   if (request.method !== 'POST') return reply(404, { error: 'Not found' })
 

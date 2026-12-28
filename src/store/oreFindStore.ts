@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { getBody } from '@/data/stanton'
-import { loadOres, oresAt, type Ore } from '@/data/ores'
+import { loadOres, oresAt, useOres, type Ore, type OreData } from '@/data/ores'
 import { isSystemId, type SystemId } from '@/data/systems'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { trackPointFor } from '@/nav/liveNav'
@@ -11,7 +11,16 @@ import { useSystemStore } from '@/store/systemStore'
 
 type Vec3 = [number, number, number]
 /** Somewhere the player found an ore, in the world's own turning frame. */
-export type OreFind = { ore: string; system: SystemId; bodyId: string; localKm: Vec3; at: number }
+export type OreFind = { ore: string; system: SystemId; bodyId: string; localKm: Vec3; at: number
+  /** Finds logged before sharing existed have none of these, and stay on this computer. */
+  id?: string
+  /** Game version the find is from, such as 5.0. */
+  patch?: string
+  /** Whether `localKm` turns with the world. The app does not know that for every world. */
+  turns?: boolean
+  /** False while it has to reach the shared service, then when it was sent. Not there for one that is not shared. */
+  sent?: number | false
+}
 
 const KEY = 'sc-nav-ore-finds-v1'
 /** An older position is not where you are now. */
@@ -28,6 +37,8 @@ type State = {
   finds: OreFind[]
   /** A press waiting for a position. */
   waiting: { ore: string; at: number } | null
+  /** Game version from the game log, or null until it is read. */
+  patch: string | null
   /** What the last press did, shown for a few seconds. */
   note: { text: string; good: boolean } | null
 }
@@ -42,7 +53,7 @@ function load(): OreFind[] {
   }
 }
 
-export const useOreFinds = create<State>(() => ({ finds: load(), waiting: null, note: null }))
+export const useOreFinds = create<State>(() => ({ finds: load(), waiting: null, patch: null, note: null }))
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined
 function say(text: string, good = false, ms = NOTE_MS) {
@@ -62,6 +73,19 @@ function save(finds: OreFind[]) {
   return true
 }
 
+/** The game's own version if the log gave it, or else the one the ore data is for. */
+const patchOf = (data: Pick<OreData, 'version'>) => useOreFinds.getState().patch ?? data.version.split('.').slice(0, 2).join('.')
+export function usePatch() {
+  const data = useOres()
+  useOreFinds((s) => s.patch)
+  return data ? patchOf(data) : undefined
+}
+
+/** Notes what became of finds on their way to the service. */
+export function markFinds(ids: Set<string>, sent: OreFind['sent']) {
+  save(useOreFinds.getState().finds.map((f) => (f.id && ids.has(f.id) ? { ...f, sent } : f)))
+}
+
 const system = () => useSystemStore.getState().systemId
 
 /** The player's spot on the ground, if it is recent and measured well enough. A last known position keeps the time it was measured. */
@@ -72,33 +96,38 @@ function spot(fix: PlayerFix | null, now: number) {
   return trackPointFor([fix.x, fix.y, fix.z], fix.at)
 }
 
-function add(ore: Ore, fix: ReturnType<typeof spot> & object, now: number) {
+function add(data: OreData, ore: Ore, fix: ReturnType<typeof spot> & object, now: number) {
   const { containerId, localKm } = fix
   const body = containerId ? getBody(containerId) : undefined
   if (!body || !localKm) return say('Not logged: get close to the ground first')
-  if (!ore.places.some((p) => p.id === body.id && p.system === system())) return say(`Not logged: no ${ore.name} on ${body.name}`)
+  // Where the wiki has nothing about a world, players are the only source.
+  if (oresAt(data.ores, system(), body.id).length && !ore.places.some((p) => p.id === body.id && p.system === system())) return say(`Not logged: no ${ore.name} on ${body.name}`)
   const { finds } = useOreFinds.getState()
   const here = finds.filter((f) => f.ore === ore.name && f.bodyId === body.id && f.system === system())
   if (here.some((f) => Math.hypot(...f.localKm.map((v, i) => v - localKm[i])) * 1000 < SAME_ROCK_M)) return say(`${ore.name} already logged here`, true)
-  if (save([...finds, { ore: ore.name, system: system(), bodyId: body.id, localKm, at: now }])) {
+  const share = useOverlayStore.getState().shareOres
+  const find: OreFind = {
+    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: Boolean(body.rotationSpeedHours),
+    ...(share ? { sent: false } : {}),
+  }
+  if (save([...finds, find])) {
     say(`${ore.name} logged · ${here.length + 1} on ${body.name}`, true)
   }
 }
 
-const chosen = async () => (await loadOres()).ores.find((o) => o.name === useOverlayStore.getState().ore)
-
 /** Save the chosen ore at the player's position. */
 export async function logOre(now = Date.now()) {
   const { oreMap, set } = useOverlayStore.getState()
-  const ore = await chosen().catch(() => undefined)
-  if (!ore) return nextOre()
+  const data = await loadOres().catch(() => null)
+  const ore = data?.ores.find((o) => o.name === useOverlayStore.getState().ore)
+  if (!data || !ore) return nextOre()
   if (!oreMap) {
     // The card did not show which ore this would be.
     set({ oreMap: true })
     return say(`Ore: ${ore.name}. Press again to log it`)
   }
   const fix = spot(useNavStore.getState().player, now)
-  if (fix) return add(ore, fix, now)
+  if (fix) return add(data, ore, fix, now)
   useOreFinds.setState({ waiting: { ore: ore.name, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
 }
@@ -142,9 +171,9 @@ export function startOreFinds() {
     const fix = spot(s.player, now)
     if (!fix || s.player.at < waiting.at) return
     useOreFinds.setState({ waiting: null })
-    void loadOres().then(({ ores }) => {
-      const ore = ores.find((o) => o.name === waiting.ore)
-      if (ore) add(ore, fix, now)
+    void loadOres().then((data) => {
+      const ore = data.ores.find((o) => o.name === waiting.ore)
+      if (ore) add(data, ore, fix, now)
     })
   })
 }

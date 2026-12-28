@@ -30,6 +30,7 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 import { startTrail } from '@/store/trailStore'
 import { startOreFinds } from '@/store/oreFindStore'
+import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger } from '@/components/DangerAlert'
@@ -83,6 +84,7 @@ export default function App() {
   useArrivalTitles()
   useEffect(startTrail, [])
   useEffect(startOreFinds, [])
+  useEffect(startSharedOres, [])
   useEffect(startDanger, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)

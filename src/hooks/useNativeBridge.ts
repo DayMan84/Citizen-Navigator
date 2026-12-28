@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { resolvePlaceName, type MapPlace } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
-import { logOre, nextOre } from '@/store/oreFindStore'
+import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
 import { answer, onDeath, onSeen, reportHere } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
@@ -67,6 +67,7 @@ export function useNativeBridge() {
           return
         }
         if (event.type === 'killed') return void onDeath(event.killer, event.at)
+        if (event.type === 'patch') return useOreFinds.setState({ patch: event.patch })
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)

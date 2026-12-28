@@ -104,6 +104,10 @@ export type OverlayDisplay = {
   reportDeaths: boolean
   /** Send your reports and answers to the shared service. */
   shareReports: boolean
+  /** Send your ore finds to the shared service. */
+  shareOres: boolean
+  /** Shade the ore finds of other players too. */
+  sharedOres: boolean
   ore: string
   showNavHud: boolean
   /** Where the destination / fix readout sits when enabled. */
@@ -190,6 +194,8 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   dangerAlerts: true,
   reportDeaths: true,
   shareReports: true,
+  shareOres: true,
+  sharedOres: true,
   ore: '',
   showNavHud: true,
   navHudPlacement: 'bottom',

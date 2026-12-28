@@ -46,7 +46,7 @@ src/nav/             Position, tracking and route calculations
 src/data/            Map data loading
 src/components/      Panels, flight card and settings
 public/data/         Map and ore data that ships with the app
-server/              Shared PvP and griefing reports: rules, service and database
+server/              Shared reports and ore finds: rules, service and database
 scripts/             Data builders, tests and packaging
 ```
 
@@ -67,6 +67,23 @@ npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FRO
 - The app asks for the list once a minute in play and every five minutes otherwise, and the service gives everyone the same copy for 30 seconds.
 - An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
 - `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
+
+## Shared ore finds
+
+The same service holds players' ore finds under `/v1/ores`, in `server/ores.ts` and its own tables. `node scripts/test-ore-sharing.mjs` tests it.
+
+- **Cells:** a find belongs to a cell of about 6 km on a small moon and 25 km on Hurston. A player counts once in a cell for each ore and game version, so the numbers are players and not rocks.
+- **Free plan:** the finished list is kept in one row of `ore_map`, made again at most every 30 minutes. The app fetches it only while an ore is on the map, at most every 30 minutes. That is up to 48 requests a day for each player, against 1,440 for the PvP reports.
+- **Limits:** 100 finds an hour for each copy of the app, and 5,000 a day for everyone together, which leaves room in the database's daily limits for the PvP reports.
+- **Game version:** read from `FileVersion` in `Game.log`, or else the version of the ore data. Finds from another version count half.
+- **Worlds that don't turn on our map** (Nyx I and Fuego have no rotation data): finds are stored with the time they were measured and `turns = 0`, and only counted. Once a world's rotation is known, `x, y, z` can be turned back by its spin at `at`.
+- **Wiki:** `npm run data:ores` takes shares from the wiki's rock data. Where it has none, as for Nyx I, it takes the ore names from the world's description and marks them `listed`.
+
+To remove false finds, delete them and the finished list:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM ore_finds WHERE reporter = '...'; DELETE FROM ore_map"
+```
 
 ## Map data
 

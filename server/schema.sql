@@ -12,3 +12,12 @@ CREATE TABLE IF NOT EXISTS kills (
   handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (handle, reporter, day)
 );
+-- Players' ore finds. One player counts once in a cell, for each ore and game version.
+CREATE TABLE IF NOT EXISTS ore_finds (
+  reporter TEXT NOT NULL, system TEXT NOT NULL, body TEXT NOT NULL, ore TEXT NOT NULL, patch TEXT NOT NULL, cell TEXT NOT NULL,
+  id TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, turns INTEGER NOT NULL, at INTEGER NOT NULL, saved INTEGER NOT NULL,
+  PRIMARY KEY (reporter, system, body, ore, patch, cell)
+);
+CREATE INDEX IF NOT EXISTS ore_finds_saved ON ore_finds (saved);
+-- The finished list, so that a request reads one row and not every find.
+CREATE TABLE IF NOT EXISTS ore_map (id INTEGER PRIMARY KEY, built INTEGER NOT NULL, changed INTEGER NOT NULL, cells TEXT NOT NULL, unplaced TEXT NOT NULL);

@@ -46,6 +46,26 @@ export function oreTable(commodities) {
   return ores.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** How each mining method is headed in a wiki description. */
+const HEADINGS = { ship: 'Ship', vehicle: 'Ground Vehicle', hand: 'Hand' }
+
+/** Adds the ores a world's description names, for worlds whose rocks the wiki does not have yet. No share is known for these. */
+export function addListed(ores, worlds) {
+  const spelled = (name) => word(name).replace('savrillium', 'savrilium')
+  for (const w of worlds) {
+    if (ores.some((o) => o.places.some((p) => p.id === w.id && p.system === w.system))) continue
+    for (const [method, heading] of Object.entries(HEADINGS)) {
+      const names = new RegExp(`Potential ${heading} Mineables:\\n([^:]*?)(?:\\n\\n|$)`).exec(w.description ?? '')?.[1].split('\n') ?? []
+      for (const name of names) {
+        const ore = ores.find((o) => word(o.name) === spelled(name))
+        if (ore) ore.places.push({ id: w.id, name: w.name, system: w.system, world: true, method, share: 0, listed: true })
+        else console.warn(`${w.name}: no data for ${name}`)
+      }
+    }
+  }
+  return ores
+}
+
 /**
  * Radar signature of each rock on a wiki location page, by ore. The API leaves these out:
  * its own `signature` field is for something else (4700 for Stileron, whose rocks read 3185).
@@ -89,10 +109,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   const full = []
   for (const c of list) full.push((await get(`${API}/commodities/${c.slug}`)).data)
+  const table = oreTable(full)
+  const worlds = Object.values(SYSTEMS).flatMap((system) => JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, `../public/data/systems/${system}.json`), 'utf8')).bodies
+    .filter((b) => (b.kind === 'planet' || b.kind === 'moon') && !table.some((o) => o.places.some((p) => p.id === b.id && p.system === system))).map((b) => ({ id: b.id, name: b.name, system })))
+  for (const w of worlds) {
+    const res = await fetch(`${API}/locations/${w.id}`)
+    if (res.ok) w.description = (await res.json()).data.description
+  }
+  addListed(table, worlds)
   const out = {
     source: 'Star Citizen Wiki API (api.star-citizen.wiki)',
     version: versions.find((v) => v.is_default).code.split('-')[0],
-    ores: await addSignatures(oreTable(full), async (id) => {
+    ores: await addSignatures(table, async (id) => {
       const res = await fetch(`https://api.star-citizen.wiki/locations/${id}`)
       return res.ok ? res.text() : ''
     }),

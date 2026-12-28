@@ -20,10 +20,10 @@ import { useTrip } from '@/hooks/useTrip'
 import { cardMove, lerp, nearEdge, panelPath, type FoldPose } from '@/nav/cardFold'
 import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
-import { useMappedOre, useMyFinds, useOreHeat } from '@/components/OreFinder'
-import { ENOUGH } from '@/nav/findHeat'
+import { useMappedOre, useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
+import { ENOUGH, OTHERS } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
-import { clusterReadings } from '@/data/ores'
+import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
 import { DangerGround } from '@/map/dangerZones'
 import { CardDanger, useDangerAlert } from '@/components/DangerAlert'
@@ -218,7 +218,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
   const air = useOverlayStore((s) => s.showAtmosphere)
   const kind = body.texture ?? 'rocky'
   const heat = useOreHeat(body.id)
-  const finds = useMyFinds(body.id)
+  const finds = useOreSpots(body.id)
   const map = useBodyTexture(kind, body.id, hiRes ? '8k' : 'standard')
   const invalidate = useThree((s) => s.invalidate)
   // Painted maps finish in slices, so look again for a moment after they arrive.
@@ -352,14 +352,14 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
   const heat = useOreHeat(bodyId ?? '')
   const finds = useMyFinds(bodyId ?? '')
   if (!ore) return null
-  const absent = bodyId && !heat
+  const absent = heat === null
   const x = corner ? -46 : 20
   const y = corner ? [480, 463, 447] : [66, 84, 99]
   return (
     <>
       {heat && !heat.zones && finds.length < ENOUGH && <circle className="card-ore-ring" cx={DISC.x} cy={DISC.y} r={164} fill="none" stroke={heat.color} strokeWidth={5} />}
       <text className="card-ore" x={x} y={y[0]} fontSize={12} fontWeight={600} fill={heat?.color ?? '#a3adb6'}>
-        {absent ? `No ${ore.name}` : heat ? `${ore.name} ${heat.share}%` : ore.name}
+        {absent ? `No ${ore.name}` : heat ? `${ore.name} ${shareLabel(heat)}` : ore.name}
       </text>
       {!absent && ore.signature && <text className="card-signature" x={x} y={y[1]} fontSize={14} fontWeight={700} fill="#fff">{ore.signature}</text>}
       {!absent && clusterReadings(ore).map((r, i) => (
@@ -626,8 +626,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     () => (showFixMarkers ? fixes.flatMap((p) => (p.localKm && p.containerId === bodyId ? [toGlobe(p.localKm)] : [])) : []),
     [fixes, bodyId, showFixMarkers],
   )
-  const finds = useMyFinds(bodyId ?? '')
-  const found = useMemo(() => finds.map((f) => toCard(view, toGlobe(f.localKm))).filter((p) => p.front), [finds, view])
+  const finds = useOreSpots(bodyId ?? '')
+  const found = useMemo(() => finds.map((f) => ({ ...toCard(view, toGlobe(f.localKm)), mine: f.mine })).filter((p) => p.front), [finds, view])
   const trail = useMemo(() => stretches.map((run) => arcPath(view, run)).join(''), [stretches, view])
   const dots = useMemo(() => spots.map((p) => toCard(view, p)).filter((p) => p.front), [spots, view])
 
@@ -736,7 +736,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           {dots.map((p, i) => (
             <circle key={i} className="card-fix" cx={p.x} cy={p.y} r={5} fill={trailColor} stroke="#04141a" strokeWidth={1.5} />
           ))}
-          {found.map((p, i) => <circle key={i} className="card-find" cx={p.x} cy={p.y} r={3} fill="#fff" stroke="#04141a" strokeWidth={1.2} />)}
+          {found.map((p, i) => <circle key={i} className="card-find" cx={p.x} cy={p.y} r={3} fill={p.mine ? '#fff' : OTHERS} stroke="#04141a" strokeWidth={1.2} />)}
           {path && (
             <>
               <path d={path} fill="none" stroke="#00141a" strokeOpacity={0.55} strokeWidth={8} strokeLinecap="round" strokeDasharray="0.1 10.5" />

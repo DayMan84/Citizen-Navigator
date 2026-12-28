@@ -18,7 +18,8 @@ import { hologramFor, LEVSKI_SCALE, StationHologram } from '@/map/stationHologra
 import { SelectionRing } from '@/map/selectionRing'
 import { hasClouds } from '@/map/lushWorld'
 import { ReliefBall } from '@/map/surfaceRelief'
-import { useMyFinds, useOreHeat } from '@/components/OreFinder'
+import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
+import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
@@ -825,9 +826,10 @@ function PlanetBody({
   const showRelief = useOverlayStore((s) => s.showRelief)
   const live = useLiveConditions(body.id)
   const heat = useOreHeat(body.id)
-  const finds = useMyFinds(body.id)
+  const mine = useMyFinds(body.id)
+  const finds = useOreSpots(body.id)
   const nameColor = heat === undefined ? undefined : heat?.color ?? '#8a949d'
-  const name = heat ? `${body.name}  ·  ${heat.share}%` : body.name
+  const name = heat ? `${body.name}  ·  ${shareLabel(heat)}` : body.name
   const liveName = live ? `${name}  ·  LIVE ${live}` : name
   const lightDir = useMemo(() => starDirection(body), [body])
 
@@ -902,7 +904,7 @@ function PlanetBody({
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
       </group>
-      {heat && !heat.zones && finds.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
+      {heat && !heat.zones && mine.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
       {body.atmosphere && style === 'textured' && showAtmosphere && (
         <AtmosphereShell
           radius={Math.max(r, 0.00005)}

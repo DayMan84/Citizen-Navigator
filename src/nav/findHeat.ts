@@ -1,5 +1,10 @@
-import type { Vector3 } from 'three'
 import { heatColor } from '@/data/ores'
+
+/** A direction on the sphere, and how many finds it stands for (one when left out). */
+export type HeatPoint = { x: number; y: number; z: number; w?: number }
+
+/** Dots for other players' finds: a colour that is nowhere in the heat scale. */
+export const OTHERS = '#ff7be9'
 
 /** How far one find reaches over the ground, as an angle from the middle of the world. */
 const REACH = 0.05
@@ -11,17 +16,17 @@ export const ENOUGH = 5
 export const HEAT_SIZE = { width: 512, height: 256 }
 
 /** How many finds are close to a point: 1 on top of a lone one, fading to 0 away from it. */
-export function heatAt(finds: Vector3[], x: number, y: number, z: number) {
+export function heatAt(finds: HeatPoint[], x: number, y: number, z: number) {
   let sum = 0
   for (const f of finds) {
     const near = 1 - (f.x * x + f.y * y + f.z * z)
-    if (near < REACH * REACH * 5) sum += Math.exp(-near / (REACH * REACH))
+    if (near < REACH * REACH * 5) sum += (f.w ?? 1) * Math.exp(-near / (REACH * REACH))
   }
   return sum
 }
 
 /** Colours for a sphere's surface, laid out as three.js maps a texture on one. Clear where nothing was found. */
-export function heatPixels(finds: Vector3[]) {
+export function heatPixels(finds: HeatPoint[]) {
   const { width, height } = HEAT_SIZE
   const out = new Uint8Array(width * height * 4)
   const ramp = Array.from({ length: 64 }, (_, i) => heatColor(i / 63).match(/\d+/g)!.map(Number))
