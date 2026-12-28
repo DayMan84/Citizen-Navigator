@@ -265,6 +265,22 @@ test('a map waits for the service, is sent once, and can be taken back', async (
   m.stop()
 })
 
+test('a map stays unsent while the service has no maps yet', async () => {
+  const s = service(), real = s.fetch
+  // What the service answered before it had maps.
+  s.fetch = async (url, init) => new Response('{"error":"x"}', { status: init?.method === 'POST' ? 400 : 404 })
+  const a = await player(s, { owner: true })
+  assert.notEqual(a.m.useNavStore.getState().hint, 'Could not reach the service', 'no message nobody asked for')
+  paint(a.m, A)
+  await a.m.submitMap('hurston', 'x')
+  await wait(50)
+  assert.equal(a.m.useSharedMaps.getState().mine[0].state, 'unsent')
+  s.fetch = real
+  await a.m.syncMaps()
+  assert.equal(a.m.useSharedMaps.getState().mine[0].state, 'waiting')
+  a.m.stop()
+})
+
 test('more than fits is sent in parts', async () => {
   const s = service(), a = await player(s)
   const list = Array.from({ length: 6000 }, () => { let [lat, lon] = [Math.random() * 100 - 50, Math.random() * 300 - 150]; return { id: ID(), at: 1, radiusKm: 0.01, blend: 0.4, kind: 'biome', biome: 'snow', path: Array.from({ length: 80 }, (_, i) => Math.round((i % 2 ? (lon += Math.random() * 1e-4) : (lat += Math.random() * 1e-4)) * 1e6) / 1e6) } })

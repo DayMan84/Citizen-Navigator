@@ -202,6 +202,8 @@ export function syncMaps(force = false): Promise<void> {
   if (!SERVICE) return Promise.resolve()
   return (busy ??= (async () => {
     const todo = get().mine.filter((m) => m.state === 'unsent').reverse(), rows = todo.length ? new Map((await readSent()).map((r) => [r.id, r])) : null
+    // A service that has no maps yet answers 400 to a map, as if the map were bad. This throws then, and it stays unsent.
+    if (todo.length) await ask('')
     for (const { state: _state, ...own } of todo) {
       const row = rows!.get(own.id)
       if (!row) { forget(own.id); continue }
@@ -233,14 +235,16 @@ export function syncMaps(force = false): Promise<void> {
 // ---------------------------------------------------------------- the owner's decisions
 
 /** Asks the app to take one review step. The key stays in the app's other process. */
-async function step(s: MapReview): Promise<Record<string, unknown> | null> {
+async function step(s: MapReview, quiet = false): Promise<Record<string, unknown> | null> {
   const answer = await window.scNav?.review?.(s, 'maps')
   if (answer?.status === 200) return answer.body as Record<string, unknown>
+  if (quiet) return null
   hint(answer?.status === 403 ? 'The review key is not valid any more' : answer?.status === 409 ? 'This world has too many layers. Remove one first.' : answer?.status === 404 ? 'The service does not have this any more' : 'Could not reach the service')
   return null
 }
-export async function reviewMap(s: Exclude<MapReview, { action: 'look' }>): Promise<boolean> {
-  const answer = await step(s) as { waiting: LayerToReview[]; live: LiveMap[] } | null
+/** `quiet` is for looks the owner did not ask for. */
+export async function reviewMap(s: Exclude<MapReview, { action: 'look' }>, quiet = false): Promise<boolean> {
+  const answer = await step(s, quiet) as { waiting: LayerToReview[]; live: LiveMap[] } | null
   if (!answer) return false
   set({ waiting: answer.waiting })
   if (s.action !== 'list') {
@@ -278,7 +282,7 @@ function extent({ strokes, objects }: Painted, radiusKm: number): { spot: LatLon
 async function startReview() {
   if (!(await window.scNav?.canReview?.())) return
   set({ canReview: true })
-  if (!(await reviewMap({ action: 'list' }))) return
+  if (!(await reviewMap({ action: 'list' }, true))) return
   const n = get().waiting.length
   if (n) hint(`${n === 1 ? '1 painted map is' : `${n} painted maps are`} waiting for your approval, in survey mode`)
 }
@@ -305,7 +309,7 @@ export function startSharedMaps() {
     }),
   ]
   const tick = setInterval(() => void syncMaps(), TICK_MS)
-  const list = setInterval(() => { if (get().canReview) void reviewMap({ action: 'list' }) }, FETCH_MS / 6)
+  const list = setInterval(() => { if (get().canReview) void reviewMap({ action: 'list' }, true) }, FETCH_MS / 6)
   void readSent().then((rows) => { for (const r of rows) sent.set(r.id, new Set(r.marks)); set({ mine: [...get().mine] }) }).catch(() => {}).then(() => syncMaps())
   void startReview()
   look()
