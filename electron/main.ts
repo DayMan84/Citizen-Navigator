@@ -560,7 +560,7 @@ ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
 
 ipcMain.handle('review:can', () => canReview())
-ipcMain.handle('review:step', (_e, step: unknown) => review(step))
+ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, of))
 
 ipcMain.handle('settings:get', () => loadSettings())
 

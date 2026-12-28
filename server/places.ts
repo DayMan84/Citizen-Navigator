@@ -108,7 +108,7 @@ async function review(db: Database, body: Record<string, unknown>, now: number) 
 }
 
 /** Compares without giving away, through the time it takes, how much of the key was right. */
-async function sameKey(given: unknown, key: string) {
+export async function sameKey(given: unknown, key: string) {
   if (typeof given !== 'string' || key.length < 32) return false
   const [a, b] = await Promise.all([given, key].map(async (v) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))))
   return a.reduce((diff, v, i) => diff | (v ^ b[i]), 0) === 0

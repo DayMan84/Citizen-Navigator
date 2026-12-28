@@ -11,7 +11,7 @@ import { angleBetween, greatCircle, groundKm, MAX_METRES, onPatch, patchAt, plai
  * larger than the view. The closer the view, the finer the square, down to centimetres. Nothing of it is stored.
  */
 export type Wanted = { centre: LatLon; /** Half the width of ground needed, as a share of the world's radius. */ reach: number }
-type Survey = { bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
+type Survey = { bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; /** The shared map that the first strokes belong to. */ base?: unknown; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
 type Frame = Patchwork & { bodyId: string; /** Half the width of the square. */ half: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
 type Sheet = { paint: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
@@ -139,6 +139,7 @@ export class SurveyDetail {
 
   private frame: Frame | null = null
   private strokes: Stroke[] = []
+  private base: unknown
   private next = 0
   /** What still has to be drawn again after a stroke was taken back. */
   private area = WHOLE
@@ -201,12 +202,16 @@ void main() {
       this.frame = { ...patchAt(want.centre), bodyId: survey.bodyId, half: Math.min(want.reach * ROOM, 0.5) }
       this.strokes = survey.strokes
       this.restart(WHOLE)
+    } else if (survey.base !== this.base) {
+      this.strokes = survey.strokes
+      this.restart(WHOLE)
     } else if (survey.strokes !== this.strokes) {
       const old = this.strokes, now = survey.strokes, n = Math.min(old.length, now.length)
       this.strokes = now
       if (n && old[n - 1] !== now[n - 1]) this.restart(WHOLE)
       else if (now.length < old.length) this.restart(old.slice(n).reduce<Area>((a, s) => join(a, this.bounds(s)), { x0: 1, y0: 1, x1: -1, y1: -1 }))
     }
+    this.base = survey.base
     const ready = this.next >= this.strokes.length
     if (ready && !this.stale && survey.objects === this.objects && survey.liveRev === this.liveRev && this.shown === this.frame) return false
 
@@ -216,8 +221,9 @@ void main() {
     r.setClearColor(0x000000, 0)
     const start = performance.now()
     if (this.stale && this.next === 0) for (const t of [this.done.paint, this.done.heights]) this.clear(t, this.area)
-    let count = 0
-    while (this.next < this.strokes.length && (count++ % 8 || performance.now() - start < budgetMs)) this.draw(this.strokes[this.next++], this.done, survey.radiusKm)
+    // The clock only sees this side of the work. For the graphics card, large brushes count by the ground they cover.
+    let count = 0, covered = 0
+    while (this.next < this.strokes.length && (count++ % 8 || performance.now() - start < budgetMs) && covered < budgetMs * 5) covered += this.draw(this.strokes[this.next++], this.done, survey.radiusKm)
     if (this.next >= this.strokes.length) {
       this.area = WHOLE
       this.stale = false
@@ -286,10 +292,11 @@ void main() {
   private radius(s: Stroke) { return Math.max(s.radiusKm / this.radiusKm / this.frame!.half, 1.5 / this.cells) }
   private radiusKm = 1
 
+  /** Gives back how much of the square was touched, from 0 to 1. */
   private draw(s: Stroke, sheet: Sheet, radiusKm: number) {
     this.radiusKm = radiusKm
     const f = this.frame!, area = sheet === this.done ? meet(this.area, this.bounds(s)) : this.bounds(s)
-    if (area.x0 >= area.x1 || area.y0 >= area.y1) return
+    if (area.x0 >= area.x1 || area.y0 >= area.y1) return 0
     const radius = this.radius(s), real = s.radiusKm / radiusKm / f.half
     const u = this.brush.uniforms
     u.uRadius.value = radius
@@ -339,6 +346,7 @@ void main() {
     else m.uniforms.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres))
     m.uniforms.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
     this.run(this.quad, m, s.kind === 'biome' ? sheet.paint : sheet.heights, area)
+    return ((area.x1 - area.x0) * (area.y1 - area.y0)) / 4
   }
 
   private drawObjects(objects: SurveyObject[], radiusKm: number) {

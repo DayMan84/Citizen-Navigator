@@ -15,6 +15,7 @@ export type HeightMode = 'raise' | 'lower' | 'level' | 'restore'
 type Strokes = Record<string, Stroke[]>
 /** One step that can be taken back. */
 type Step = { stroke: Stroke } | { before: SurveyObject[]; after: SurveyObject[] }
+type Shared = { strokes: Stroke[]; objects: SurveyObject[]; /** All of its strokes, painted. */ raster: SurveyRaster }
 type State = {
   /** The world that is flattened, or null for the globe. */
   bodyId: string | null
@@ -37,6 +38,8 @@ type State = {
   shown: boolean
   strokes: Strokes
   objects: Record<string, SurveyObject[]>
+  /** The approved maps of other players, drawn under this player's own edits. */
+  shared: Record<string, Shared>
   /** What was done since this world was opened, and what was taken back. */
   past: Step[]
   redo: Step[]
@@ -55,7 +58,7 @@ const old = readOld()
 export const useSurvey = create<State>(() => ({
   bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, brushKm: 50, biomeBlend: 0.4, heightBlend: 1,
   objectKind: 'building',
-  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {},
+  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
 }))
 const set = useSurvey.setState
 const get = useSurvey.getState
@@ -100,11 +103,11 @@ function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.
 export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const hit = layers.get(bodyId)
   if (hit) return hit
-  const strokes = get().strokes[bodyId] ?? []
+  const base = get().shared[bodyId], { strokes, objects } = drawnOn(bodyId)
   const radiusKm = getBody(bodyId)?.radiusKm
-  if (!radiusKm || (!strokes.length && !get().objects[bodyId]?.length && !blank)) return null
-  const raster = new SurveyRaster(radiusKm)
-  const patches = strokes.map((s) => ({ id: s.id, patch: raster.apply(s) })).slice(-QUICK_UNDO)
+  if (!radiusKm || (!strokes.length && !objects.length && !blank)) return null
+  const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm)
+  const patches = strokes.slice(base?.strokes.length ?? 0).map((s) => ({ id: s.id, patch: raster.apply(s) })).slice(-QUICK_UNDO)
   const layer = {
     raster, patches,
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
@@ -126,19 +129,51 @@ function drop(bodyId: string) {
 
 /** The edits to draw on a world, or null when there are none or they are hidden. */
 export function useSurveyLayer(bodyId: string | undefined) {
-  const shown = useSurvey((s) => s.shown && Boolean(bodyId && (s.strokes[bodyId]?.length || s.objects[bodyId]?.length)))
+  const shown = useSurvey((s) => s.shown && Boolean(bodyId && (s.strokes[bodyId]?.length || s.objects[bodyId]?.length || s.shared[bodyId])))
   useSurvey((s) => (shown ? s.rev : 0))
   return shown && bodyId ? surveyLayer(bodyId) : null
 }
 
 const NONE: never[] = []
+type Drawn = { strokes: Stroke[]; objects: SurveyObject[] }
+const mixes = new Map<string, Drawn & { from: [unknown, unknown, unknown] }>()
+/** The shared map with this player's edits on top. The same arrays come back for as long as nothing changes. */
+function drawnOn(bodyId: string): Drawn {
+  const { strokes, objects, shared } = get()
+  const own = strokes[bodyId] ?? NONE, things = objects[bodyId] ?? NONE, base = shared[bodyId]
+  if (!base) return { strokes: own, objects: things }
+  const hit = mixes.get(bodyId)
+  if (hit && hit.from[0] === own && hit.from[1] === things && hit.from[2] === base) return hit
+  // Edits of this player that were approved are in both. Raising the ground twice would show.
+  const known = new Set(base.strokes.map((s) => s.id)), mine = new Set(things.map((o) => o.id))
+  const mix = {
+    from: [own, things, base] as [unknown, unknown, unknown],
+    strokes: hit && hit.from[0] === own && hit.from[2] === base ? hit.strokes : [...base.strokes, ...own.filter((s) => !known.has(s.id))],
+    objects: [...base.objects.filter((o) => !mine.has(o.id)), ...things],
+  }
+  mixes.set(bodyId, mix)
+  return mix
+}
+/** Puts a shared map under the edits of a world, or takes it away. */
+export function setShared(bodyId: string, map: Shared | null) {
+  const { shared, bodyId: open, rev } = get()
+  if (!map && !shared[bodyId]) return
+  // The brush in hand is painting on what would be replaced.
+  if (live?.bodyId === bodyId) endStroke()
+  const next = { ...shared }
+  if (map) next[bodyId] = map
+  else { delete next[bodyId]; mixes.delete(bodyId) }
+  drop(bodyId)
+  set({ shared: next, rev: rev + 1 })
+  if (open === bodyId) surveyLayer(bodyId, true)
+}
 /** Everything on a world, for drawing it sharply. */
 export function surveyNow(bodyId: string) {
-  const { strokes, objects } = get(), radiusKm = getBody(bodyId)?.radiusKm
+  const radiusKm = getBody(bodyId)?.radiusKm
   if (!radiusKm) return null
   const mine = live?.bodyId === bodyId ? live : null
   return {
-    bodyId, radiusKm, strokes: strokes[bodyId] ?? NONE, objects: objects[bodyId] ?? NONE,
+    bodyId, radiusKm, ...drawnOn(bodyId), base: get().shared[bodyId],
     live: mine?.path.length ? { ...mine.brush, id: 'live', at: 0, path: mine.path } as Stroke : null, liveRev,
   }
 }
@@ -147,8 +182,8 @@ export function surveyNow(bodyId: string) {
 
 /** Where the 3D camera should look from once the globe is back. */
 export const surveyReturn: { look: (LatLon & { bodyId: string }) | null } = { look: null }
-/** `over` is set by the 3D map, and tells which point of a world faces the camera. `flat` is the middle of the flat map. */
-export const surveyCamera: { over: (bodyId: string) => LatLon; flat: () => LatLon | undefined } = { over: () => ({ lat: 0, lon: 0 }), flat: () => undefined }
+/** `over` is set by the 3D map, and tells which point of a world faces the camera. `flat` is the middle of the flat map, and `go` moves it. */
+export const surveyCamera: { over: (bodyId: string) => LatLon; flat: () => LatLon | undefined; go: (p: LatLon, kmAcross?: number) => void } = { over: () => ({ lat: 0, lon: 0 }), flat: () => undefined, go: () => {} }
 
 export function openSurvey() {
   const id = get().inView
@@ -164,7 +199,7 @@ export function closeSurvey(at?: LatLon) {
   if (!bodyId) return
   endStroke()
   surveyReturn.look = at ? { ...at, bodyId } : null
-  if (!strokes[bodyId]?.length && !objects[bodyId]?.length) drop(bodyId)
+  if (!strokes[bodyId]?.length && !objects[bodyId]?.length && !get().shared[bodyId]) drop(bodyId)
   set({ bodyId: null, past: [], redo: [], chosen: null, rev: get().rev + 1 })
 }
 // The flat map belongs to a world of the loaded star system.
