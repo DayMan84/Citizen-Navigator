@@ -133,3 +133,71 @@ test('only well-formed strokes are read from a file', () => {
   assert.deepEqual(m.readStroke({ ...good, extra: '<b>' }), good)
   for (const bad of [null, {}, paint({ biome: 'lava' }), paint({ path: [1] }), paint({ path: [91, 0] }), paint({ path: [NaN, 0] }), paint({ radiusKm: 0 }), paint({ id: '../x' }), paint({ kind: 'height', op: 'raise', metres: 1e9 })]) assert.equal(m.readStroke(bad), null)
 })
+
+const raster = (strokes) => { const r = new m.SurveyRaster(1000); strokes.forEach((s) => r.apply(s)); return r }
+test('one point worked out exactly agrees with the painted layers', () => {
+  const strokes = [
+    paint({ radiusKm: 150, blend: 0.5, path: [10, 20, 14, 28, 3, 40] }), paint({ biome: 'desert', radiusKm: 90, blend: 0, path: [12, 26] }),
+    { id: id(), at: 1, radiusKm: 200, path: [8, 24, 8, 34], kind: 'height', op: 'raise', metres: 900, blend: 0.6 },
+    { id: id(), at: 1, radiusKm: 80, path: [8, 30], kind: 'height', op: 'level', metres: -300 }, paint({ biome: null, radiusKm: 50, path: [5, 36] }),
+  ]
+  const r = raster(strokes)
+  let same = 0, all = 0
+  for (let row = 540; row < 640; row += 3) for (let col = 0; col < 2048; col += 3) {
+    const p = { lat: ((row + 0.5) / 1024) * 180 - 90, lon: ((col + 0.5) / 2048) * 360 - 270 }, q = m.surveyAt(strokes, p, 1000)
+    close(q.metres, r.metresAt(p), 0.5, `${p.lat} ${p.lon}`)
+    all++
+    if (q.biome === r.biomeAt(p)) same++
+  }
+  assert.ok(same / all > 0.999, `${same} of ${all}`)
+})
+
+test('blending sets how far a brush fades, and strokes from before it look the same', () => {
+  for (const d of [0, 0.2, 0.5, 0.8, 0.84, 0.9, 0.97]) {
+    close(m.brushShare(d, 'height'), (1 - d * d) ** 2, 1e-12)
+    const t = Math.min(1, (1 - d) / 0.15)
+    close(m.brushShare(d, 'biome'), t * t * (3 - 2 * t), 1e-12)
+    assert.equal(m.brushShare(d, 'biome', 0), 1)
+  }
+  close(m.brushShare(0.5, 'biome', 1), 0.5, 1e-12)
+  assert.equal(m.brushShare(0.59, 'biome', 0.4), 1)
+  assert.equal(m.brushShare(1, 'height', 0), 0)
+})
+
+test('ten metre brushes are placed to the centimetre', () => {
+  const at = { lat: 34.123456, lon: -77.654321 }, mPerDeg = (Math.PI / 180) * 1e6
+  const line = paint({ radiusKm: 0.005, blend: 0, path: [at.lat, at.lon, at.lat + 100 / mPerDeg, at.lon] })
+  const off = (north, east) => m.surveyAt([line], { lat: at.lat + north / mPerDeg, lon: at.lon + east / mPerDeg / Math.cos(at.lat * Math.PI / 180) }, 1000).biome
+  assert.equal(off(50, 4.98), 'snow'); assert.equal(off(50, 5.02), null)
+  assert.equal(off(-4.98, 0), 'snow'); assert.equal(off(-5.02, 0), null)
+  assert.equal(off(104.98, 0), 'snow'); assert.equal(off(105.02, 0), null)
+  // The path itself is saved to a millionth of a degree.
+  assert.ok(1e-6 * mPerDeg < 0.02)
+})
+
+test('a thin line still shows from far away, but faintly', () => {
+  const r = raster([paint({ radiusKm: 0.5, blend: 0, path: [0, 0, 0, 30] })])
+  const alpha = r.rgba.reduce((most, v, i) => (i % 4 === 3 ? Math.max(most, v) : most), 0)
+  assert.ok(alpha > 40 && alpha < 90, `${alpha}`)
+})
+
+test('a flat patch of ground has east to the right and north up', () => {
+  for (const c of spots) {
+    const f = m.patchAt(c), step = 0.001
+    const e = m.onPatch(f, m.groundKm({ lat: c.lat, lon: c.lon + step }, 1)), n = m.onPatch(f, m.groundKm({ lat: c.lat + step, lon: c.lon }, 1))
+    close(e[0], Math.cos(c.lat * Math.PI / 180) * step * Math.PI / 180, 1e-9); close(n[0], 0, 1e-9)
+    close(n[1], step * Math.PI / 180, 1e-9)
+  }
+})
+
+test('objects are found where they are drawn, and bad ones are refused', () => {
+  const o = { id: id(), at: 1, kind: 'building', lat: 40, lon: 60, long: 40, wide: 20, turn: 90 }, d = 180 / Math.PI / 1e6
+  assert.deepEqual(m.readObject({ ...o, extra: 1 }), o)
+  // Turned to the east, its length runs east to west.
+  assert.notEqual(m.onObject(o, { lat: 40, lon: 60 + (19 * d) / Math.cos(40 * Math.PI / 180) }, 1000), null)
+  assert.equal(m.onObject(o, { lat: 40 + 11 * d, lon: 60 }, 1000), null)
+  assert.notEqual(m.onObject(o, { lat: 40 + 11 * d, lon: 60 }, 1000, 2), null)
+  for (const bad of [null, { ...o, kind: 'dragon' }, { ...o, long: 1e6 }, { ...o, wide: 0 }, { ...o, lat: 91 }, { ...o, turn: NaN }, { ...o, id: '"' }]) assert.equal(m.readObject(bad), null)
+  assert.equal(m.readStroke(paint({ blend: 2 })), null)
+  assert.deepEqual(m.readStroke(paint({ blend: 0.3 })).blend, 0.3)
+})

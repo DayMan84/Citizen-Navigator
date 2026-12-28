@@ -218,8 +218,13 @@ Go to a planet or moon and turn on **Survey mode** at the top of the map. The wo
 
 - **Place** puts a location on the map: click the ground, type a latitude and longitude, use your last `/showlocation`, or give the distances the game shows to three orbital markers. Save it as your own marker, move one of your markers there, or submit it for everyone's map.
 - **Measure** gives distances, headings and areas over the ground.
-- **Biome** paints water, swamp, forest, grass, desert, rock, tundra and snow.
+- **Biome** paints water, swamp, forest, grass, desert, rock, tundra and snow. **Blend** sets how far a color fades into the ones next to it.
 - **Terrain** raises, lowers and levels the ground. It changes the shading on the map, not the shape of the globe.
+- **Objects** puts down landing pads, buildings, wrecks, rocks and trees, drawn from above and to scale. Drag rocks and trees to leave a trail of them. Click an object to move, turn or resize it.
+
+Zoom in to paint with a brush as small as 1 m. What you paint stays sharp at every zoom.
+
+Details you draw line up with each other to a few centimeters. A position from `/showlocation` is less exact, because worlds turn: on Hurston, one second of difference between your PC's clock and the game moves it by up to 700 m.
 
 What you paint also shows on the globe and the flight card. It stays on your computer. **Export** saves it as a file that another player can **Import**.
 

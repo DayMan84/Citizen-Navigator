@@ -2,7 +2,7 @@
 .survey canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; user-select:none }
 .survey-lines { cursor:grab }
 .survey-lines:active { cursor:grabbing }
-.survey-lines.tool-place,.survey-lines.tool-measure { cursor:crosshair }
+.survey-lines.tool-place,.survey-lines.tool-object,.survey-lines.tool-measure { cursor:crosshair }
 .survey-lines.tool-biome,.survey-lines.tool-height { cursor:none }
 .survey-readout { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); padding:5px 10px; background:rgba(2,12,24,.82); color:var(--text); font:600 13px/1 var(--font-body); font-variant-numeric:tabular-nums; white-space:pre; pointer-events:none }
 .survey-readout:empty { display:none }
@@ -28,7 +28,8 @@
 .survey-panel input[type=range] { width:100%; accent-color:var(--accent) }
 .survey-panel summary { cursor:pointer }
 .survey-panel details form { display:grid; gap:8px; padding-top:8px }
-.survey-tools { display:flex; flex-wrap:wrap; gap:4px }
+.survey-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+.survey-tools[aria-label='Terrain brush'] { grid-template-columns:repeat(4,minmax(0,1fr)) }
 .survey-tools button { flex:1 1 auto; padding:6px 5px }
 .survey-row { display:flex; gap:6px; align-items:end }
 .survey-row > * { flex:1 1 0; min-width:0 }

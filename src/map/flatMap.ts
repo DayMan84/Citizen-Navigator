@@ -1,5 +1,8 @@
 import * as THREE from 'three'
-import { setSurvey, SURVEY_GLSL, surveyUniforms } from '@/map/surfaceRelief'
+import { NOISE_GLSL, setSurvey, SURVEY_GLSL, surveyUniforms } from '@/map/surfaceRelief'
+import { MAX_REACH, SurveyDetail, type Wanted } from '@/map/surveyDetail'
+import { groundKm, onPatch, patchAt } from '@/nav/survey'
+import type { surveyNow } from '@/store/surveyStore'
 import type { SurveyRaster } from '@/nav/survey'
 
 /** Middle of the flat map, and its size in screen pixels for each degree. Longitudes are the ones the app shows. */
@@ -33,9 +36,26 @@ uniform sampler2D uGround;
 uniform mat3 uGroundPlace;
 uniform vec3 uView;
 uniform float uHills;
+/** Metres between contour lines, or 0 for none. */
 uniform float uContours;
+uniform vec2 uSize;
+uniform float uRatio;
+/** Longitude and latitude from the middle of the sharp square to the middle of the view, and the square's latitude. */
+uniform vec4 uFineView;
+uniform vec3 uFineUp;
+uniform vec3 uFineEast;
+uniform vec3 uFineNorth;
 varying vec2 vPlace;
-${SURVEY_GLSL}
+${NOISE_GLSL}${SURVEY_GLSL}
+/**
+ * The place in radii from the middle of the sharp square. Worked out from the pixel, because degrees counted from
+ * the edge of the map are too coarse a number for metres.
+ */
+vec3 fromSquare() {
+  vec2 d = radians((gl_FragCoord.xy / uRatio - uSize * 0.5) / uView.z) + uFineView.xy;
+  float lat = uFineView.z + d.y, halfX = sin(d.x * 0.5), halfY = sin(d.y * 0.5), bend = 2.0 * halfX * halfX * cos(lat);
+  return vec3(cos(lat) * sin(d.x), sin(d.y) + bend * sin(uFineView.z), -2.0 * halfY * halfY - bend * cos(uFineView.z));
+}
 float land(vec2 uv, float lod) { return sqrt(dot(textureLod(uGround, uv, lod).rgb, vec3(0.3, 0.59, 0.11))); }
 void main() {
   if (abs(vPlace.y) > 90.0) discard;
@@ -55,19 +75,43 @@ void main() {
     float lit = dot(s / (1.0 + length(s)), vec2(0.75, -0.66)) * smoothstep(0.12, 0.4, ring);
     color *= clamp(1.0 + uHills * lit, 0.4, 1.6);
   }
-  if (uCell > 0.0) {
-    color = surveyPaint(color, surveyDetail(uGround, uv, footprint), place, footprint);
-    vec2 slope = surveySlope(place, ring, footprint);
-    float lit = dot(slope, vec2(0.75, -0.66));
-    color *= surveyTone(place, slope) * clamp(1.0 + 1.5 * lit / (1.0 + abs(lit)), 0.3, 1.8);
-    // While shaping terrain: raised ground in amber, lowered in blue, with a line every 500 m.
-    if (uContours > 0.0) {
-      float rise = textureLod(uHeights, place, 0.0).r, lines = rise / 500.0, wide = max(fwidth(lines), 1e-5);
-      float line = (1.0 - smoothstep(0.8, 1.6, abs(fract(lines - 0.5) - 0.5) / wide)) * (1.0 - smoothstep(0.2, 0.5, wide)) * step(100.0, abs(rise));
-      vec3 tint = rise > 0.0 ? vec3(0.9, 0.42, 0.06) : vec3(0.05, 0.3, 0.85);
-      color = mix(color, tint, 0.55 * abs(rise) / (abs(rise) + 500.0) + 0.35 * line);
+  vec2 at = vec2(2.0);
+  float grit = 1.0;
+  if (uFineView.w > 0.0) {
+    vec3 off = fromSquare();
+    if (uFine.x > 0.0) at = off.z > -0.5 ? off.xy / uFine.x : vec2(2.0);
+    // The picture of the ground runs out long before this. As on the globe, finer grain is made up.
+    if (uHills > 0.0 && width > 64.0) {
+      vec3 ball = uFineUp + uFineEast * off.x + uFineNorth * off.y + uFineUp * off.z;
+      float cells = width / 34.0, weight = 0.3, grain = 0.0;
+      vec3 tilt = vec3(0.0);
+      for (int i = 0; i < 13; i++) {
+        float show = 1.0 - smoothstep(0.16, 0.42, footprint * cells);
+        if (show <= 0.0) break;
+        vec4 n = noiseSlope(ball * cells + float(i) * 17.3);
+        grain += (0.25 - abs(n.x - 0.5)) * weight * show;
+        tilt += n.yzw * weight * show * 0.5;
+        cells *= 2.17;
+        weight *= 0.87;
+      }
+      float side = dot(tilt, uFineEast * 0.75 - uFineNorth * 0.66);
+      grit = clamp(1.0 + grain * 0.42 + 0.5 * side / (1.0 + abs(side)), 0.6, 1.4);
     }
   }
+  if (uCell > 0.0) {
+    color = surveyPaint(color, surveyDetail(uGround, uv, footprint), place, at, footprint);
+    vec2 slope = surveySlope(place, at, ring, footprint);
+    float lit = dot(slope, vec2(0.75, -0.66)), rise = surveyRise(place, at);
+    color *= surveyTone(rise, slope) * clamp(1.0 + 1.5 * lit / (1.0 + abs(lit)), 0.3, 1.8);
+    // While shaping terrain: raised ground in amber, lowered in blue, with contour lines.
+    if (uContours > 0.0) {
+      float lines = rise / uContours, wide = max(fwidth(lines), 1e-5);
+      float line = (1.0 - smoothstep(0.8, 1.6, abs(fract(lines - 0.5) - 0.5) / wide)) * (1.0 - smoothstep(0.2, 0.5, wide)) * step(uContours * 0.2, abs(rise));
+      vec3 tint = rise > 0.0 ? vec3(0.9, 0.42, 0.06) : vec3(0.05, 0.3, 0.85);
+      color = mix(color, tint, 0.55 * abs(rise) / (abs(rise) + uContours) + 0.35 * line);
+    }
+  }
+  color *= grit;
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }
@@ -82,9 +126,11 @@ export class FlatMap {
   private readonly uniforms = {
     ...this.survey, uGround: { value: null as THREE.Texture | null }, uGroundPlace: { value: new THREE.Matrix3() },
     uView: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(1, 1) }, uFlat: { value: 0 }, uHills: { value: 1 }, uContours: { value: 0 },
+    uRatio: { value: 1 }, uFineView: { value: new THREE.Vector4() }, uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() },
   }
   private readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   private drawn = ''
+  private detail: SurveyDetail | null = null
 
   /** Makes its own canvas in `host`, because one that was given up can't be drawn on again. */
   constructor(host: HTMLElement) {
@@ -99,13 +145,33 @@ export class FlatMap {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(width, height, false)
     this.uniforms.uSize.value.set(width, height)
+    this.uniforms.uRatio.value = this.renderer.getPixelRatio()
     this.drawn = ''
   }
 
-  /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture } | null, hills: boolean, contours: boolean) {
+  /** The ground in the view, or null when it is too much for one square. */
+  private wanted(v: FlatView): Wanted | null {
+    const { x: width, y: height } = this.uniforms.uSize.value
+    const across = width / 2 / v.scale, up = height / 2 / v.scale
+    if (across > 60 || up > 30) return null
+    const patch = patchAt(v)
+    let reach = 0
+    for (const dx of [-across, 0, across]) for (const dy of [-up, 0, up]) {
+      const lat = v.lat + dy
+      if (Math.abs(lat) > 90) continue
+      const [x, y] = onPatch(patch, groundKm({ lat, lon: v.lon + dx }, 1))
+      reach = Math.max(reach, Math.abs(x), Math.abs(y))
+    }
+    return reach > MAX_REACH ? null : { centre: { lat: v.lat, lon: v.lon }, reach }
+  }
+
+  /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number) {
+    const want = flat < 1 ? null : this.wanted(view)
+    if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
+    this.detail?.update(survey, want)
     // Painted worlds fill in bit by bit, which only shows in the version of their texture.
-    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.version, hills, contours].join()
+    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.version, this.detail?.version, hills, contours].join()
     if (now === this.drawn) return
     this.drawn = now
     const u = this.uniforms
@@ -115,12 +181,21 @@ export class FlatMap {
     u.uView.value.set(view.lon, view.lat, view.scale)
     u.uFlat.value = flat
     u.uHills.value = hills ? 1 : 0
-    u.uContours.value = contours ? 1 : 0
+    u.uContours.value = contours
+    const square = this.detail?.shown ?? (want && patchAt(want.centre))
+    if (square) {
+      const turn = ((((view.lon - square.centre.lon + 180) % 360) + 360) % 360) - 180
+      u.uFineView.value.set((turn * Math.PI) / 180, ((view.lat - square.centre.lat) * Math.PI) / 180, (square.centre.lat * Math.PI) / 180, 1)
+      u.uFineUp.value.set(...square.up)
+      u.uFineEast.value.set(...square.east)
+      u.uFineNorth.value.set(...square.north)
+    } else u.uFineView.value.w = 0
     setSurvey(this.survey, layer)
     this.renderer.render(this.scene, this.camera)
   }
 
   dispose() {
+    this.detail?.dispose()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
     this.renderer.dispose()
