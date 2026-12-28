@@ -6,6 +6,8 @@ export type LogEvent =
   | { type: 'system'; system: string; at: number; line: string }
   /** Final QT target name from Game.log (may be a MISSION_ beacon). */
   | { type: 'route-destination'; place: string; hops: string[]; at: number; line: string }
+  /** A quantum jump reached the destination last selected. */
+  | { type: 'arrived'; at: number; line: string }
   | { type: 'route-cleared'; at: number; line: string }
   | { type: 'status'; message: string; at: number }
 
@@ -19,6 +21,16 @@ const LOCATION_PATTERNS: RegExp[] = [
 ]
 
 const SYSTEM_RE = /Changing system to\s+([A-Za-z0-9]+)/i
+
+const ARRIVED_RE = /<Quantum Drive Arrived - Arrived at Final Destination>/
+/** Opening an inventory names the place it belongs to. */
+const INVENTORY_RE = /<RequestLocationInventory>.*?Location\[([A-Za-z0-9_]+)\]/
+/** Opening the log reads some of its past, which says nothing about now. */
+const STALE_MS = 60_000
+const isStale = (line: string) => {
+  const at = Date.parse(/^<([^>]+)>/.exec(line)?.[1] ?? '')
+  return Date.now() - at > STALE_MS
+}
 
 /** Live 4.x ItemNavigation destination selection. */
 const SELECTED_RE =
@@ -203,6 +215,13 @@ export class GameLogWatcher {
     if (!line.trim()) return
     this.onLine?.(line)
     const at = Date.now()
+
+    const inventory = INVENTORY_RE.exec(line)
+    if (inventory || ARRIVED_RE.test(line)) {
+      if (isStale(line)) return
+      this.onEvent?.(inventory ? { type: 'location-hint', place: inventory[1], at, line } : { type: 'arrived', at, line })
+      return
+    }
 
     const system = SYSTEM_RE.exec(line)
     if (system) {

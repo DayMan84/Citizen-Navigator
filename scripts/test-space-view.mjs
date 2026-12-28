@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const { outputFiles } = await build({
-  stdin: { contents: ['nav/spaceNav', 'nav/frames', 'nav/liveNav', 'nav/telemetry', 'nav/station', 'data/stanton'].map((n) => `export * from './src/${n}'`).join('\n'), resolveDir: root, loader: 'ts' },
+  stdin: { contents: ['nav/spaceNav', 'nav/frames', 'nav/liveNav', 'nav/telemetry', 'nav/station', 'nav/dropOut', 'nav/landmarks', 'nav/qtRoute', 'data/gameCodes', 'data/stanton'].map((n) => `export * from './src/${n}'`).join('\n'), resolveDir: root, loader: 'ts' },
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', alias: { '@': path.join(root, 'src') },
 })
 globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(readFileSync(path.join(root, 'public/data/systems/stanton.json'), 'utf8')) })
@@ -95,12 +95,12 @@ test('in open space the course comes from the real tracker, and is given up afte
   tracker.update(ship({}, at), { x: pos[0], y: pos[1], z: pos[2], at, source: 'clipboard' })
   assert.equal(tracker.spaceWay, undefined)
   run(20)
-  assert(angle(tracker.spaceWay, way) < 0.1)
+  assert(angle(tracker.spaceWay.dir, way) < 0.1)
   run(20, [-1, 2, 0])
   assert.equal(tracker.spaceWay, undefined, 'half the way was flown before the turn')
   run(20)
-  assert(angle(tracker.spaceWay, way) < 0.1)
-  const course = m.lineCourse(tracker.spaceWay, at)
+  assert(angle(tracker.spaceWay.dir, way) < 0.1)
+  const course = m.lineCourse(tracker.spaceWay.dir, at, tracker.spaceWay.by)
   assert(size(add(course.forward, way, -1)) < 1e-3 && course.source === 'fixes')
   for (const pole of [[0, 0, 1], [0, 0, -1]]) assert(Math.abs(size(m.lineCourse(pole, at).right) - 1) < 1e-9)
 })
@@ -151,13 +151,170 @@ test('near the destination it is flown to directly, and a world in between is po
 test('the readout is honest: no course, no angle, and on course only when it is', () => {
   const here = [2e10, 1e10, 5e6]
   const goal = { id: 'g', name: 'Port Olisar', position: add(here, [0, 5e9, 0]), role: 'destination', distanceM: 5e9 }
-  const steer = { leg: goal, blocker: null }
-  const none = m.spaceNav(here, steer, goal, null, T)
+  const steer = { leg: goal, goal, blocker: null, jump: [] }
+  const none = m.spaceNav(here, steer, null, T)
   assert.deepEqual([none.off, none.onCourse, none.name, none.via], [null, false, 'Port Olisar', null])
-  assert.equal(m.spaceNav(here, steer, goal, m.lineCourse([0, 1, 0], T), T).onCourse, true)
-  const off = m.spaceNav(here, steer, goal, m.lineCourse([0.2, 1, 0], T), T)
+  assert.equal(m.spaceNav(here, steer, m.lineCourse([0, 1, 0], T), T).onCourse, true)
+  const off = m.spaceNav(here, steer, m.lineCourse([0.2, 1, 0], T), T)
   assert(Math.abs(off.off - 11.3) < 0.1 && !off.onCourse)
   // Close to a target its size is wide, but flying well off it is still off course.
-  const close = { leg: { ...goal, position: add(here, [0, 3e4, 0]) }, blocker: null }
-  assert.equal(m.spaceNav(here, close, goal, m.lineCourse([1, 1, 0], T), T).onCourse, false)
+  const close = { ...steer, leg: { ...goal, position: add(here, [0, 3e4, 0]) } }
+  assert.equal(m.spaceNav(here, close, m.lineCourse([1, 1, 0], T), T).onCourse, false)
+})
+
+const body = (name) => m.getBodies().find((b) => b.name === name)
+const place = (name) => m.getAllPlaces().find((p) => p.name === name)
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+/** Jumps from `from` towards `to` with half a second between frames, and returns where the tracker thinks it came out. */
+function jump({ from, to, share = 1, known = true, blank = false }) {
+  const tracker = new m.Tracker(), end = m.currentGlobalPosition(to, T)
+  let at = T
+  const total = size(add(end, from, -1)) - 8000
+  const frame = (qt, flight = { speed: 0 }) => ({ ...ship(flight, at += 500), qt })
+  if (known) tracker.update(ship({ speed: 0 }, at), { x: from[0], y: from[1], z: from[2], at, source: 'clipboard' })
+  const steps = 60
+  for (let i = 0; i <= steps * share; i++) tracker.update(frame({ state: 4, target: to.name, remaining: total * (1 - i / steps) }), null, to)
+  if (blank) tracker.update(frame({ state: 4, target: to.name, remaining: undefined }), null, to)
+  const result = tracker.update(frame({ state: 0 }), null)
+  const run = total * Math.floor(steps * share) / steps
+  return { tracker, result, truth: add(from, unit(add(end, from, -1)), run), total, frame }
+}
+test('a jump from a known place ends at a known place, flying a known way', () => {
+  const from = [...world.position.slice(0, 2), world.position[2] + 5e7], to = place('CRU-L1') ?? body('Crusader')
+  const { tracker, result, truth, frame } = jump({ from, to })
+  assert.equal(result.confidence, 'ESTIMATED')
+  assert.equal(tracker.measuredAt, T, 'arriving is no measurement')
+  assert(size(add(result.pos, truth, -1)) < 5000)
+  assert.equal(tracker.spaceWay.by, 'jump')
+  assert(angle(tracker.spaceWay.dir, add(m.currentGlobalPosition(to, T), from, -1)) < 0.01)
+  // It never claims to be measured, and goes stale as the ship flies on.
+  let next
+  for (let i = 0; i < 6; i++) next = tracker.update(frame(undefined, { speed: 200 }), null)
+  assert(next.confidence !== 'FIXED' && next.pos)
+})
+test('a jump cut short is placed on its line, also when the distance goes blank first', () => {
+  const from = [...world.position.slice(0, 2), world.position[2] + 5e7], to = body('microTech')
+  for (const blank of [false, true]) {
+    const { result, truth, total } = jump({ from, to, share: 0.5, blank })
+    // Good to a few readings of the distance, or not claimed at all.
+    if (result.pos) assert(size(add(result.pos, truth, -1)) < total / 20)
+    else assert.equal(result.confidence, 'APPROXIMATE')
+  }
+})
+test('from an unknown start, only arriving at a small place says where the player is', () => {
+  const station = m.getAllPlaces().find((p) => p.kind === 'lagrange')
+  const arrived = jump({ from: [1e10, 2e10, 0], to: station, known: false })
+  assert(size(add(arrived.result.pos, m.currentGlobalPosition(station, T), -1)) < 20_000)
+  assert.equal(arrived.tracker.spaceWay, undefined)
+  assert.equal(jump({ from: [1e10, 2e10, 0], to: body('Crusader'), known: false }).result.pos, undefined)
+  assert.equal(jump({ from: [1e10, 2e10, 0], to: station, known: false, share: 0.5 }).result.pos, undefined)
+})
+test('a rising calibration shows the nose is on the quantum target, and a standing one does not', () => {
+  const here = [2e10, 1e10, 5e6], to = body('Crusader'), tracker = new m.Tracker()
+  tracker.update(ship({ speed: 0 }, T), { x: here[0], y: here[1], z: here[2], at: T, source: 'clipboard' })
+  const step = (i, calibration) => tracker.update({ ...ship({ speed: 0 }, T + i * 200), qt: { state: 3, target: to.name, calibration } }, null, to)
+  step(1, 0)
+  step(2, 0)
+  assert.equal(tracker.spaceWay, undefined)
+  step(3, 5)
+  assert.equal(tracker.spaceWay.by, 'aligned')
+  assert(angle(tracker.spaceWay.dir, add(to.position, here, -1)) < 0.01)
+  const { at } = tracker.spaceWay
+  step(4, 5)
+  assert.equal(tracker.spaceWay.at, at)
+})
+
+test('two landmarks lead to the waypoint however the ship is rolled', () => {
+  let found = 0
+  for (let i = 0; i < 40; i++) {
+    const near = m.getBodies().filter((b) => ['planet', 'moon'].includes(b.kind))[i % 16]
+    const here = add(near.position, unit([Math.sin(i), Math.cos(i * 2.3), Math.sin(i * 1.7) * 0.6]), near.radiusKm * 1000 * (3 + i % 7))
+    const toward = unit([Math.cos(i * 3.1), Math.sin(i * 1.3), Math.cos(i * 0.7) * 0.5])
+    const sights = m.sightsFrom(here), f = m.finder(toward, sights)
+    if (!f) continue
+    found++
+    assert(!sights.some((s) => Math.abs(size(s.toward) - 1) > 1e-9))
+    // Rebuild the direction from nothing but the two worlds and the two numbers given.
+    const up = unit(cross(f.right.toward, f.left.toward)), along = cross(f.left.toward, up)
+    const a = f.share * angle(f.left.toward, f.right.toward) * Math.PI / 180, b = f.above * Math.PI / 180
+    const flat = add(f.left.toward.map((v) => v * Math.cos(a)), along, Math.sin(a))
+    assert(angle(add(flat.map((v) => v * Math.cos(b)), up, Math.sin(b)), toward) < 0.01, String(i))
+    // On the chart: waypoint in the middle, left on the left, right on the right, above really above.
+    const l = m.skyPoint(f.left.toward, f.view), r = m.skyPoint(f.right.toward, f.view), c = m.skyPoint(toward, f.view)
+    assert(Math.hypot(c.x, c.y) < 1e-3 && l.x < r.x && !l.behind && !r.behind)
+    if (f.share > 0 && f.share < 1) assert(l.x < 0 && r.x > 0)
+    if (Math.abs(f.above) > 5 && f.share > 0 && f.share < 1) assert(Math.sign(l.y + r.y) === Math.sign(f.above))
+  }
+  assert(found > 20, `${found}`)
+})
+test('a world hidden by another is no landmark', () => {
+  const crusader = body('Crusader'), cellin = body('Cellin')
+  const out = unit(add(crusader.position, cellin.position, -1))
+  const here = add(crusader.position, out, crusader.radiusKm * 1500)
+  const seen = m.sightsFrom(here).map((s) => s.name)
+  assert(seen.includes('Crusader') && !seen.includes('Cellin'))
+})
+test('the finder shows only while the course is unknown or old', () => {
+  const here = add(world.position, [0, 0, 1], R * 5000)
+  const goal = { id: 'g', name: 'Pin', position: add(here, [3e10, 1e10, 0]), role: 'destination', distanceM: 3e10 }
+  const steer = { leg: goal, goal, blocker: null, jump: [] }
+  assert.equal(m.spaceNav(here, steer, m.lineCourse([1, 0, 0], T, 'jump'), T + 10_000).finder, null)
+  const old = m.spaceNav(here, steer, m.lineCourse([1, 0, 0], T, 'jump'), T + 60_000)
+  assert(old.finder && old.course === null && old.off === null)
+})
+
+test('drop-outs are only planned when they leave far less to fly than any marker', () => {
+  const from = add(world.position, [0, 0, 1], R * 3000), markers = m.getQtMarkers()
+  const mt = body('microTech'), line = add(mt.position, from, -1)
+  // Just beside the line to microTech, far from everything.
+  const goal = add(add(from, line, 0.45), unit([-line[1], line[0], 0]), 2e7)
+  const plan = m.dropOutPlan(from, goal)
+  assert(plan)
+  const nearest = Math.min(...markers.map((p) => size(add(m.currentGlobalPosition(p), goal, -1))))
+  assert(plan.leftM < nearest / 2, 'worth it')
+  if (plan.beforeM != null) {
+    const end = plan.to.position, dir = unit(add(end, from, -1))
+    const out = add(end, dir, -plan.beforeM)
+    assert(Math.abs(size(add(out, goal, -1)) - plan.leftM) < 1000)
+    const left = m.dropOutIn(from, end, goal, 1e8)
+    assert(Math.abs(left - size(add(out, from, -1)) / 1e8) < 0.1)
+    assert.equal(m.dropOutIn(add(out, dir, 5e9), end, goal, 1e8), null, 'already past it')
+  }
+  // Beside a marker, jumping there is best.
+  assert.equal(m.dropOutPlan(from, add(mt.position, [mt.radiusKm * 2000, 0, 0])), null)
+  const pin = { id: 'pin', name: 'Wreck', position: goal, role: 'destination', distanceM: 1e10 }
+  const steer = m.steerLeg([pin], from, T)
+  assert.equal(steer.leg.id, plan.to.id)
+  assert(steer.goal.id === 'pin' && steer.jump[0].startsWith('JUMP TO '))
+})
+
+test("Game.log's codes turn into the right place or none, never the star", () => {
+  const name = (code) => m.placeFromCode(code)?.name
+  const want = {
+    RR_ARC_LEO: /Baijini/, RR_CRU_LEO: /Seraphim/, LOC_RR_S2_L1: /CRU-L1/, RR_ARC_L3: /ARC-L3/, LOC_RR_S1_L5: /HUR-L5/,
+    RR_JP_StantonTerra: /Terra Gateway/, Orison_LOC: /Orison/, Stanton2_Orison: /Orison/, Stanton4_NewBabbage: /New Babbage/,
+    Stanton1_Lorville: /Lorville/, Stanton3_Area18: /Area ?18/, OOC_Stanton_2_Crusader: /^Crusader$/, OOC_Stanton_3b_Wala: /Wala/,
+    Port_Tressler: /Port Tressler/,
+  }
+  for (const [code, re] of Object.entries(want)) assert.match(String(name(code)), re, code)
+  for (const code of ['destination', 'Stanton3a_ASD_Delve_Facility_001', 'ab_mine_stanton3_sml_003', 'ab_collector_gas_Stanton2', 'OOC_Stanton', 'rs_ext_arc', 'RR_JP_PyroStanton']) {
+    assert.equal(name(code), undefined, code)
+  }
+  assert(m.pinpoints(m.placeFromCode('RR_ARC_LEO')) && !m.pinpoints(body('Crusader')))
+})
+test('arriving and opening an inventory give a place from the log, but old lines do not', async () => {
+  const { outputFiles: [file] } = await build({ entryPoints: [path.join(root, 'electron/services/gameLogWatcher.ts')], bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external' })
+  const box = { exports: {} }
+  new Function('module', 'exports', 'require', file.text)(box, box.exports, createRequire(import.meta.url))
+  const watcher = new box.exports.GameLogWatcher(), seen = []
+  watcher.onEvent = (e) => seen.push(e)
+  const feed = (ms, rest) => watcher.parseLine(`<${new Date(Date.now() - ms).toISOString()}> [Notice] ${rest}`)
+  const inventory = '<RequestLocationInventory> Player[someone] requested inventory for Location[RR_ARC_LEO] [Team_CoreGameplayFeatures][Inventory]'
+  const arrived = '<Quantum Drive Arrived - Arrived at Final Destination> Quantum Drive has arrived at final destination'
+  feed(1000, inventory)
+  feed(1000, arrived)
+  feed(600_000, inventory)
+  feed(600_000, arrived)
+  assert.deepEqual(seen.map((e) => [e.type, e.place]), [['location-hint', 'RR_ARC_LEO'], ['arrived', undefined]])
 })

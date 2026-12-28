@@ -2,7 +2,7 @@ import { recordSample, stopRecording, useLab } from '@/nav/flightLab'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { Feed, Frame } from '../../electron/services/telemetry'
-import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence } from '@/nav/telemetry'
+import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence, type SpaceWay } from '@/nav/telemetry'
 import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
@@ -26,7 +26,7 @@ function save(history: Entry[]) {
   useTelemetry.setState({ history })
 }
 export const useTelemetry = create<Feed & {
-  measuredAt?: number; correction?: number; course?: number; /** Direction flown in open space. */ way?: [number, number, number]; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
+  measuredAt?: number; correction?: number; course?: number; /** Direction flown in open space. */ way?: SpaceWay; confidence: Confidence; drift?: number; progress?: number; history: Entry[]
   clear: () => void; range?: number; hud: boolean
 }>(() => ({
   active: false, status: 'Disconnected', confidence: 'LOST', history: load(),

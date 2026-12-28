@@ -31,6 +31,7 @@ import { ReliefBall } from '@/map/surfaceRelief'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
 import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
+import { dropOutIn } from '@/nav/dropOut'
 import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg } from '@/nav/spaceNav'
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
@@ -135,10 +136,16 @@ function useCard() {
     if (here && steer && !arrived) {
       const course = !flight ? fixCourse(fixes, steer.leg.place, now)
         : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now)
-        : way && measuredAt ? lineCourse(way, measuredAt) : null
-      space = spaceNav(here, steer, status!.legs[status!.legs.length - 1], course, now)
+        : way ? lineCourse(way.dir, way.at, way.by) : null
+      space = spaceNav(here, steer, course, now)
     }
     const leg = space ? steer!.leg : active
+    // On a jump that passes a destination in open space, count down to the moment to leave it.
+    const goal = status?.legs[0]?.role === 'waypoint' ? status.legs[0] : status?.legs.at(-1)
+    const bound = quantum && !wormhole ? resolve(live?.qt?.target) : undefined
+    const dropIn = bound && here && confidence === 'QUANTUM' && goal && goal.id !== bound.id && !goal.place?.qtMarker
+      ? dropOutIn(here, currentGlobalPosition(bound, now), goal.place ? currentGlobalPosition(goal.place, now) : goal.position, trip?.speed ?? null)
+      : null
 
     const sun = local && world ? sunAt(local, world, now) : null
     const change = sun ? lightChangeS(local!, world!, heading, flight?.landed ? 0 : speed, now) : null
@@ -155,7 +162,7 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, heading, sun, change, station: space ? null : station, space, now,
+      body, player, target, heading, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
@@ -183,7 +190,7 @@ function twoLines(name: string) {
 }
 
 /** Keep the destination and progress centred as a single block, even with wrapped names. */
-function TripPanel({ trip, name }: { trip: Trip | null; name: string | null }) {
+function TripPanel({ trip, name, dropIn }: { trip: Trip | null; name: string | null; /** Seconds until the jump passes the destination. */ dropIn: number | null }) {
   const lines = twoLines(name || (trip?.wormhole ? 'Wormhole' : 'Unknown'))
   const jumping = trip?.travelling
   const wormhole = trip?.wormhole
@@ -202,6 +209,11 @@ function TripPanel({ trip, name }: { trip: Trip | null; name: string | null }) {
       {jumping && (
         <text x={DISC.x} y={top + (lines.length - 1) * 30 + 43} fontSize={36} fontWeight={600}
           fill={wormhole ? '#d9b8ff' : '#8aeaff'}>{wormhole ? formatElapsed(Math.max(0, now - wormhole.since) / 1000) : `${jumpPercent(trip.progress)}%`}</text>
+      )}
+      {jumping && dropIn != null && (
+        <text x={DISC.x} y={top + (lines.length - 1) * 30 + 72} fontSize={18} fontWeight={600} letterSpacing={0.6} fill="#ffb02e">
+          {dropIn < 1.5 ? 'DROP OUT NOW' : `DROP OUT IN ${formatEta(dropIn)}`}
+        </text>
       )}
     </g>
   )
@@ -797,7 +809,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             <text x={DISC.x} y={DISC.y + 124} fontSize={station.name.length > 22 ? 14 : 17} fontWeight={600} fill="#fff">{station.name}</text>
           </g>
         )}
-        {heading && <TripPanel trip={card.trip} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
+        {heading && <TripPanel trip={card.trip} dropIn={card.dropIn} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
         {label && !station && !space && !heading && (
           <g key={label} className="card-swap">
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />

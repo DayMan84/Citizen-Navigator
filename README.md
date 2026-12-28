@@ -79,8 +79,26 @@ With a destination set, the disc shows the sky ahead of you while you fly in spa
 How closely it follows you depends on what the game shares:
 
 - **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. Up is away from the ground, so fly with your wings level.
-- **In open space** the game shares your speed but not where your nose points. The app finds your course from your last two `/showlocation` readings, so it does not see a turn until you have flown straight for two more. The card says how old the course is. [Auto /showlocation](#automatic-position-updates) keeps it fresh.
+- **In open space** the game shares your speed but not where your nose points. The app works out your course from what it does share, and the card says which it used and how old it is:
+  - **Lining up a jump.** The quantum drive only calibrates while your nose is on its target, so that shows where you point.
+  - **Leaving a jump.** You come out flying along the line of the jump. The app also keeps your position through it, marked as estimated. When it did not know where you started, it can still place you after a jump to a station or Lagrange point, to within about 20 km.
+  - **Two `/showlocation` readings** while flying straight. [Auto /showlocation](#automatic-position-updates) keeps these coming.
+- **After 45 seconds** without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
 - **Your roll is never shared.** In open space, up on the card is the north of the star system. If you are rolled another way, go by the number of degrees off course: turn, and see whether it falls.
+
+#### Finding it by two planets or moons
+
+While your course is unknown, the card puts the waypoint in the middle of a small star chart, with worlds you can see from where you are. Turn your ship until the sky looks the same. In words it says something like **CELLIN LEFT, CRUSADER RIGHT, 64% ACROSS, 18° ABOVE**: with Cellin on your left and Crusader on your right, look 64% of the way from one to the other, then 18 degrees up. This works however you are rolled. A hollow circle is a world too far away to see without its quantum marker.
+
+It needs to know roughly where you are. The circles show direction, not true size.
+
+#### Which way to jump
+
+For a waypoint further than 100,000 km, the card names the quantum marker to jump to. If your waypoint is in open space with no marker near it, the card looks for a jump that passes close by. It tells you how far before the end to drop out, and counts down to it during the jump. Quantum speeds are so high that a second's delay can be hundreds of thousands of kilometres, so expect to end up in the area and not on the spot.
+
+#### Without telemetry
+
+The app also reads place names from the game's log. Arriving at a station or rest stop by quantum travel, or opening your inventory at one, places you there.
 
 ### In orbit
 

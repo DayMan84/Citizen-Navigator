@@ -3,7 +3,10 @@ import type { MapPlace } from '@/data/stanton'
 import { containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
 import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
 import type { Mode } from './mode'
+import { dropOutPlan } from './dropOut'
+import { finder, sightsFrom, type Finder, type Sight } from './landmarks'
 import { firstObstruction } from './qtRoute'
+import type { SpaceWay } from './telemetry'
 
 type Vec3 = [number, number, number]
 
@@ -12,8 +15,11 @@ export type Course = {
   right: Vec3
   up: Vec3
   forward: Vec3
-  /** `live` follows every turn. `fixes` only knows the line between the last two /showlocation readings. */
-  source: 'live' | 'fixes'
+  /**
+   * `live` follows every turn. The others are from one moment: the line between two /showlocation readings, the
+   * line of a jump, or a quantum target the nose was on.
+   */
+  source: 'live' | SpaceWay['by']
   at: number
   /** Decoupled, the nose need not point the way the ship is drifting. */
   rough?: boolean
@@ -24,6 +30,10 @@ const MOVING_MPS = 5
 /** Readings closer together than this give no dependable direction. */
 const APART_M = 50
 const ON_COURSE_DEG = 2
+/** By now the ship may well point somewhere else. */
+const OLD_MS = 45_000
+/** Further than this, a place is jumped to. */
+const JUMP_M = 1e8
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -53,11 +63,11 @@ export function compassCourse(here: Vec3, body: MapPlace, flight: { heading: num
 }
 
 /** In open space only the line flown is known, never the ship's roll, so up is the system's north. */
-export function lineCourse(way: Vec3, at: number): Course | null {
+export function lineCourse(way: Vec3, at: number, source: Course['source'] = 'fixes'): Course | null {
   const forward = unit(way)
   if (!forward) return null
   const right = unit(cross(forward, Math.abs(forward[2]) > 0.999 ? [0, 1, 0] : [0, 0, 1]))!
-  return { forward, right, up: cross(right, forward), source: 'fixes', at }
+  return { forward, right, up: cross(right, forward), source, at }
 }
 
 /** Without telemetry the course is the line between the last two /showlocation readings. */
@@ -102,24 +112,54 @@ export class SkyGate {
 /** Being on foot, landed or driving has views of its own. Null is flying without telemetry. */
 export const flying = (mode: Mode | null) => mode === null || mode === 'space' || mode === 'flight' || mode === 'eva'
 
+const distance = (m: number) => m < 1e9 ? `${Math.round(m / 1000).toLocaleString('en-US')} km` : `${(m / 1e9).toFixed(1)} Gm`
+
+function jumpText(to: string, beforeM: number | null, leftM: number, again = false) {
+  const lines = [`JUMP TO ${to}`.toUpperCase()]
+  if (beforeM != null) lines.push(`DROP OUT ${distance(beforeM)} BEFORE IT`)
+  else if (again) lines.push('THEN JUMP AGAIN')
+  else if (leftM > 1000) lines.push(`THEN FLY ${distance(leftM)}`)
+  return lines
+}
+
+export type Steer = {
+  leg: NavLeg
+  /** What the leg is for: the next stop the player chose, or the destination. */
+  goal: NavLeg
+  blocker: MapPlace | null
+  /** Quantum directions, while the leg is far enough to jump. */
+  jump: string[]
+}
+
 /**
  * What to steer for. Quantum stops lead the way, until the destination is at the world you are at and nothing
  * is in between. Then it can be flown to directly.
  */
-export function steerLeg(legs: NavLeg[], here: Vec3, now: number): { leg: NavLeg; blocker: MapPlace | null } | null {
+export function steerLeg(legs: NavLeg[], here: Vec3, now: number): Steer | null {
   const first = legs[0]
   if (!first) return null
   const point = (leg: NavLeg) => (leg.place ? currentGlobalPosition(leg.place, now) : leg.position)
   const last = legs[legs.length - 1]
+  const goal = first.role === 'waypoint' ? first : last
+  // Far from every marker, the best way may be to leave a jump on its way past.
+  const plan = goal.place?.qtMarker ? null : dropOutPlan(here, point(goal))
+  if (plan) {
+    const { to } = plan
+    const distanceM = toSurfaceM(to, distanceToPlace(trackPointFor(here, now), to, to.position))
+    const leg: NavLeg = { id: to.id, name: to.name, place: to, position: to.position, role: 'qt', distanceM }
+    return { leg, goal, blocker: null, jump: jumpText(to.name, plan.beforeM, plan.leftM, plan.beforeM == null) }
+  }
   if (last !== first && first.role !== 'waypoint') {
     const world = containerForPoint(here)
     const there = last.place && (last.place.id === world?.id || last.place.containerId === world?.id)
     if (world && there && !firstObstruction(here, point(last))) {
       const metres = distanceToPlace(trackPointFor(here, now), last.place, last.position)
-      return { leg: { ...last, distanceM: toSurfaceM(last.place, metres) }, blocker: null }
+      return { leg: { ...last, distanceM: toSurfaceM(last.place, metres) }, goal, blocker: null, jump: [] }
     }
   }
-  return { leg: first, blocker: firstObstruction(here, point(first)) }
+  const far = first.distanceM > JUMP_M
+  const leftM = goal === first ? 0 : Math.hypot(...mix(point(goal), 1, point(first), -1))
+  return { leg: first, goal, blocker: firstObstruction(here, point(first)), jump: far ? jumpText(first.name, null, leftM) : [] }
 }
 
 export type SpaceNav = {
@@ -133,21 +173,28 @@ export type SpaceNav = {
   off: number | null
   onCourse: boolean
   blocker: string | null
+  jump: string[]
+  sights: Sight[]
+  /** Where to look by two landmarks. Set while it is not known which way the ship points. */
+  finder: Finder | null
 }
 
-export function spaceNav(here: Vec3, steer: NonNullable<ReturnType<typeof steerLeg>>, last: NavLeg, course: Course | null, now: number): SpaceNav | null {
-  const { leg, blocker } = steer
+export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number): SpaceNav | null {
+  const { leg, blocker, jump } = steer
+  if (course && course.source !== 'live' && now - course.at > OLD_MS) course = null
   const goal = leg.place ? currentGlobalPosition(leg.place, now) : leg.position
   const gap = mix(goal, 1, here, -1)
   const toward = unit(gap)
   if (!toward) return null
+  const sights = sightsFrom(here).filter((s) => s.id !== leg.id)
   const off = course && (Math.acos(Math.max(-1, Math.min(1, dot(toward, course.forward)))) * 180) / Math.PI
   // Heading for any part of a large target counts, but not flying right past it.
   const reach = Math.min(10, (Math.atan2(arrivalRadiusM(leg.place), Math.hypot(...gap)) * 180) / Math.PI)
   return {
-    name: leg.name, via: last.id === leg.id ? null : last.name, toward, course, off,
+    name: leg.name, via: steer.goal.id === leg.id ? null : steer.goal.name, toward, course, off,
     onCourse: off != null && off <= Math.max(ON_COURSE_DEG, reach),
-    blocker: blocker?.name ?? null,
+    blocker: blocker?.name ?? null, jump, sights,
+    finder: course ? null : finder(toward, sights),
   }
 }
 
