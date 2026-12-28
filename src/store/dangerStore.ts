@@ -3,7 +3,7 @@ import { areasNear, describe, LEFT_KM, sampleOf, SPOT_MS, spotOf, type Sample } 
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
-import { AGREE, NAME_MS, RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Offender, type Report, type Snapshot } from '../../server/rules'
+import { AGREE, NAME_MS, RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Offender, type Report, type Snapshot, type Spot } from '../../server/rules'
 
 /** Address of the shared service. Build with an empty VITE_REPORT_URL to keep reports on this computer. */
 export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? 'https://citizen-navigator-reports.citizen-navigator.workers.dev'
@@ -153,8 +153,8 @@ let samples: Sample[] = []
 /** Areas the player has been told about on this visit, and whether they have been asked. */
 const visits = new Map<string, { asked: boolean }>()
 
-function add(kind: Kind, sample: Sample, now: number, killer?: string) {
-  const report: Report = { id: crypto.randomUUID(), kind, ...spotOf(sample), ...(killer ? { killer } : {}) }
+function add(kind: Kind, where: Sample | Spot, now: number, killer?: string) {
+  const report: Report = { id: crypto.randomUUID(), kind, ...('global' in where ? spotOf(where) : where), ...(killer ? { killer } : {}) }
   const { own, kills } = useDanger.getState()
   if (reported.some((r) => repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
   visits.set(report.id, { asked: true })
@@ -215,6 +215,9 @@ export function reportHere(kind: Kind, now = Date.now()) {
   useDanger.setState({ waiting: { kind, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
 }
+
+/** Report the area around a place picked on the map, wherever the player is. */
+export const reportAt = (kind: Kind, where: Sample | Spot, now = Date.now()) => add(kind, where, now)
 
 /** Takes back the last report made in this session. */
 export async function undoReport() {

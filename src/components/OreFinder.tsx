@@ -222,7 +222,7 @@ export function OreLegend() {
       <Signature ore={ore} />
       {here ? <Scale top={topShare(ore)} /> : <small>Not found in {systemName(system)}</small>}
       {here && <small>Wiki: share of rocks · ring: place unknown</small>}
-      {mine + places > 0 && <small className="ore-legend-finds">Players: shaded patches{mine > 0 && ` · ${mine} yours, white`}{places > 0 && ` · ${places} from others, pink`}</small>}
+      {!note && mine + places > 0 && <small className="ore-legend-finds">Players: shaded patches{mine > 0 && ` · ${mine} yours, white`}{places > 0 && ` · ${places} from others, pink`}</small>}
       {note && <small className="ore-legend-finds" role="status">{note.text}</small>}
     </div>
   )

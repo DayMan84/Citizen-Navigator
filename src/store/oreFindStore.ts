@@ -96,7 +96,8 @@ function spot(fix: PlayerFix | null, now: number) {
   return trackPointFor([fix.x, fix.y, fix.z], fix.at)
 }
 
-function add(data: OreData, ore: Ore, fix: ReturnType<typeof spot> & object, now: number) {
+/** `picked` is for a spot chosen on the map. The globe turns with its places, so that is on the right ground even where the app has no rotation. */
+function add(data: OreData, ore: Ore, fix: { containerId: string | null; localKm: Vec3 | null; at: number; accuracyM?: number }, picked = false) {
   const { containerId, localKm } = fix
   const body = containerId ? getBody(containerId) : undefined
   if (!body || !localKm) return say('Not logged: get close to the ground first')
@@ -104,10 +105,10 @@ function add(data: OreData, ore: Ore, fix: ReturnType<typeof spot> & object, now
   if (oresAt(data.ores, system(), body.id).length && !ore.places.some((p) => p.id === body.id && p.system === system())) return say(`Not logged: no ${ore.name} on ${body.name}`)
   const { finds } = useOreFinds.getState()
   const here = finds.filter((f) => f.ore === ore.name && f.bodyId === body.id && f.system === system())
-  if (here.some((f) => Math.hypot(...f.localKm.map((v, i) => v - localKm[i])) * 1000 < SAME_ROCK_M)) return say(`${ore.name} already logged here`, true)
+  if (here.some((f) => Math.hypot(...f.localKm.map((v, i) => v - localKm[i])) * 1000 < Math.max(SAME_ROCK_M, fix.accuracyM ?? 0))) return say(`${ore.name} already logged here`, true)
   const share = useOverlayStore.getState().shareOres
   const find: OreFind = {
-    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: Boolean(body.rotationSpeedHours),
+    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours),
     ...(share ? { sent: false } : {}),
   }
   if (save([...finds, find])) {
@@ -127,9 +128,20 @@ export async function logOre(now = Date.now()) {
     return say(`Ore: ${ore.name}. Press again to log it`)
   }
   const fix = spot(useNavStore.getState().player, now)
-  if (fix) return add(data, ore, fix, now)
+  if (fix) return add(data, ore, fix)
   useOreFinds.setState({ waiting: { ore: ore.name, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
+}
+
+/** Save an ore at a spot picked on the map, and show that ore. */
+export async function logOreAt(name: string, pick: { bodyId: string; localKm: Vec3; at: number; accuracyM: number }) {
+  const data = await loadOres().catch(() => null)
+  const ore = data?.ores.find((o) => o.name === name)
+  if (!data || !ore) return say('The ore list did not load')
+  useOverlayStore.getState().set({ ore: name, oreMap: true })
+  // A press still waiting for a position was for something else.
+  useOreFinds.setState({ waiting: null })
+  add(data, ore, { containerId: pick.bodyId, localKm: pick.localKm, at: pick.at, accuracyM: pick.accuracyM }, true)
 }
 
 /** Choose the next ore on this world that is mined the same way. */
@@ -173,7 +185,7 @@ export function startOreFinds() {
     useOreFinds.setState({ waiting: null })
     void loadOres().then((data) => {
       const ore = data.ores.find((o) => o.name === waiting.ore)
-      if (ore) add(data, ore, fix, now)
+      if (ore) add(data, ore, fix)
     })
   })
 }

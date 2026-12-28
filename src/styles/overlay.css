@@ -2717,6 +2717,23 @@ body,
   color: #fff;
 }
 
+.map-ctx {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+
+.map-ctx button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}
+
+.map-ctx-ores { width: 270px; padding: 0 12px 8px; font: 500 12px/1.4 var(--font-body); }
+.map-ctx-ores > button { margin: 0 -12px; width: calc(100% + 24px); }
+.map-ctx-ores .search-input { width: 100%; margin: 4px 0; }
+.map-ctx-ores button.ovl-chip { width: auto; padding: 6px 9px; border: 1px solid var(--line-dim); font: 600 10px/1 var(--font-display); }
+.map-ctx-ores button.ovl-chip.active { color: var(--accent); border-color: var(--accent); }
+
 .map-ctx-sep {
   height: 1px;
   margin: 3px 8px;

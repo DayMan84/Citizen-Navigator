@@ -23,7 +23,7 @@ const run = (code, localStorage, fetch) => {
 const APP = `export * from './src/store/dangerStore'; export * from './src/nav/danger'; export * from './server/rules'
   export { patches } from './src/map/dangerZones'; export { toGlobe } from './src/nav/globeView'
   export { useNavStore } from './src/store/navStore'; export { useOverlayStore } from './src/store/overlayStore'
-  export { loadSystemDump, getBody, getBodies } from './src/data/stanton'; export { localKmToGlobal } from './src/nav/frames'`
+  export { loadSystemDump, getBody, getBodies, getAllPlaces } from './src/data/stanton'; export { localKmToGlobal, currentGlobalPosition } from './src/nav/frames'`
 const [alone, connected, server, log] = await Promise.all([
   bundle(APP, { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: '' }) }), bundle(APP, { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }),
   bundle("export * from './server/api'"), bundle("export * from './electron/services/deathLog'"),
@@ -155,6 +155,23 @@ test('a death is reported where it happened, not where you wake up, and old log 
   assert.equal(p.state().sighting, null)
   p.onSeen('Some_Pilot', Date.now())
   assert.equal(p.state().sighting.handle, 'Some_Pilot')
+  p.stop()
+})
+test('a spot picked on the map is reported there, wherever the player is', async () => {
+  const p = await player()
+  await p.stand('hurston', 0)
+  p.reportAt('pvp', { system: 'stanton', body: 'aberdeen', km: [274, 0, 0] })
+  assert.deepEqual([p.state().areas[0].body, p.state().areas[0].km], ['aberdeen', [274, 0, 0]])
+  assert.equal(p.state().naming.kind, 'pvp', 'the attacker can be named')
+  const station = p.getAllPlaces().find((b) => b.kind === 'lagrange')
+  p.reportAt('griefing', { system: 'stanton', global: p.currentGlobalPosition(station), at: Date.now() })
+  const last = p.state().areas.at(-1)
+  assert.equal(last.body, null)
+  assert(last.km.every((v, i) => Math.abs(v - station.position[i] / 1000) < 0.01))
+  await p.stand('hurston', 300)
+  assert.equal(p.state().alert, null, 'nobody is warned about a place far away')
+  await p.undoReport()
+  assert.equal(p.state().areas.length, 1)
   p.stop()
 })
 test('killed with no name in the log, the report key marks the place you died', async () => {

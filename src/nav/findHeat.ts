@@ -7,7 +7,7 @@ export type HeatPoint = { x: number; y: number; z: number; w?: number }
 export const OTHERS = '#ff7be9'
 
 /** How far one find reaches over the ground, as an angle from the middle of the world. */
-const REACH = 0.05
+export const REACH = 0.05
 /** This many finds close together make the red end of the scale. */
 export const HOT = 5
 /** With this many finds on a world, its ring gives way to the shaded areas. */

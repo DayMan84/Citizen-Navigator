@@ -133,7 +133,7 @@ If the game does not say what zone you are in, no icon is shown. Turn them on or
 
 ### PvP and griefing reports
 
-Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The app needs to know your position, so send `/showlocation` first or follow your flight with telemetry. The 50 km around the spot turns red on the map and the flight card.
+Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The app needs to know your position, so send `/showlocation` first or follow your flight with telemetry. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
 
 When you come within 75 km of a reported area, a warning flashes red. Inside the area it asks whether the trouble is still there. Answer with `Ctrl+Alt+Y` for yes or `Ctrl+Alt+N` for no:
 
@@ -155,7 +155,7 @@ The reports, the players and the switches are under **Filters → PvP and griefi
 
 ### Ore finds
 
-Choose an ore under **Filters → Ore map**. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a recent position near the ground, so send `/showlocation` or connect telemetry.
+Choose an ore under **Filters → Ore map**. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a recent position near the ground, so send `/showlocation` or connect telemetry. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
 
 The map keeps two sources apart:
 
