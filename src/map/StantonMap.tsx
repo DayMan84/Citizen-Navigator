@@ -156,6 +156,7 @@ import { Haze } from '@/map/haze'
 import { FramePace } from '@/map/framePace'
 import { useLiveConditions, useTelemetry } from '@/hooks/useTelemetry'
 import { useNavStore } from '@/store/navStore'
+import { usePlaces } from '@/store/placeStore'
 import { useOverlayStore, type RenderStyle } from '@/store/overlayStore'
 import { useTrail } from '@/store/trailStore'
 import { sunPosition } from '@/nav/sun'
@@ -2505,6 +2506,7 @@ function SceneContent() {
 
   const jumpPoints = useMemo(() => (ready ? getJumpPoints() : []), [ready])
 
+  const placesRev = usePlaces((s) => s.rev)
   // System overview: landing-zone stations around planets/moons + deep-space stations.
   const systemMarkers = useMemo(() => {
     if (!ready) return []
@@ -2514,10 +2516,10 @@ function SceneContent() {
       if (!c || (c.kind !== 'planet' && c.kind !== 'moon') || !isOrbitalAroundContainer(p, c)) return false
       return Math.hypot(...poiLocalKm(p, c)) < (c.radiusKm ?? 1) * 3
     })
-    return [...stations, ...getSpacePois().filter((p) => p.qtMarker)].filter((p) =>
+    return [...stations, ...getSpacePois().filter((p) => p.qtMarker || p.fromPlayers)].filter((p) =>
       placePassesFilters(p, poiFilters),
     )
-  }, [ready, poiFilters])
+  }, [ready, poiFilters, placesRev])
 
   // Places appear as their planet or moon grows on screen, then caves once it fills the view.
   const locationHosts = useLocationHosts()
@@ -2547,7 +2549,7 @@ function SceneContent() {
     for (const id of locationHosts.landmarks) take(id)
     for (const id of locationHosts.surface) take(id)
     return out
-  }, [ready, locationHosts, poiFilters])
+  }, [ready, locationHosts, poiFilters, placesRev])
 
   const bmGroups = useBookmarkStore((s) => s.groups)
   const bmList = useSystemBookmarks()

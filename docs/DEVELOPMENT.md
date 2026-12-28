@@ -85,6 +85,24 @@ To remove false finds, delete them and the finished list:
 npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM ore_finds WHERE reporter = '...'; DELETE FROM ore_map"
 ```
 
+## Missing locations from players
+
+The same service takes in places under `/v1/places`, in `server/places.ts` and the table `places`. `node scripts/test-places.mjs` tests it. A place has the state `waiting`, `live` or `refused`, and only live ones are ever given out.
+
+Approving needs a key, because players have no accounts. The service holds it as the secret `REVIEW_KEY`, and without that secret nobody can approve anything. To set it up on the PC of the map's owner, start the app once, sign in with `npx wrangler login`, and run:
+
+```bash
+node scripts/review-key.mjs
+```
+
+The script makes a new key, gives it to Cloudflare and leaves it for the app, which encrypts it for the Windows account at its next start and deletes the plain copy. It never prints the key. The list to decide on is then under **Bookmarks → Locations to approve**. Run the script again if the key may have leaked: the old one stops working at once.
+
+- The key stays in the app's main process (`electron/services/reviewKey.ts`), which only sends it to the service's fixed address.
+- Names and notes are cut to one line of plain text on the server and shown as text. A copy of the app can send 10 places a day, and no more are taken while 500 are waiting.
+- A place measured on a world without rotation data is stored as star coordinates with their time (`frame = 'unturned'`). It can be approved, and is shown, once that world has rotation data.
+- Approved places are kept out of `getAllPlaces`, so a name from the game never matches a player's place by mistake.
+- The app keeps the approved list on the computer and asks for a new one every six hours.
+
 ## Map data
 
 Live `starmap.space` API returned HTTP 500 during setup, so the app ships a converted dump from

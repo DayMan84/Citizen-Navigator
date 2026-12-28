@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { findPlace } from '@/data/stanton'
 import { isSiteZoomable } from '@/map/poiFilters'
 import { useNavStore } from '@/store/navStore'
+import { usePlaces } from '@/store/placeStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
 
 type Props = {
@@ -19,7 +20,8 @@ export function SearchBar({ compact = false, floatingResults = true }: Props) {
   const setSelectedBodyId = useNavStore((s) => s.setSelectedBodyId)
   const setInfoOpen = useNavStore((s) => s.setInfoOpen)
   const requestFocus = useNavStore((s) => s.requestFocus)
-  const results = useMemo(() => (ready ? findPlace(query) : []), [query, ready])
+  const placesRev = usePlaces((s) => s.rev)
+  const results = useMemo(() => (ready ? findPlace(query) : []), [query, ready, placesRev])
   const bookmarks = useSystemBookmarks()
   const addBookmark = useBookmarkStore((s) => s.add)
   const removeBookmark = useBookmarkStore((s) => s.removePlace)

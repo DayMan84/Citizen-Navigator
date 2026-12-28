@@ -26,6 +26,6 @@
 /* The dot is the marked spot itself. The tag only hangs above it. */
 .pin-tag::before { content:''; position:absolute; width:5px; height:5px; border-radius:50%; background:currentColor; box-shadow:0 0 0 1px #041321; top:calc(100% + 11px); left:50%; transform:translate(-50%,-50%) }
 .pins .faded { opacity:.55 }
-.pin-editor select { color:#def; background:#04161e; border:1px solid #316072; padding:4px }
+.pins select { color:#def; background:#04161e; border:1px solid #316072; padding:4px }
 .map-ctx-note { display:block; opacity:.65; font-size:10px }
 .map-ctx { max-height:95vh; overflow:auto }

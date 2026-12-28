@@ -1,7 +1,8 @@
 import { handleOres } from './ores'
+import { handlePlaces } from './places'
 import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
 
-type Row = Record<string, string | number | null>
+export type Row = Record<string, string | number | null>
 type Statement = { bind(...values: unknown[]): Statement; all(): Promise<{ results: Row[] }> }
 /** The part of a Cloudflare D1 database used here. */
 export type Database = { prepare(sql: string): Statement; batch(list: Statement[]): Promise<unknown> }
@@ -93,10 +94,11 @@ async function undo(db: Database, reporter: string, id: string, now: number) {
 }
 
 /** Every request is answered with the whole list, which is what a player's map needs next. */
-export async function handle(request: Request, db: Database, now = Date.now()): Promise<Response> {
+export async function handle(request: Request, db: Database, now = Date.now(), reviewKey = ''): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: HEADERS })
   const { pathname } = new URL(request.url)
   if (/^\/v1\/ores(\/|$)/.test(pathname)) return handleOres(request, pathname, db, now)
+  if (/^\/v1\/places(\/|$)/.test(pathname)) return handlePlaces(request, pathname, db, now, reviewKey)
   if (request.method === 'GET' && pathname === '/v1/areas') return reply(200, await snapshot(db, now))
   if (request.method !== 'POST') return reply(404, { error: 'Not found' })
 

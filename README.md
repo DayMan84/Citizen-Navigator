@@ -172,6 +172,14 @@ Patches show where people have looked as much as where the ore is, so a world wi
 
 Select the pin on the map to mark where you are, or right-click the ground to mark that point. Your markers are under **Bookmarks**.
 
+### Missing locations
+
+Found a place that is not on the map? Stand there, send `/showlocation`, and choose **Bookmarks → Missing locations → Submit my position**. Give it a name and say what it is. You can also right-click the ground on the map, which is less exact.
+
+The place is checked before anyone else sees it. Once it is approved, it appears on everyone's map, usually within six hours. The same list shows whether yours is waiting, on the map or not added. You can send 10 places a day.
+
+On a world where the app does not know yet how it turns, such as Nyx I, a place you measured with `/showlocation` has to wait until it does.
+
 ### App updates
 
 ![The app asking whether to update](docs/images/update.png)
@@ -344,7 +352,7 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 `Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
 
-Your position, markers and notes stay on your computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers and notes stay on your computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 

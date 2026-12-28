@@ -32,6 +32,8 @@ import { startTrail } from '@/store/trailStore'
 import { startOreFinds } from '@/store/oreFindStore'
 import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
+import { startPlaces } from '@/store/placeStore'
+import { PlaceEditor } from '@/components/MissingPlaces'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
@@ -86,6 +88,7 @@ export default function App() {
   useEffect(startOreFinds, [])
   useEffect(startSharedOres, [])
   useEffect(startDanger, [])
+  useEffect(startPlaces, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -270,6 +273,7 @@ export default function App() {
         )}
       </div>
       {interactive && <MarkerEditor />}
+      {interactive && <PlaceEditor />}
       <LoadingSplash />
       <UpdatePrompt />
     </div>

@@ -10,6 +10,7 @@ import {
 } from 'electron'
 import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
+import { canReview, review } from './services/reviewKey'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -557,6 +558,9 @@ ipcMain.handle('update:check', async () => {
 })
 ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
+
+ipcMain.handle('review:can', () => canReview())
+ipcMain.handle('review:step', (_e, step: unknown) => review(step))
 
 ipcMain.handle('settings:get', () => loadSettings())
 

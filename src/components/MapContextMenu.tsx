@@ -3,6 +3,8 @@ import { OrePicker, ReportItems } from '@/components/ReportItems'
 import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
+import { submitSurface } from '@/store/placeStore'
+import { SERVICE } from '@/store/dangerStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
@@ -86,6 +88,11 @@ export function MapContextMenu() {
       {!['planet','moon','star'].includes(place.kind) && (
         <button type="button" onClick={run(() => markPlace(place))}>
           Add marker at {place.name}
+        </button>
+      )}
+      {menu.surface && SERVICE && (
+        <button type="button" title="Sends this spot in for approval, so that it can be added to everyone's map." onClick={run(() => submitSurface(menu.surface!))}>
+          Submit a missing location here
         </button>
       )}
       {isSystemId(place.linkSystem) && (
