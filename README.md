@@ -56,7 +56,7 @@ The app then reconnects by itself each time it starts.
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
-**New in 0.4.0:** the route planner, landing approaches, braking advice, operations, live sessions, the journal and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
+**New since 0.4.0:** the route planner, landing approaches, braking advice, operations and their routes, live sessions, the journal, the fog of exploration and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
 
 ## The map and routes
 
@@ -278,7 +278,7 @@ Plan something with a group under **Operations → New operation**. Give it a na
 
 - **People:** add callsigns, roles (commander, scout, escort, miner, hauler, medic, surveyor) and tasks.
 - **Points:** right-click the map and choose **Add to** your operation for a rally point, destination, hazard or note.
-- **Routes:** hold `Shift` and drag with the left mouse button from one point on the map to another. Places on the map work as points too. Where you let go on empty ground or in space, you get a new destination. Drag on from the last stop to make the route longer, or press **Adding stops** first to start a separate one. `Esc` cancels. Click the callsigns under the route to assign as many people as you like. **Not in 0.4.0:** routes come with the next release.
+- **Routes:** hold `Shift` and drag with the left mouse button from one point on the map to another. Places on the map work as points too. Where you let go on empty ground or in space, you get a new destination. Drag on from the last stop to make the route longer, or press **Adding stops** first to start a separate one. `Esc` cancels. Click the callsigns under the route to assign as many people as you like.
 - **Survey sectors:** split a planet or moon into parts of exactly the same size, and give each to someone.
 - **Area and formation:** draw the area of the operation around a point on the map, and note how far apart ships should fly.
 
@@ -301,7 +301,7 @@ The file holds only what you see in the plan.
 
 The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
 
-- **Fog of exploration** covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. The map then shows only places you have discovered, bookmarked, selected or put on your route. Turn on **Known places** to show the rest. Worlds whose rotation is not known yet, such as Nyx I, stay in fog. **Not in 0.4.0:** there the fog is thinner and all places show. This version comes with the next release.
+- **Fog of exploration** covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. The map then shows only places you have discovered, bookmarked, selected or put on your route. Turn on **Known places** to show the rest. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
 - **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
 - **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
