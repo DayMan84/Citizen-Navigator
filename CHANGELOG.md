@@ -7,7 +7,8 @@
 - **Explorer mode is on from the start:** if you have never changed a setting of the journal, the fog of exploration is now on. A message at the start says so and offers to turn it off. You can stop it from showing again.
 - **Places appear when you visit them:** on planets and moons they stay hidden until you have been there. Stations, Lagrange points and jump points now always show.
 - **Discover places yourself:** switch off automatic discovery in the **Journal** tab to add places to your map by hand.
-- **Ore in the fog:** finds of other players show only on ground you have explored.
+- **Ore in the fog:** finds of other players show only on ground you have explored. The ore box says how many the fog hides.
+- **Survey mode in explorer mode:** places you have not discovered are hidden there too. Its map has no fog.
 
 ## 0.5.0 (2026-12-29)
 
