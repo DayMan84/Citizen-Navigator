@@ -121,7 +121,9 @@ The script makes a new key, gives it to Cloudflare and leaves it for the app, wh
 
 Only a `/showlocation` or a point picked on the map may go to the service or to other players. Section 5 of the [SDK license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps telemetry on the player's own device. While telemetry runs, `useNavStore.player` is an estimate from it, so nothing that is shared may read that. Use `measuredBetween` in `src/store/measuredStore.ts`, which only holds `/showlocation` readings. PvP reports, ore finds and submitted places do. A personal marker can hold an estimate too, so check `fromTelemetry` before sharing the place of one.
 
-Reports and finds saved by 0.3.0 without having been sent have no `shareable` mark, and places say `estimated`. They may hold a position from telemetry, so they stay on the computer. Copies of 0.3.0 itself can still send such positions until they are updated.
+Reports and finds saved by 0.3.0 without having been sent have no `from`, and places say `estimated`. They may hold a position from telemetry, so they stay on the computer. Copies of 0.3.0 itself can still send such positions until they are updated.
+
+The app sends `from` with each report and find: `showlocation` or `map`. The service ignores it for now. With it, the service could refuse what older copies send.
 
 ## Operations
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { areasNear, describe, globalOf, LEFT_KM, sampleOf, SPOT_MS, spotOf, type Sample } from '@/nav/danger'
 import { HOLD_MS, dropHold, hold, isHeld } from '@/store/holdStore'
-import { measuredBetween } from '@/store/measuredStore'
+import { measuredBetween, type From } from '@/store/measuredStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -29,10 +29,10 @@ const MOVED_KM = RADIUS_KM / 2
 const UNPLACED_MS = 10 * 60_000
 
 /**
- * A report kept on this computer. `sent` is false while it still has to reach the service. `shareable` says that its place
- * is from /showlocation or the map. Reports made with 0.3.0 don't have it, and may be from telemetry.
+ * A report kept on this computer. `sent` is false while it still has to reach the service. `from` is how its place
+ * was measured. Reports made with 0.3.0 don't have it, and may be from telemetry.
  */
-type Own = Area & { sent?: boolean; shareable?: true }
+type Own = Area & { sent?: boolean; from?: From }
 type Kill = { id: string; handle: string; at: number; typed?: true }
 type Saved = { reporter: string; own: Own[]; kills: Kill[] }
 export type Alert = { ids: string[]; at: number; until: number; level: 'red' | 'yellow'; title: string; detail: string; who?: string; /** Inside the area, where the player can see for themselves. */ ask: boolean }
@@ -56,7 +56,7 @@ function load(): Saved {
     return {
       reporter: isId(v.reporter) ? v.reporter : crypto.randomUUID(),
       own: v.own.filter((a) => readReport(a) && [a.at, a.lastAt, a.gone].every(Number.isFinite))
-        .map((a) => (a.sent === false && !a.shareable ? { ...a, sent: undefined } : a)),
+        .map((a) => (a.sent === false && !a.from ? { ...a, sent: undefined } : a)),
       kills: v.kills.filter((k) => isHandle(k.handle) && Number.isFinite(k.at)),
     }
   } catch {
@@ -138,7 +138,7 @@ const sending = new Map<string, Promise<unknown>>()
 async function send(a: Own) {
   let shared: Snapshot
   try {
-    shared = await call('/v1/reports', { report: readReport(a) })
+    shared = await call('/v1/reports', { report: { ...readReport(a), from: a.from } })
   } catch (err) {
     // Refused, so sending it again would not help. It stays on this computer.
     if (![400, 429].includes((err as { status?: number }).status ?? 0)) throw err
@@ -185,7 +185,7 @@ let samples: Sample[] = []
 /** Areas the player has been told about on this visit, and whether they have been asked. */
 const visits = new Map<string, { asked: boolean }>()
 
-function add(kind: Kind, where: Sample | Spot, now: number, killer?: string) {
+function add(kind: Kind, where: Sample | Spot, from: From, now: number, killer?: string) {
   const report: Report = { id: crypto.randomUUID(), kind, ...('global' in where ? spotOf(where) : where), ...(killer ? { killer } : {}) }
   const { own, kills } = useDanger.getState()
   if (reported.some((r) => repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
@@ -193,7 +193,7 @@ function add(kind: Kind, where: Sample | Spot, now: number, killer?: string) {
   reported = [...reported.filter((r) => now - r.at < SPOT_MS * 10), { ...report, at: now }]
   hold({ id: report.id, text: `${label(kind)} report${killer ? ` on ${killer}` : ''}`, until: now + HOLD_MS, shared: sharing(), cancel: () => void undoReport(report.id), done: () => void sync() }, now)
   update({
-    own: [...own, { ...report, at: now, lastAt: now, gone: 0, shareable: true, ...(sharing() ? { sent: false } : {}) }],
+    own: [...own, { ...report, at: now, lastAt: now, gone: 0, from, ...(sharing() ? { sent: false } : {}) }],
     kills: killer ? [...kills, { id: report.id, handle: killer, at: now }] : kills,
   }, now)
   if (!killer) useDanger.setState({ naming: { id: report.id, kind, at: now } })
@@ -260,7 +260,7 @@ export function reportHere(kind: Kind, now = Date.now()) {
   // A new /showlocation would give the place where the player woke up.
   if (dead && !dead.sample) return say(`No /showlocation before you died. ${ON_MAP[0].toUpperCase() + ON_MAP.slice(1)}`, false, 12_000)
   const here = dead?.sample ?? measuredAt(now, Infinity)
-  if (here && now - here.at < SPOT_MS && here.system === useSystemStore.getState().systemId) return add(kind, here, now)
+  if (here && now - here.at < SPOT_MS && here.system === useSystemStore.getState().systemId) return add(kind, here, 'showlocation', now)
   useDanger.setState({ waiting: { kind, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
   hold({ id: WAITING, text: `${label(kind)} report needs /showlocation`, until: now + WAIT_MS, waiting: true, cancel: () => { useDanger.setState({ waiting: null }); say('Report cancelled', true) } }, now)
@@ -270,12 +270,12 @@ const WAITING = 'pvp-position'
 
 /** Report the area around a place picked on the map, wherever the player is. */
 export function reportAt(kind: Kind, where: Sample | Spot, now = Date.now()) {
-  const from = kind === 'pvp' && unplaced && now - unplaced.at < UNPLACED_MS ? unplaced : null
-  if (!from) return add(kind, where, now)
+  const kill = kind === 'pvp' && unplaced && now - unplaced.at < UNPLACED_MS ? unplaced : null
+  if (!kill) return add(kind, where, 'map', now)
   // The log named the killer, and the player now says where it was.
   unplaced = null
-  update({ kills: useDanger.getState().kills.filter((k) => k.id !== from.id) }, now)
-  add(kind, where, now, from.killer)
+  update({ kills: useDanger.getState().kills.filter((k) => k.id !== kill.id) }, now)
+  add(kind, where, 'map', now, kill.killer)
 }
 
 /** Takes back a report made in this session, or else the last one. One that was not sent yet never leaves this computer. */
@@ -305,7 +305,7 @@ export function onDeath(killer: string, at: number, now = Date.now()) {
   // Old lines are read again whenever the app starts.
   if (now - at > SPOT_MS || !isHandle(killer) || !useOverlayStore.getState().reportDeaths) return
   const there = measuredAt(at)
-  if (there) return add('pvp', there, now, killer)
+  if (there) return add('pvp', there, 'showlocation', now, killer)
   // Kept on this computer, so that this player is still warned about them.
   unplaced = { id: crypto.randomUUID(), killer, at: now }
   update({ kills: [...useDanger.getState().kills, { id: unplaced.id, handle: killer, at: now }] }, now)
@@ -383,7 +383,7 @@ export function startDanger() {
     if (waiting && sample && s.player?.source === 'clipboard' && sample.at >= waiting.at) {
       useDanger.setState({ waiting: null })
       dropHold(WAITING)
-      if (now - waiting.at < WAIT_MS) add(waiting.kind, sample, now)
+      if (now - waiting.at < WAIT_MS) add(waiting.kind, sample, 'showlocation', now)
     }
     if (!sample || sample.at <= (samples.at(-1)?.at ?? 0)) return
     if (sample.at - (samples.at(-1)?.at ?? 0) >= 1000 || s.player?.source !== 'telemetry') samples = [...samples.filter((p) => now - p.at < SPOT_MS), sample]

@@ -36,9 +36,10 @@ function service() {
   const statement = (text, values = []) => ({ bind: (...v) => statement(text, v), all: async () => ({ results: sql.prepare(text).all(...values) }) })
   const db = { prepare: (text) => statement(text), batch: async (list) => { for (const s of list) await s.all() } }
   const { handle } = run(server)
-  const s = { sql, down: false, now: undefined, asked: [] }
+  const s = { sql, down: false, now: undefined, asked: [], bodies: [] }
   s.fetch = async (url, init) => {
     s.asked.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
+    if (init?.body) s.bodies.push(init.body)
     if (s.down) throw new TypeError('offline')
     return handle(new Request(url, init), db, s.now)
   }
@@ -77,6 +78,21 @@ async function player(remote, system = 'stanton') {
   }
 }
 
+test('each find says how its place was measured, and a full batch still fits', async () => {
+  const s = service(), a = await player(s)
+  await a.log('aberdeen', 20)
+  await a.logOreAt('Quantainium', { bodyId: 'aberdeen', localKm: [-274, 0, 0], at: Date.now(), accuracyM: 10 })
+  await settle()
+  assert.deepEqual(s.bodies.flatMap((b) => JSON.parse(b).finds ?? []).map((f) => f.from), ['showlocation', 'map'])
+  assert(a.finds().every((f) => typeof f.sent === 'number'))
+  a.stop()
+  const { ores } = JSON.parse(fs.readFileSync(path.join(root, 'public/data/ores.json'), 'utf8'))
+  const longest = (list) => list.sort((x, y) => y.length - x.length)[0]
+  const km = -1234.1234567890123
+  const find = () => ({ id: crypto.randomUUID(), ore: longest(ores.map((o) => o.name)), system: 'stanton', body: longest(ores.flatMap((o) => o.places.map((p) => p.id))), km: [km, km, km], at: Date.now(), turns: false, patch: '5.0', from: 'showlocation' })
+  const answer = await s.fetch(`${SERVICE}/v1/ores`, { method: 'POST', body: JSON.stringify({ finds: Array.from({ length: a.BATCH }, find), reporter: crypto.randomUUID() }) })
+  assert.equal(answer.status, 200)
+})
 test('a find reaches other players, and nobody counts twice', async () => {
   const s = service()
   const a = await player(s)

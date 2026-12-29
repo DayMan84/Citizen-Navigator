@@ -5,7 +5,7 @@ import { loadOres, oresAt, useOres, type Ore, type OreData } from '@/data/ores'
 import { isSystemId, type SystemId } from '@/data/systems'
 import { trackPointFor } from '@/nav/liveNav'
 import { HOLD_MS, dropHold, hold } from '@/store/holdStore'
-import { measuredBetween } from '@/store/measuredStore'
+import { measuredBetween, type From } from '@/store/measuredStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -21,8 +21,8 @@ export type OreFind = { ore: string; system: SystemId; bodyId: string; localKm: 
   turns?: boolean
   /** False while it has to reach the shared service, then when it was sent. Not there for one that is not shared. */
   sent?: number | false
-  /** Its place is from /showlocation or the map. Finds made with 0.3.0 don't have this, and may be from telemetry. */
-  shareable?: true
+  /** How its place was measured. Finds made with 0.3.0 don't have this, and may be from telemetry. */
+  from?: From
 }
 
 const KEY = 'sc-nav-ore-finds-v1'
@@ -49,7 +49,7 @@ function load(): OreFind[] {
     const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
     return Array.isArray(list) ? list.filter((f: OreFind) => f && typeof f.ore === 'string' && isSystemId(f.system) &&
       typeof f.bodyId === 'string' && Number.isFinite(f.at) && Array.isArray(f.localKm) && f.localKm.length === 3 && f.localKm.every(Number.isFinite))
-      .map((f: OreFind) => (f.sent === false && !f.shareable ? { ...f, sent: undefined } : f)) : []
+      .map((f: OreFind) => (f.sent === false && !f.from ? { ...f, sent: undefined } : f)) : []
   } catch {
     return []
   }
@@ -108,7 +108,7 @@ function add(data: OreData, ore: Ore, fix: { containerId: string | null; localKm
   if (here.some((f) => Math.hypot(...f.localKm.map((v, i) => v - localKm[i])) * 1000 < Math.max(SAME_ROCK_M, fix.accuracyM ?? 0))) return say(`${ore.name} already logged here`, true)
   const share = useOverlayStore.getState().shareOres
   const find: OreFind = {
-    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours), shareable: true,
+    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours), from: picked ? 'map' : 'showlocation',
     ...(share ? { sent: false } : {}),
   }
   // Held before it is saved, because saving sends whatever is not held.

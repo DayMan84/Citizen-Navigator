@@ -200,12 +200,22 @@ test('reports that 0.3.0 left unsent stay on this computer', async () => {
   p.reportHere('pvp')
   await settle()
   const key = 'sc-nav-danger-v1', old = JSON.parse(p.store.get(key))
-  assert.deepEqual([old.own[0].sent, old.own[0].shareable], [false, true])
+  assert.deepEqual([old.own[0].sent, old.own[0].from], [false, 'showlocation'])
   assert.equal(p.load().useDanger.getState().own[0].sent, false, 'a new one is still sent later')
-  delete old.own[0].shareable
+  delete old.own[0].from
   p.store.set(key, JSON.stringify(old))
   const [own] = p.load().useDanger.getState().own
   assert.equal(own.sent, undefined)
+  p.stop()
+})
+test('each report says how its place was measured, and the service takes it', async () => {
+  const s = service(), p = await player(s)
+  await p.stand('hurston', 0)
+  p.reportHere('pvp')
+  p.reportAt('griefing', { system: 'stanton', body: 'aberdeen', km: [274, 0, 0] })
+  await settle()
+  assert.deepEqual(s.sent.map((b) => JSON.parse(b).report.from), ['showlocation', 'map'])
+  assert.deepEqual([p.state().own.length, p.state().shared.areas.length], [0, 2])
   p.stop()
 })
 test('a spot picked on the map is reported there, wherever the player is', async () => {

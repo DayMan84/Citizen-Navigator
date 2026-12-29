@@ -4,6 +4,9 @@ import { useSystemStore } from '@/store/systemStore'
 /** A position the game gave with /showlocation, and the star system it is in. */
 export type Measured = PlayerFix & { system: string }
 
+/** How the place of something sent to the service was measured. */
+export type From = 'showlocation' | 'map'
+
 const KEEP = 50
 let list: Measured[] = []
 
