@@ -93,11 +93,6 @@ export type OverlayDisplay = {
   followTopDown: boolean
   /** Map orientation while following. */
   followHeading: FollowHeading
-  /** Type /showlocation into SC chat at a set interval while the game is the active window. Enter in the game pauses it. */
-  adaptiveFixes: boolean
-  autoShowLocation: boolean
-  /** Seconds between automatic /showlocation prompts. */
-  followShowLocationSeconds: number
   /** Colour worlds by how common the chosen ore is. */
   oreMap: boolean
   /** Shade the areas where players reported PvP or griefing. */
@@ -192,9 +187,6 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   followPlayer: false,
   followTopDown: true,
   followHeading: 'free',
-  adaptiveFixes: true,
-  autoShowLocation: false,
-  followShowLocationSeconds: 20,
   oreMap: false,
   showDanger: true,
   dangerAlerts: true,
@@ -252,7 +244,7 @@ export const useOverlayStore = create<OverlayState>()(
     }),
     {
       name: 'sc-nav-overlay-display',
-      version: 8,
+      version: 9,
       partialize: ({ set: _s, toggle: _t, reset: _r, ...rest }) => rest,
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Partial<OverlayDisplay> & Record<string, unknown>
@@ -264,11 +256,8 @@ export const useOverlayStore = create<OverlayState>()(
         }
         // Route sync should be on unless the user explicitly turned it off.
         if (p.syncGameRoute == null) p.syncGameRoute = true
-        // Two switches became one. The old map switch was on by default, so only the game one shows a choice.
-        if (version < 8) p.autoShowLocation = p.gameAutoShowLocation === true
-        delete p.followAutoShowLocation
-        delete p.gameAutoShowLocation
-        if (p.followShowLocationSeconds == null) p.followShowLocationSeconds = 20
+        // The app no longer sends /showlocation by itself.
+        for (const old of ['autoShowLocation', 'followAutoShowLocation', 'gameAutoShowLocation', 'adaptiveFixes', 'followShowLocationSeconds']) delete p[old]
         // The map always shows real sizes and distances now.
         delete p.mapScaleMode
         // Click-through became game mode, which has its own card.

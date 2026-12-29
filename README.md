@@ -83,7 +83,7 @@ How closely it follows you depends on what the game shares:
 - **In open space** the game shares your speed but not where your nose points. The app works out your course from what it does share, and the card says which it used and how old it is:
   - **Lining up a jump.** The quantum drive only calibrates while your nose is on its target, so that shows where you point.
   - **Leaving a jump.** You come out flying along the line of the jump. The app also keeps your position through it, marked as estimated. When it did not know where you started, it can still place you after a jump to a station or Lagrange point, to within about 20 km.
-  - **Two `/showlocation` readings** while flying straight. [Auto /showlocation](#automatic-position-updates) keeps these coming.
+  - **Two `/showlocation` readings** while flying straight. [Press `Ctrl+Alt+L`](#update-your-position-with-one-press) for each one.
 - **After 45 seconds** without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
 - **Your roll is never shared.** In open space, up on the card is the north of the star system. If you are rolled another way, go by the number of degrees off course: turn, and see whether it falls.
 
@@ -190,7 +190,7 @@ If the game does not say what zone you are in, no icon is shown. Turn them on or
 
 ### PvP and griefing reports
 
-Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The app needs to know your position, so send `/showlocation` first or follow your flight with telemetry. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
+Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
 
 **To cancel**, choose **Cancel** on the map or press `Ctrl+Alt+N` within 10 seconds. The report is only sent after that, so nobody else sees a cancelled one. This works the same for ore finds and for reports the app makes from the game log.
 
@@ -202,7 +202,7 @@ When you come within 75 km of a reported area, a warning flashes red. Inside the
 
 After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or choose **Skip name** to keep the report without one. **Cancel report** removes the whole report. You have 30 minutes to add a name.
 
-When the game log says another player killed you, the app reports it for you and counts it against that player. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
+When the game log says another player killed you, the app reports it for you and counts it against that player. It uses your last `/showlocation` from the two minutes before. If there is none, right-click the map where it happened within 10 minutes and choose **Report PvP**, and the app adds the name from the log. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
 
 A typed name can be misspelled or unfair, so the app marks it **unconfirmed** and counts it apart from names in the game log. One player typing a name does not set off a warning about that player for others. Two players typing the same name does, in yellow instead of red.
 
@@ -214,7 +214,7 @@ The reports and the players are under **Filters → PvP and griefing**. To turn 
 
 ### Ore finds
 
-Choose an ore under **Filters → Ore map**. The filters open at the right of the map: drag the title to move them, or an edge to resize them. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a recent position near the ground, so send `/showlocation` or connect telemetry. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
+Choose an ore under **Filters → Ore map**. The filters open at the right of the map: drag the title to move them, or an edge to resize them. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a `/showlocation` from the last 20 seconds, near the ground, and waits a minute for you to send one. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
 
 The map keeps two sources apart:
 
@@ -311,9 +311,12 @@ The app looks for a newer version on GitHub when it starts, and asks before inst
 
 To check at any time, or to turn this off, open **Settings → App → App updates**.
 
-### Automatic position updates
+### Update your position with one press
 
-Turn on **Settings → Navigation → Auto /showlocation** and the app types the command in chat for you while Star Citizen is the active window. It pauses while you chat. It is off until you turn it on.
+Press `Ctrl+Alt+L`, or the target button at the left of the map, and the app types `/showlocation` in the game's chat for you. One press sends it once. The app never sends it by itself, because the game's terms only allow commands that you start.
+
+- Let go of all other keys, and close any chat message you are typing first.
+- If the game does not answer, the app tells you. The game's chat may then still be open and take every key you press. Press `Esc` in the game to close it.
 
 ### Sharper planets
 
@@ -474,15 +477,16 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 | Star Citizen's own game telemetry, on your computer only | Flight readings and place names |
 | The game's log file, `Game.log` | Place names, your quantum route, and who killed you |
 
-`Ctrl+Alt+L` and Auto /showlocation press keys in the game's chat as you would. If you prefer not to use that, type the command yourself.
+`Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
-Your position, markers and notes stay on your computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers and notes stay on your computer. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 
 | Problem | Try this |
 | --- | --- |
 | The app is hidden behind the game | Set the game to borderless or windowed mode |
+| Your keys do nothing in the game after `/showlocation` | The game's chat is still open. Press `Esc` in the game |
 | You are not on the map | Send `/showlocation` again, and check that the right star system is open |
 | You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
 | A shortcut does nothing | Another program may use it. Change it under **Settings → Hotkeys** |

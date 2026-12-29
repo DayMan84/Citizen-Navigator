@@ -46,7 +46,6 @@ import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, 
 import { useNavStore } from '@/store/navStore'
 import { formatClock, formatWait, lightChangeS, sunAt, sunDirection } from '@/nav/sun'
 import { NightShade } from '@/components/NightShade'
-import { useChat } from '@/store/chatStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
@@ -330,20 +329,6 @@ function Ring({ turn, text = 0 }: { turn: number; text?: number }) {
             stroke="#04080d" strokeOpacity={0.8 * inside} strokeWidth={4 * inside} paintOrder="stroke" strokeLinejoin="round">{letter}</text>
         )
       })}
-    </g>
-  )
-}
-
-/** Whether /showlocation is being typed by itself, or held back while the player chats. */
-function ChatMark() {
-  const on = useOverlayStore((s) => s.autoShowLocation)
-  const { active, paused, failed } = useChat()
-  if (!on) return null
-  const [label, colour] = failed ? ['AUTO OFF', '#ff6b6b'] : paused ? ['PAUSED', '#ffb02e'] : active ? ['AUTO', '#27e03a'] : ['WAITING', '#a3adb6']
-  return (
-    <g className="card-chat" fill={colour}>
-      {paused ? <path d="M20 40h3v10h-3zM26 40h3v10h-3z" /> : <path d="M20 40L29 45L20 50Z" />}
-      <text x={34} y={49.5} fontSize={12} fontWeight={600} letterSpacing={0.6}>{label}</text>
     </g>
   )
 }
@@ -742,7 +727,6 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         )}
         </g>}
         {pose.marks > 0 && <g className={`card-disc-overlay ${ring ? 'card-corners' : ''}`} opacity={fold ? pose.marks : undefined}>
-        <g transform={corner(-66, -35)}><ChatMark /></g>
         {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? 20 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}

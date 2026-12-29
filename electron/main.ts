@@ -17,7 +17,6 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { GameChat } from './services/gameChat'
 import { CARD_MIN, cardRect, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
 import { ClipboardWatcher } from './services/clipboardWatcher'
 import { GameLogWatcher } from './services/gameLogWatcher'
@@ -52,14 +51,12 @@ let showLocationBusy = false
 async function runShowLocationPrompt() {
   if (showLocationBusy) return { ok: false, detail: 'Showlocation already in progress' }
   showLocationBusy = true
-  gameChat.muted = true
   try {
     const result = await promptShowLocation()
-    win?.webContents.send('nav:hint', { message: result.detail })
+    win?.webContents.send('nav:hint', { message: result.detail, warn: !result.ok })
     return result
   } finally {
     showLocationBusy = false
-    setTimeout(() => { gameChat.muted = false }, 300)
   }
 }
 
@@ -76,9 +73,6 @@ const clipboardWatcher = new ClipboardWatcher()
 const gameLogWatcher = new GameLogWatcher()
 const jumpRecorder = new JumpRecorder(path.join(app.getPath('userData'), 'jumps'))
 gameLogWatcher.onLine = (line) => jumpRecorder.line(line)
-const gameChat = new GameChat((state) => {
-  if (win && !win.isDestroyed()) win.webContents.send('chat:state', state)
-})
 
 const isDev = !app.isPackaged
 /** The packaged pages come from scnav://app, so their root paths such as /data/... work as they do on the dev server. */
@@ -141,7 +135,6 @@ function setPlacing(next: boolean) {
   placing = next && !interactive
   const { gameCard } = loadSettings()
   if (!interactive && gameCard.shape === 'ring') win.setBounds(cardBounds(mapWindow?.bounds ?? win.getBounds(), gameCard))
-  if (placing) gameChat.stop()
   cardDragStart = null
   win.setIgnoreMouseEvents(!interactive && !placing, { forward: true })
   applyTopState()
@@ -512,7 +505,6 @@ app.on('will-quit', () => {
   clipboardWatcher.stop()
   jumpRecorder.save()
   gameLogWatcher.stop()
-  gameChat.stop()
 })
 
 app.on('window-all-closed', () => {
@@ -625,18 +617,6 @@ ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
 ipcMain.on('title:show', (event, title: unknown) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !win.isVisible()) return
   showTitle(title, APP_PAGE, win.getBounds())
-})
-
-ipcMain.on('chat:auto', (_e, on: boolean) => (on && !placing ? gameChat.start() : gameChat.stop()))
-
-ipcMain.handle('chat:send', async () => {
-  if (placing || showLocationBusy) return 'busy'
-  showLocationBusy = true
-  try {
-    return await gameChat.send()
-  } finally {
-    showLocationBusy = false
-  }
 })
 
 ipcMain.handle('overlay:get-interactive', () => interactive)

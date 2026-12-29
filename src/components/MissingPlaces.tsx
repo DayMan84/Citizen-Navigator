@@ -9,7 +9,7 @@ import { NAME_MAX, NOTE_MAX, PLACE_TYPES, type PlaceReport, type PlaceToReview, 
 import './markers.css'
 
 const SOURCE = { measured: 'Measured with /showlocation', estimated: 'Estimated from the flight', map: 'Picked on the map' }
-const STATE: Record<MyPlace['state'], string> = { unsent: 'Not sent yet', waiting: 'Waiting for approval', live: 'On the map', refused: 'Not added' }
+const STATE: Record<MyPlace['state'], string> = { unsent: 'Not sent yet', waiting: 'Waiting for approval', live: 'On the map', refused: 'Not added', kept: 'Not sent: worked out from telemetry. Go there, use /showlocation and submit it again.' }
 
 function where(p: Pick<PlaceReport, 'system' | 'body' | 'frame' | 'km'>) {
   const body = p.body ? getBody(p.body)?.name ?? p.body : null
@@ -93,7 +93,7 @@ export function MissingPlaces({ onLocate }: { onLocate?: () => void }) {
               <small>{p.type} · {where(p)}</small>
               <small>{STATE[p.state]}</small>
               <div className="pin-actions">
-                {p.state === 'live' ? null : <button type="button" onClick={() => void withdraw(p.id)}>{p.state === 'refused' ? 'Remove from list' : 'Take back'}</button>}
+                {p.state === 'live' ? null : <button type="button" onClick={() => void withdraw(p.id)}>{p.state === 'refused' || p.state === 'kept' ? 'Remove from list' : 'Take back'}</button>}
               </div>
             </article>
           ))}

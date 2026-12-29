@@ -117,6 +117,14 @@ The script makes a new key, gives it to Cloudflare and leaves it for the app, wh
 - Approved places are kept out of `getAllPlaces`, so a name from the game never matches a player's place by mistake.
 - The app keeps the approved list on the computer and asks for a new one every six hours.
 
+## Positions that may leave the computer
+
+Only a `/showlocation` or a point picked on the map may go to the service or to other players. Section 5 of the [SDK license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps telemetry on the player's own device. While telemetry runs, `useNavStore.player` is an estimate from it, so nothing that is shared may read that. Use `measuredBetween` in `src/store/measuredStore.ts`, which only holds `/showlocation` readings. PvP reports, ore finds and submitted places do. A personal marker can hold an estimate too, so check `fromTelemetry` before sharing the place of one.
+
+Reports and finds saved by 0.3.0 without having been sent have no `from`, and places say `estimated`. They may hold a position from telemetry, so they stay on the computer. Copies of 0.3.0 itself can still send such positions until they are updated.
+
+The app sends `from` with each report and find: `showlocation` or `map`. The service ignores it for now. With it, the service could refuse what older copies send.
+
 ## Operations
 
 `server/ops.ts` holds the shape of a plan and checks every file that is opened. It copies only the fields it knows, so nothing else gets into an exported file. `src/store/opsStore.ts` keeps the plans in `localStorage`, and works out the alerts on the player's own computer. No service is involved. `node scripts/test-operations.mjs` tests it.
@@ -176,7 +184,7 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - **Location titles**: in game mode a large title appears in the middle of the screen when you reach a new place, for about five seconds. It waits six seconds first, counted from the end of any jump, because the game names places a little early. Change that with **Title delay**. It takes no clicks. Turn both off under **Settings → Overlay → Arrival titles**, along with the card's transitions
 - **Card readouts**: ship model, temperature, air quality, pressure and outside air density on any side of the flight card, set under **Settings → Overlay → Card readouts**. In a sealed ship the game reports cabin air, so readings are marked CABIN, INDOOR or OUTSIDE. The card's map also shows climb and sink rate, in red when the ground is less than eight seconds away. At a space station the globe gives way to a model of that kind of station with its name
 - **Ore map**: search for an ore under **Filters → Ore map** and every planet and moon that has it gets a ring coloured by its share of the rocks there, on the map and on the flight card. Under the ore's name is its scanner signature, for one rock (Stileron: 3185) and for each size of cluster (two rocks: 6370). A planet or moon's info panel lists its ores. The ground itself is only coloured where the ore's areas are known. That is Arial and Hurston, for ores that never spawn on acidic ground, which is grey. Its edges are estimated from the surface colours (`scripts/build-ore-zones.mjs`). Zone facts from [Star Compendium](https://star-compendium.com), other data from the [Star Citizen Wiki API](https://api.star-citizen.wiki); refresh it with `npm run data:ores`
-- **Auto /showlocation**: turn it on under **Settings → Navigation → Auto /showlocation** to have the overlay type `/showlocation` on an adaptive or fixed schedule while Star Citizen is the active window, with or without telemetry. Pressing Enter in the game pauses it while you chat, and Enter again (or Esc) resumes it. It waits while any key is held. The card shows AUTO, PAUSED or WAITING. The overlay only looks for Enter and Esc, and never blocks or records keys
+- **Send /showlocation**: `Ctrl+Alt+L`, the target button on the map or **Settings → Navigation** types it into the game's chat once (`electron/services/showLocationPrompt.ts`). Never call it from a timer or an event: section 4 of the [SDK license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) only allows commands the player starts. The game answers through the clipboard. Without an answer in 2.5 seconds the player is told that the chat may still be open, because the app can't see that. `scripts/test-send-location.mjs` runs the typing against a pretend game
 - **Mini map zoom** — Enable **Zoom by surface height** in **Settings > Overlay** to follow your position as you descend or climb. Radar height sets the visible ground radius (1.5 km plus four times your height, capped at the globe). Without a radar reading the usual destination and trail framing applies. The card shows the radius beside AGL or MAN. A cyan arrow marks a destination beyond the edge.
 - **Manual zoom** — With a player fix in game mode, Ctrl+Alt+Page Up zooms in, Ctrl+Alt+Page Down zooms out, and Ctrl+Alt+Home resets the range to automatic framing. Each step changes magnification by 1.5x. A manual range lasts until reset, a world change or leaving game mode. Edit or clear the shortcuts in **Settings > Hotkeys**.
 - **Nav trail**: a line along where you have been this session and a dot for every `/showlocation`, on the map and the card. Set its colour or turn either off under **Settings → Navigation → Nav trail**. Star Citizen must run in borderless or windowed mode
@@ -185,7 +193,6 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - **Time of day**: local solar time, the sun's direction on the compass, and how long until dark or light on your current heading and speed. The card shades the night side, and surface locations show their local time and next sunrise or sunset. Turn it off under **Settings → Overlay → Daylight**. Method checked against [VerseTime](https://github.com/dydrmr/VerseTime), whose published game data also gives the position of Stanton's light. Times marked `~` (Yela, Adir, Vuur) are less certain, and worlds without rotation data (Nyx, Fuego) show none
 - Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
 - **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach
-- Hotkey copies `/showlocation` for pasting in chat (`Ctrl+Alt+L`)
 
 ### Navigating overlapping objects
 
@@ -258,7 +265,7 @@ Run **node scripts/test-markers.mjs** for offline marker tests.
 1. In Star Citizen, open **Options → Comms, FOIP, VR & Head Tracking**. Choose **Local Only** for Local Services Access and enable **Game Telemetry**. Leave Game Telemetry Actions off.
 2. Launch the desktop overlay with **launch.bat**. Open **Settings → Telemetry → Game telemetry**, enter the **Game Telemetry Passphrase**, and select **Connect**. Once a connection works, the passphrase is saved on this computer, encrypted for your Windows account, and the overlay reconnects by itself at launch. If it changes, enter the new one. **Forget passphrase** deletes the saved copy.
 3. Use **Live navigation fields** to check frame sequence, location IDs and flight instruments. Enable **Follow player** to focus the detected body. Optional automatic system switching clears the old route. **Sync game route** follows a mapped quantum destination when there are no explicit waypoint legs.
-4. Run /showlocation for coordinates after spawning, while aligning for quantum travel and after arrival. **Auto /showlocation** can do this for you. Disconnecting restores your previous camera refresh settings.
+4. Run /showlocation for coordinates after spawning, while aligning for quantum travel and after arrival. `Ctrl+Alt+L` types it for you. Disconnecting restores your previous camera refresh settings.
 
 The app reads TelemetryStream on 127.0.0.1 port 2942. The wire fields follow [SDK sc-5.0.4](https://github.com/cig-oss/starcitizen-sdk/tree/sc-5.0.4/crates/sc-telemetry-proto/proto/sc/game/telemetry/v1). No separate SDK installation is needed. See [RSI setup](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/).
 
@@ -266,11 +273,9 @@ The app reads TelemetryStream on 127.0.0.1 port 2942. The wire fields follow [SD
 
 The flight card shows GPS confidence and elapsed time since the last measured fix. An estimate does not reset this clock. On telemetry loss the last known surface position stays attached to the rotating body without extrapolating the last velocity. Last-known markers expire after 90 seconds from the last position update. Quantum and approximate markers clear on disconnection.
 
-During coupled flight the tracker compares successive clipboard fixes against its predictions after at least 500 metres of travel. It keeps a session-only error rate and the most recent correction in memory. Large misses increase the urgency of the next adaptive check. Manual coordinates, changes of world and discontinuities do not train this estimate. No flight recording is required.
+During coupled flight the tracker compares successive clipboard fixes against its predictions after at least 500 metres of travel. It keeps a session-only error rate and the most recent correction in memory. Large misses raise the uncertainty that is shown. Manual coordinates, changes of world and discontinuities do not train this estimate. No flight recording is required.
 
 ### Navigation testing
-
-Under **Settings → Navigation → Auto /showlocation**, adaptive fixes use the configured time as the shortest interval. With a healthy feed they pause in quantum travel, with no actor, and during confirmed parking. Steady coupled flight can wait up to 90 seconds. Turning, high uncertainty, final approach and missing telemetry restore the shorter interval. Disable adaptive fixes for fixed timing. Automatic chat remains opt-in.
 
 Use **Settings → Telemetry → Recordings & history → Flight recorder** to start a local recording before obtaining a fresh fix. For validation, fly with several measured fixes at short intervals. Stop and replay to compare predictions with alternate withheld measurements. Check the unavailable count alongside mean, 95th percentile and maximum errors in metres. Replay doesn't change live navigation. Exports contain locations, coordinates, timestamps, ship and instruments. Keep them private. Recording stops on disconnect, map change or 36,000 frames. To replay a saved flight from the project folder, run:
 
