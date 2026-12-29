@@ -1,22 +1,31 @@
 # Changes
 
-## Not released yet
+## 0.4.0 (2026-12-29)
 
-- **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
-- **Landing approaches:** make or record an approach to a landing place, and follow its gates, glide slope and go-around on the flight card. Flights can be saved and played back. Both stay on your PC.
-- **Route planner:** compare ways to your destination by time, fuel and reported risk before you leave. Pick from fastest, efficient, cautious, daylight, explorer, mining, stealth or your own mix.
-- **Safer way round:** when danger is reported on the route you are flying, the app offers a way round it.
-- **Discovery journal:** the app keeps a record of the worlds and places you visit, first arrivals, distance, highest and lowest ground, longest flight, sunrises and sunsets, and places the map does not have yet. It stays on your PC and survives game wipes. Switch it off, back it up or delete it in the new **Journal** tab.
-- **Fog of exploration:** a map layer that shows ground you explored, ground other players mapped, and places waiting for approval.
-- **Expeditions:** set your own objectives and see your progress and what you gained at the end.
-- **Flight replay:** watch a kept flight again in 3D with chase, orbit, ground and cockpit cameras, a timeline with events, slow motion and speed and altitude graphs. The app can cut a short recap by itself, and save any part as a movie. Measured and estimated positions always look different. Find it at the bottom of the **Journal** tab, with a demonstration flight to try.
-- **Only `/showlocation` and map points are shared:** PvP reports, ore finds and submitted locations no longer use positions worked out from telemetry, to follow the game's terms. If there is no recent `/showlocation`, the app says what to do. Reports, finds and locations from 0.3.0 that were not sent yet and may use telemetry stay on your computer.
-- **`/showlocation` is sent only when you press:** Auto /showlocation is gone. `Ctrl+Alt+L` or the new button on the map sends it once.
-- The app now says when the game did not answer `/showlocation`, because its chat may then still be open and take all your keys. Press `Esc` in the game to close it.
-- Fixed: a followed route could skip an extra stop when it used the same marker before and after it.
-- Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
-- **Ship handling:** with telemetry on, the app learns how each of your ships brakes, speeds up, lands and uses fuel. Once it has seen enough, the flight card says when to start slowing down, with a range and how sure it is. This stays on your computer. See **Settings → Telemetry → Ship handling**.
-- **Live sessions:** host an operation from your own PC and invite your group with a code. Everything is encrypted, and your position stays private until you share it.
+**New**
+
+- **Route planner:** compare ways to your destination by time, fuel and reported risk. When danger is reported on your route, the app offers a way round it.
+- **Landing approaches:** make or record an approach to a landing place, and follow its gates, glide slope and go-around on the flight card. They stay on your PC.
+- **Ship handling:** with telemetry on, the app learns how each of your ships brakes and says when to start slowing down. This stays on your PC.
+- **Operations:** plan a group operation with roles, survey sectors, rally points and hazards, and hand it out as a file.
+- **Live sessions:** host an operation from your own PC and invite your group with a code. Everything is encrypted, and your position stays private until you share it. The host can see the IP addresses of members.
+- **Discovery journal:** a record of the worlds and places you visit, with first arrivals, distances and expeditions of your own. It stays on your PC. Switch it off or delete it in the **Journal** tab.
+- **Fog of exploration:** a map layer that shows what you and other players have explored.
+- **Flight replay:** watch a kept flight again in 3D, get a short recap, and save it as a movie. There is a demonstration flight at the bottom of the **Journal** tab.
+- **Skies and worlds:** air and haze that reach down to the ground, new looks for Ita, Magda, Arial and Vuur, and rock slabs and spires in survey mode.
+
+**Changed**
+
+- **`/showlocation` is sent only when you press:** Auto /showlocation is gone. `Ctrl+Alt+L` or the new button on the map sends it once. The app says when the game did not answer, because its chat may then still be open and take your keys. Press `Esc` in the game to close it.
+- **Only `/showlocation` and map points are shared:** PvP reports, ore finds and submitted locations no longer use positions worked out from telemetry, to follow the game's terms. Unsent ones from 0.3.0 that may use telemetry stay on your PC.
+- Fixed: a route could skip an extra stop at a marker used twice, and miss a planet in the way right next to the start or end of a long jump.
+
+**Good to know**
+
+- None of the new features has been tried in the game yet. They were tested with simulated flights, so check braking and landing cues against what you see. Please [report problems](https://github.com/DayMan84/Citizen-Navigator/issues).
+- Live sessions have only been tested on one PC, never between two PCs or through a real router. They may not connect for some groups.
+- Version 0.3.0 can't read survey maps that use the new rock objects.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
 
 ## 0.3.0 (2026-12-29)
 
