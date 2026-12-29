@@ -26,6 +26,7 @@ import { ENOUGH, OTHERS } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
+import { FogGround } from '@/map/fog'
 import { DangerGround } from '@/map/dangerZones'
 import { OperationGround } from '@/map/operation'
 import { CardDanger, useCancellable, useDangerAlert } from '@/components/DangerAlert'
@@ -274,6 +275,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {/* Zoomed in on a trail, the ground matters more than the view from orbit. */}
       {air && body.atmosphere && body.haze && <Haze radius={1} color={body.atmosphere} amount={view.scale > DISC.r * 3 ? body.haze * 0.4 : body.haze} />}
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
+      <FogGround body={body} radius={1} />
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />

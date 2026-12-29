@@ -264,6 +264,16 @@ Plan something with a group under **Operations → New operation**. Give it a na
 
 The file holds only what you see in the plan. Players do not see each other on the map, and nothing is sent to a server.
 
+### Discovery journal
+
+The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
+
+- **Fog of exploration** darkens ground you have not explored. Ground that other players put on a shared map is blue, and places waiting for approval are yellow dots. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
+- **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
+- **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
+
+The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
+
 ### App updates
 
 ![The app asking whether to update](docs/images/update.png)

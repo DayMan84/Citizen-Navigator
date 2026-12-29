@@ -5,6 +5,9 @@
 - **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
 - **Route planner:** compare ways to your destination by time, fuel and reported risk before you leave. Pick from fastest, efficient, cautious, daylight, explorer, mining, stealth or your own mix.
 - **Safer way round:** when danger is reported on the route you are flying, the app offers a way round it.
+- **Discovery journal:** the app keeps a record of the worlds and places you visit, first arrivals, distance, highest and lowest ground, longest flight, sunrises and sunsets, and places the map does not have yet. It stays on your PC and survives game wipes. Switch it off, back it up or delete it in the new **Journal** tab.
+- **Fog of exploration:** a map layer that shows ground you explored, ground other players mapped, and places waiting for approval.
+- **Expeditions:** set your own objectives and see your progress and what you gained at the end.
 - Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
 
 ## 0.3.0 (2026-12-29)
