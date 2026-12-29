@@ -1,0 +1,40 @@
+.exp { display:grid; gap:10px }
+.exp-warn { margin:0; color:#ffb48a; font:500 12px/1.45 var(--font-body) }
+.exp-story { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.55; color:#e4f5fd; user-select:text }
+.exp-more { margin:0; padding:4px 0; text-align:center; font:italic 500 12px var(--font-body); color:var(--muted) }
+.exp-goal { color:#ffd98a; font-size:13px; overflow-wrap:anywhere }
+.exp-warning { margin:0; padding:7px 10px; border-left:3px solid #ff8f5a; background:#ff8f5a1c; white-space:pre-wrap; overflow-wrap:anywhere }
+.exp-clock strong { font-size:16px; font-variant-numeric:tabular-nums; color:#ffd98a }
+.exp-clues { margin:0; padding-left:20px; display:grid; gap:5px; line-height:1.5; user-select:text }
+.exp-bar { height:4px; background:rgba(120,160,200,.2) }
+.exp-bar i { display:block; height:100%; background:var(--accent) }
+.pins input.exp-answer { flex:1 1 150px; width:auto }
+.pins input.exp-degrees { flex:0 1 100px; width:auto }
+.pins details { border-top:1px solid #345268; padding-top:8px }
+.pins details > * + * { margin-top:7px }
+.pins summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere }
+.exp-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px }
+.exp-photos figure { margin:0 }
+.pins .exp-photos figure button { display:block; width:100%; padding:0; background:none; cursor:zoom-in }
+.exp-photos figure img { display:block; width:100%; max-height:220px; object-fit:cover }
+.exp-photos figcaption { margin-top:3px; font-size:11px; color:#96bacd; overflow-wrap:anywhere }
+.exp-big { max-width:94vw; max-height:94vh; padding:10px; background:#061622fa; color:#def6ff; border:1px solid #427a94; cursor:zoom-out; -webkit-app-region:no-drag; font:13px var(--font-body,sans-serif) }
+.exp-big::backdrop { background:#000713cc }
+.exp-big img { display:block; max-width:100%; max-height:82vh; margin:auto }
+.exp-big p { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:8px 0 0 }
+.exp-photo-edit { display:grid; gap:6px; justify-items:start }
+.exp-photo-edit > div { display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:6px; align-items:center; width:100% }
+.exp-photo-edit img { width:64px; height:44px; object-fit:cover }
+.pins .exp-stage > header { flex-wrap:nowrap }
+.exp-stage > header .pin-name { flex:1; min-width:0; padding:0; overflow-wrap:anywhere }
+.exp-stage > header .pin-name small { font-weight:500 }
+.exp-stage > header > span { display:flex; gap:4px }
+.exp-stage > header > span button { padding:3px 7px }
+.exp-stage > .pins { margin:10px 0 4px; padding-left:10px; border-left:2px solid #32607b }
+.exp-stage[data-optional=true] { padding-left:14px }
+.exp-list { display:grid; gap:6px; justify-items:start }
+.exp-list > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:start; width:100% }
+.exp-list > .exp-way { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; align-items:stretch }
+.exp-check { margin:0; padding-left:18px; display:grid; gap:5px; color:#e6d08a }
+.exp-check li[data-stop=true] { color:#ff9d8c }
+.pins .exp-check button { padding:0; border:0; background:none; color:inherit; text-align:left; text-decoration:underline }

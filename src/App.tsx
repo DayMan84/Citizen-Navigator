@@ -46,6 +46,8 @@ import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
+import { ExpeditionsPanel } from '@/components/ExpeditionsPanel'
+import { startAdventures } from '@/store/adventureStore'
 import { startLive } from '@/store/liveStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
@@ -63,7 +65,7 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'expeditions' | 'journal' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -115,6 +117,7 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(startAdventures, [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const focusRequest = useNavStore((s) => s.focusRequest)
@@ -256,6 +259,11 @@ export default function App() {
               <OperationsPanel />
             </FloatingPanel>
           )}
+          {chrome && tab === 'expeditions' && (
+            <FloatingPanel title="Expeditions" storageKey="sc-nav-expeditions-panel" onClose={() => setTab('search')}>
+              <ExpeditionsPanel />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'journal' && (
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
@@ -298,6 +306,7 @@ export default function App() {
                     ['notes', 'NOTES'],
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
+                    ['expeditions', 'EXPEDITIONS'],
                     ['journal', 'JOURNAL'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
