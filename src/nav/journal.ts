@@ -425,3 +425,15 @@ export function parseJournal(source: string): { journal: Journal; expeditions: u
   }
   return { journal, expeditions: Array.isArray(v.expeditions) ? v.expeditions : [] }
 }
+
+type Seen = {
+  /** The journal's places. The keys are the system and the place's id. */
+  places: Record<string, unknown>
+  system: string
+  /** Places the player picked, put on their route or submitted. */
+  own: ReadonlySet<string>
+}
+
+/** Whether the fog leaves a place on the map: worlds, places the player has been to, and ones they chose themselves. */
+export const inTheOpen = (p: Pick<MapPlace, 'id' | 'kind'>, { places, system, own }: Seen) =>
+  p.kind === 'star' || p.kind === 'planet' || p.kind === 'moon' || p.kind === 'orbital-marker' || own.has(p.id) || Object.hasOwn(places, `${system}/${p.id}`)

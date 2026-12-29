@@ -164,7 +164,18 @@ test('the fog lies where the globe puts the ground', async () => {
   ground.markCells(mine, [1, 0, 0], 0.001); ground.markCells(shared, [0, 1, 0], 0.001)
   const px = ground.fogPixels(mine, shared), a = (km) => px.slice(ground.cellAt(km) * 4, ground.cellAt(km) * 4 + 4)
   assert.equal(a([1, 0, 0])[3], 0)
-  assert(a([0, 1, 0])[1] > 100 && a([0, 0, 1])[3] > a([0, 1, 0])[3])
+  // Nothing of the ground shows through, and ground of a shared map looks different.
+  assert.equal(a([0, 1, 0])[3], 255); assert.equal(a([0, 0, 1])[3], 255)
+  assert(a([0, 1, 0])[1] > a([0, 0, 1])[1] + 30)
+})
+test('the fog hides places until the player has been there or picked them', () => {
+  const { j, r } = fresh()
+  const lorville = stanton.getBody('hurston__lorville'), other = stanton.getBodyPois('hurston').find((p) => p.kind === 'poi')
+  const open = (p, system = 'stanton', own = []) => jr.inTheOpen(p, { places: j.places, system, own: new Set(own) })
+  assert(open(hurston) && open(daymar) && !open(lorville) && !open(other))
+  run(r, 0, 8000, undefined, { locations: names('Hurston', 'Lorville') })
+  assert(open(lorville) && !open(other) && !open(lorville, 'pyro'))
+  assert(open(other, 'stanton', [other.id]))
 })
 test('strokes of a shared map cover their path, and rubbed out ones nothing', () => {
   const s = { id: 'a', at: 0, radiusKm: 20, path: [0, 0, 0, 40], kind: 'height', op: 'raise', metres: 10 }

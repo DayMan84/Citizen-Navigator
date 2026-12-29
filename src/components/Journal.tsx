@@ -5,7 +5,7 @@ import { systemName, type SystemId } from '@/data/systems'
 import { WAITING } from '@/map/fog'
 import { downloadJson } from '@/nav/download'
 import { gained, label, progress, record, snapshot, type Expedition, type NewObjective, type Objective } from '@/nav/expedition'
-import { MOST_RADIUS_KM, areaKm2 } from '@/nav/ground'
+import { DARK, MOST_RADIUS_KM, SHARED, areaKm2 } from '@/nav/ground'
 import { firsts, legM, sums, type Leg } from '@/nav/journal'
 import { formatEta } from '@/nav/liveNav'
 import { SERVICE } from '@/store/dangerStore'
@@ -63,7 +63,7 @@ function flyTo(system: SystemId, id: string) {
 const SHOWN = 30
 
 function Log() {
-  const { journal, rev, fog } = useJournal()
+  const { journal, rev, fog, known } = useJournal()
   const [all, setAll] = useState(false)
   const [asking, setAsking] = useState('')
   const [only, setOnly] = useState<'all' | 'unmapped'>('all')
@@ -93,6 +93,7 @@ function Log() {
 
       <PanelSection title="Worlds" actions={<span className="panel-count">{worlds.length}</span>}>
         <Toggle text="Show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
+        {fog && <Toggle text="Show places I have not discovered" checked={known} onChange={(v) => choose({ known: v })} />}
         {!worlds.length && <p className="muted">Worlds appear here once you have been to them.</p>}
         <ul className="jr-list">
           {worlds.map((w) => {
@@ -313,13 +314,15 @@ function Data() {
 /** Key for the fog, over the map. */
 export function FogLegend() {
   const fog = useJournal((s) => s.fog)
+  const known = useJournal((s) => s.known)
   if (!fog) return null
   return (
     <div className="jr-legend">
       <span><i className="jr-key" style={{ background: 'rgb(214, 196, 170)' }} />Explored by you</span>
-      <span><i className="jr-key" style={{ background: 'rgb(38, 128, 146)' }} />On a shared map</span>
-      <span><i className="jr-key" style={{ background: 'rgb(5, 10, 20)' }} />Unexplored</span>
+      <span><i className="jr-key" style={{ background: `rgb(${SHARED.slice(0, 3)})` }} />On a shared map</span>
+      <span><i className="jr-key" style={{ background: `rgb(${DARK.slice(0, 3)})` }} />Unexplored</span>
       <span><i className="jr-key dot" style={{ background: WAITING }} />Waiting for approval</span>
+      <button type="button" className={`ovl-chip ${known ? 'active' : ''}`} aria-pressed={known} title="Show places you have not discovered yet" onClick={() => choose({ known: !known })}>Known places</button>
       <button type="button" className="ovl-chip" onClick={() => choose({ fog: false })}>Hide fog</button>
     </div>
   )
