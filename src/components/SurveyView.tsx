@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDistance, getBody, getBodyPois, type MapPlace } from '@/data/stanton'
-import { BIOMES } from '@/data/biomes'
+import { colorOn, labelOn } from '@/data/worldTones'
 import { scatters } from '@/data/surveyObjects'
 import { SurveyPanel } from '@/components/SurveyPanel'
 import { FlatMap, flatX, flatY, type FlatView } from '@/map/flatMap'
@@ -314,7 +314,7 @@ function tell(bodyId: string, radiusKm: number, p: LatLon | null, scale: number)
   const rise = Math.abs(metres) < 10 ? Math.round(metres * 10) / 10 : Math.round(metres)
   // As many decimals as one pixel can tell apart.
   const digits = Math.min(7, Math.max(4, Math.ceil(Math.log10(scale))))
-  return [showLatLon(p, digits), biome && BIOMES[biome].label, (useSurvey.getState().tool === 'height' || rise !== 0) && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
+  return [showLatLon(p, digits), biome && labelOn(bodyId, biome), (useSurvey.getState().tool === 'height' || rise !== 0) && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
 }
 
 /** The object under a point. The smallest one wins, so that a rock on a landing pad can still be picked. */
@@ -523,7 +523,7 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
     ctx.strokeStyle = 'rgba(0, 8, 18, 0.7)'
     ctx.stroke()
     ctx.lineWidth = 1.5
-    ctx.strokeStyle = tool === 'biome' && biome ? BIOMES[biome].color : '#ffffff'
+    ctx.strokeStyle = tool === 'biome' && biome ? colorOn(useSurvey.getState().bodyId, biome) : '#ffffff'
     ctx.stroke()
     // Inside this it works at full strength.
     const slope = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend

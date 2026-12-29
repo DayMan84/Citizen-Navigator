@@ -1,10 +1,11 @@
 import { BIOMES, BIOME_IDS, type BiomeId } from '@/data/biomes'
+import { toneOf } from '@/data/worldTones'
 
 /**
  * The ground that each biome is made of. Everything is worked out from the place on the world, so there are no
  * pictures to load, it is sharp at every zoom, and it is the same for every player. Nothing here is game art.
  *
- * `low` and `high` are the colours of hollows and crests, `relief` is how rough it is, and `bare` how easily steep
+ * `low` and `high` are the colours of hollows and crests where a world has no colours of its own (see worldTones.ts), `relief` is how rough it is, and `bare` how easily steep
  * ground shows rock through it. `shore` is how much sand it gets along water.
  */
 type Look = 'water' | 'trees' | 'grass' | 'dunes' | 'rock' | 'snow' | 'ice' | 'lava' | 'swamp'
@@ -24,15 +25,30 @@ const MATERIALS: Record<BiomeId, Material> = {
   snow: m('snow', '#c3d3e2', '#ffffff', 0.4, 1), frost: m('snow', '#9fb4c8', '#eaf2f8', 0.5, 0.8), salt: m('ice', '#b3a88c', '#f3ecd8', 0.2),
   ice: m('ice', '#5fa9c8', '#d4f2fb', 0.4, 0.4), methane: m('ice', '#4f6ea3', '#aac4e6', 0.4, 0.3),
   lavaFlow: m('lava', '#1b1213', '#ff9a3c', 0.9),
+  trash: m('rock', '#322c40', '#7d7288', 0.9), mined: m('rock', '#6b5540', '#c2a684', 1), tainted: m('swamp', '#1a2522', '#5d6f62', 0.4, 0.2, 0.3),
 }
 const srgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 const vec3 = (v: number[]) => `vec3(${v.map((n) => n.toFixed(4)).join()})`
 const less = (a: string, b: string) => srgb(a).map((v, i) => v - srgb(b)[i])
 /** Painted colours are plain while they lie in one biome, so the nearest one tells which it is. */
-const LOOKUP = BIOME_IDS.map((id) => {
-  const { look, low, high, relief, bare, shore } = MATERIALS[id], own = BIOMES[id].color
-  return `d = pigment - ${vec3(srgb(own))}; near = dot(d, d); if (near < best) { best = near; look = ${LOOKS.indexOf(look)}; low = ${vec3(less(low, own))}; high = ${vec3(less(high, own))}; way = ${vec3([relief, bare, shore])}; }`
+const LOOKUP = BIOME_IDS.map((id, i) => {
+  const { look, relief, bare, shore } = MATERIALS[id], own = BIOMES[id].color
+  return `d = pigment - ${vec3(srgb(own))}; near = dot(d, d); if (near < best) { best = near; look = ${LOOKS.indexOf(look)}; which = ${i}; way = ${vec3([relief, bare, shore])}; }`
 }).join('\n  ')
+/**
+ * The colours of every kind of ground on a world, for uTones: the colour itself, and what makes its hollows and its crests.
+ * The last two are bare rock and sand. The map's own shades lie close together, so they are spread a little.
+ */
+export function tonesOf(bodyId?: string | null) {
+  const out = BIOME_IDS.flatMap((id) => {
+    const tone = toneOf(bodyId, id), { low, high, look } = MATERIALS[id]
+    // Water is nearly one colour, and any change of its hue shows.
+    if (tone && look === 'water') return [1, -0.05, 0.05].flatMap((k) => srgb(tone[1]).map((v) => v * k))
+    return tone ? [...srgb(tone[1]), ...less(tone[2], tone[1]).map((v) => v * 2), ...less(tone[3], tone[1]).map((v) => v * 2)] : [...srgb(BIOMES[id].color), ...less(low, BIOMES[id].color), ...less(high, BIOMES[id].color)]
+  })
+  const rock = toneOf(bodyId, 'rock'), sand = toneOf(bodyId, 'dunes') ?? toneOf(bodyId, 'desert') ?? rock
+  return [...out, ...(rock ? srgb(rock[1]).map((v) => v * 0.88) : [0.4, 0.37, 0.34]), ...(sand ? srgb(sand[1]) : [0.8, 0.71, 0.53])]
+}
 export const isLiquid = (id: BiomeId | null) => id !== null && MATERIALS[id].look === 'water'
 
 /**
@@ -51,6 +67,8 @@ export const settleOf = (id: BiomeId | null) => (id === null ? SETTLES.rock : SE
 
 /** Needs NOISE_GLSL, and uBumps of SURVEY_GLSL. */
 export const GROUND_GLSL = /* glsl */ `
+/** From tonesOf. */
+uniform vec3 uTones[${BIOME_IDS.length * 3 + 2}];
 const mat3 GROUND_TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 /**
  * Bumps of every size that can be seen from here, from most of the view down to a pixel: their slope and height.
@@ -113,10 +131,14 @@ struct Ground { vec3 color; vec3 slope; float shore; float liquid; float glow; }
  * written out in full by the compiler of some graphics cards.
  */
 Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM, float steep, float wet, vec4 stone) {
-  int look = 0;
+  int look = 0, which = 0;
   vec3 low, high, way, d;
   float best = 9.0, near;
   ${LOOKUP}
+  pigment = uTones[which * 3];
+  low = uTones[which * 3 + 1];
+  high = uTones[which * 3 + 2];
+  vec3 rocky = uTones[${BIOME_IDS.length * 3}], sandy = uTones[${BIOME_IDS.length * 3 + 1}];
   Ground g = Ground(pigment, vec3(0.0), way.z, 0.0, 0.0);
   // Fold and fineness of the lie of the land, and of what grows or lies on it.
   vec4 how = vec4(0.4, 0.05, 0.0, 0.58);
@@ -183,7 +205,7 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
     // Pools and channels between the reeds.
     float pool = smoothstep(0.02, 0.12, -land.w - leaf.w * 0.2);
     h = leaf.w * 0.8 * (1.0 - pool);
-    g.color = mix(pigment + high * 0.35, vec3(0.09, 0.17, 0.19), pool);
+    g.color = mix(pigment + high * 0.35, pigment * 0.45, pool);
     g.slope = (land.xyz * 0.6 + leaf.xyz * 0.5) * way.x * (1.0 - pool);
   }
   h *= 1.0 - calm;
@@ -192,13 +214,13 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
   if (way.y > 0.0) {
     // Snow, soil and trees don't hold on steep ground.
     float bare = smoothstep(0.42, 0.74, steep + stone.w * 0.08) * way.y;
-    g.color = mix(g.color, vec3(0.40, 0.37, 0.34) * (1.0 + 0.45 * stone.w), bare);
+    g.color = mix(g.color, rocky * (1.0 + 0.45 * stone.w), bare);
     g.slope = mix(g.slope, stone.xyz * 1.4, bare);
   }
   if (way.z > 0.0) {
     // Sand first, then darker wet sand at the water's edge.
     float sand = smoothstep(0.27, 0.36, wet + h * 0.02) * way.z;
-    g.color = mix(g.color, mix(vec3(0.80, 0.71, 0.53), vec3(0.55, 0.47, 0.36), smoothstep(0.42, 0.5, wet)), sand);
+    g.color = mix(g.color, mix(sandy, sandy * 0.68, smoothstep(0.42, 0.5, wet)), sand);
     g.slope *= 1.0 - 0.8 * sand;
   }
   g.color = pow(g.color, vec3(2.2));

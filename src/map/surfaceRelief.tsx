@@ -230,7 +230,7 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-17'
+    m.customProgramCacheKey = () => 'surface-relief-18'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps

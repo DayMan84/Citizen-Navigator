@@ -29,6 +29,9 @@ export const BIOMES = {
   scrub: { label: 'Scrubland', color: '#897c48' },
   alien: { label: 'Violet flora', color: '#885595' },
   crystal: { label: 'Crystals', color: '#54bcae' },
+  trash: { label: 'Trash', color: '#544a63' },
+  mined: { label: 'Strip mined', color: '#9a7f62' },
+  tainted: { label: 'Polluted coast', color: '#34443f' },
 } as const
 export type BiomeId = keyof typeof BIOMES
 export const BIOME_IDS = Object.keys(BIOMES) as BiomeId[]
@@ -39,5 +42,6 @@ export const BIOME_GROUPS: Record<string, BiomeId[]> = {
   'Volcanic and mineral': ['basalt', 'ash', 'lavaFlow', 'sulfur', 'crystal'],
   'Frozen': ['tundra', 'snow', 'ice', 'frost', 'methane'],
   'Liquids and wetlands': ['water', 'swamp', 'brine', 'acid', 'oil'],
+  'Industrial': ['trash', 'mined', 'tainted'],
   'Vegetation': ['forest', 'grass', 'jungle', 'moss', 'savanna', 'scrub', 'alien'],
 }

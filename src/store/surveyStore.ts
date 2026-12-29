@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { create } from 'zustand'
 import type { BiomeId } from '@/data/biomes'
+import { groundOf } from '@/data/worldGround'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
@@ -124,7 +125,7 @@ async function load() {
 
 // ---------------------------------------------------------------- the painted layers
 
-type Layer = { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: KeptPatch[] }
+type Layer = { body: string; raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: KeptPatch[] }
 const layers = new Map<string, Layer>()
 
 function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.PixelFormat, type: THREE.TextureDataType, mips: boolean) {
@@ -147,7 +148,7 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm)
   const from = base?.strokes.length ?? 0, aside = heavy(strokes, radiusKm, from)
   const layer: Layer = {
-    raster, patches: [],
+    body: bodyId, raster, patches: [],
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     shift: texture(raster.shift, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     relief: texture(raster.half, raster, THREE.RGFormat, THREE.HalfFloatType, false),
@@ -315,8 +316,8 @@ export function openSurvey() {
   if (!body?.radiusKm || !ready) return
   useMapTools.getState().closeContextMenu()
   useMapTools.getState().stopMeasure()
-  const raster = surveyLayer(body.id, true)!.raster
-  set({ bodyId: body.id, tool: 'move', past: [], redo: [], chosen: null, brushKm: Math.round(Math.max(raster.cellKm * 2, body.radiusKm * 0.05)) })
+  const raster = surveyLayer(body.id, true)!.raster, { biomes } = groundOf(body.id), { biome } = get()
+  set({ bodyId: body.id, biome: biome && biomes.length && !biomes.includes(biome) ? biomes[0] : biome, tool: 'move', past: [], redo: [], chosen: null, brushKm: Math.round(Math.max(raster.cellKm * 2, body.radiusKm * 0.05)) })
 }
 export function closeSurvey(at?: LatLon) {
   const { bodyId, strokes, objects } = get()

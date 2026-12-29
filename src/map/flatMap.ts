@@ -195,7 +195,7 @@ export class FlatMap {
   }
 
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false) {
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; body?: string } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false) {
     const { bumps } = useSurvey.getState(), hills = relief
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)

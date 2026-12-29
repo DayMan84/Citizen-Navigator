@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export { runJob, trimPatches } from './src/nav/surveyAside'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export * from './src/data/worldTones'; export { BIOMES } from './src/data/biomes'; export { tonesOf } from './src/map/groundMaterials'; export { runJob, trimPatches } from './src/nav/surveyAside'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -542,6 +542,24 @@ test('every planet and moon has suggestions that exist, and Nyx I gets what its 
       assert.ok(g.biomes.every((b) => m.BIOME_IDS.includes(b)) && g.land.every((l) => m.LANDFORMS[l]) && g.why, id)
     }
     assert.deepEqual([...new Set(read('surface/nyx-i').layers.map((l) => l.biome))].sort(), [...m.WORLD_GROUND['nyx-i'].biomes].sort())
+  } finally { m.stop() }
+})
+
+test('worlds paint in their own colours, and Hurston has its six biomes', async () => {
+  const { m } = await player(service())
+  try {
+    for (const [id, tones] of Object.entries(m.WORLD_TONES)) {
+      assert.ok(Object.keys(tones).every((b) => m.WORLD_GROUND[id].biomes.includes(b)), id)
+      assert.ok(Object.values(tones).every(([name, ...c]) => name && c.length === 3 && c.every((v) => /^#[\da-f]{6}$/.test(v))), id)
+    }
+    const names = m.WORLD_GROUND.hurston.biomes.map((b) => m.labelOn('hurston', b))
+    assert.ok(['Acidic', 'Desert', 'Trash', 'Strip Mined', 'Savannah', 'Polluted Coast'].every((n) => names.includes(n)))
+    assert.equal(m.labelOn('nyx-i', 'desert'), 'Desert')
+    assert.equal(m.tonesOf('hurston').length, (m.BIOME_IDS.length * 3 + 2) * 3)
+    assert.ok(m.tonesOf('hurston').every(Number.isFinite))
+    assert.notDeepEqual(m.tonesOf('hurston'), m.tonesOf('nyx-i'))
+    // The shaders tell the kinds apart by these colours.
+    assert.equal(new Set(m.BIOME_IDS.map((b) => m.BIOMES[b].color)).size, m.BIOME_IDS.length)
   } finally { m.stop() }
 })
 
