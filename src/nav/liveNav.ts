@@ -62,6 +62,9 @@ export type NavLeg = NavTarget & {
   distanceM: number
 }
 
+/** What the first leg is for: the next stop the player chose, or the destination. */
+export const goalOf = <T extends NavTarget>(legs: T[]): T | undefined => legs.find((l) => l.role === 'waypoint') ?? legs.at(-1)
+
 export type NavStatus = {
   legs: NavLeg[]
   active: NavLeg | null
@@ -204,7 +207,8 @@ export function remainingTargets(
     role: 'waypoint' as const,
   }))
   if (!destination) return out
-  if (!out.length && qtPlan) {
+  if (qtPlan && (!out.length || qtPlan.chosen)) {
+    out.length = 0
     for (const h of qtPlan.hops.slice(1)) {
       out.push({
         id: h.id,

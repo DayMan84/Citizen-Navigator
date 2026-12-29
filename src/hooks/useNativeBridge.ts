@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
@@ -39,6 +40,12 @@ function resolveRoutePlaces(destination: string, hops: string[]): {
   }
 
   return { places: [], label: destination, missionOnly }
+}
+
+/** A way round danger is only answered while the flight card shows it, which other warnings go before. */
+function offerShows() {
+  const { sighting, alert } = useDanger.getState()
+  return !sighting && !alert && !cancellable(useHolds.getState().items, false)
 }
 
 export function useNativeBridge() {
@@ -141,12 +148,15 @@ export function useNativeBridge() {
         else if (command === 'next-ore') void nextOre()
         else if (command === 'report-pvp') void reportHere('pvp')
         else if (command === 'report-griefing') void reportHere('griefing')
-        else if (command === 'area-active') void answer(true)
+        else if (command === 'area-active') {
+          if (!(offerShows() && answerOffer(true))) void answer(true)
+        }
         else if (command === 'area-quiet') {
           // The same key is "no" to a report just made.
           const { sighting, alert } = useDanger.getState()
           const held = cancellable(useHolds.getState().items, !sighting && Boolean(alert?.ask))
           if (held) cancelHold(held.id)
+          else if (offerShows() && answerOffer(false)) return
           else void answer(false)
         }
         else if (command === 'toggle-follow') {

@@ -146,6 +146,25 @@ Search for any place to see its details and set a route.
 
 Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
 
+With a destination set, **Routes → Route planner** compares ways to get there before you leave, with the time, quantum fuel and reported risk of each. Pick what matters to you:
+
+| Preference | What it does |
+| --- | --- |
+| Fastest | Shortest estimated time |
+| Efficient | Least quantum fuel |
+| Cautious | Keeps away from areas with recent PvP or griefing reports |
+| Daylight | Tells you when to leave to land in daylight |
+| Explorer | Adds up to two stops at wrecks, abandoned outposts and other sights |
+| Mining | Adds a stop where the rocks are good, or where your chosen ore is |
+| Stealth | Keeps away from cities, stations and rest stops |
+| Custom | Your own mix, with a slider for each |
+
+Press **Follow** and the map and flight card lead you along that route, through your own stops too. If the tank won't last, the planner adds a stop for fuel. To have every new destination planned your way, turn on **Use this preference for every new destination**.
+
+When players report danger on the route you are flying, the app looks for a safer way and offers it: `Ctrl+Alt+Y` takes it and `Ctrl+Alt+N` keeps your route. You can also let it change the route by itself, or turn this off. In the middle of a jump, the new route starts where that jump ends.
+
+Times and fuel are estimates. With telemetry on, they use your ship's stock quantum drive, and then the speed and range measured in your own jumps. Otherwise they are for a typical small ship. Risk only counts what players reported, so "None" does not mean safe.
+
 ### Game mode
 
 Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Overlay**.
@@ -424,7 +443,7 @@ Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issue
 
 ## Credits
 
-Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ship and quantum drive data from the [Star Citizen Wiki API](https://api.star-citizen.wiki). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
 
 The emblems on the flight card are our own drawings, not official logos.
 

@@ -39,7 +39,7 @@ import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerL
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
-import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, remainingTargets, shownDistanceM } from '@/nav/liveNav'
+import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, goalOf, remainingTargets, shownDistanceM } from '@/nav/liveNav'
 import { useNavStore } from '@/store/navStore'
 import { formatClock, formatWait, lightChangeS, sunAt, sunDirection } from '@/nav/sun'
 import { NightShade } from '@/components/NightShade'
@@ -132,7 +132,7 @@ function useCard() {
     const elsewhere = Boolean(inSystem && inSystem !== systemId)
     // Away from the ground, a waypoint is steered for by eye instead of over a map.
     const low = here && !quantum ? sky.current.update(live, world, here) : true
-    const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now) : null
+    const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now, qtPlan?.chosen) : null
     // Reaching the station you were going to shows the station itself.
     const arrived = Boolean(station && steer?.leg.place && stationAt(steer.leg.place)?.name === station.name)
     let space = null
@@ -144,7 +144,7 @@ function useCard() {
     }
     const leg = space ? steer!.leg : active
     // On a jump that passes a destination in open space, count down to the moment to leave it.
-    const goal = status?.legs[0]?.role === 'waypoint' ? status.legs[0] : status?.legs.at(-1)
+    const goal = goalOf(status?.legs ?? [])
     const bound = quantum && !wormhole ? resolve(live?.qt?.target) : undefined
     const dropIn = bound && here && confidence === 'QUANTUM' && goal && goal.id !== bound.id && !goal.place?.qtMarker
       ? dropOutIn(here, currentGlobalPosition(bound, now), goal.place ? currentGlobalPosition(goal.place, now) : goal.position, trip?.speed ?? null)

@@ -17,6 +17,8 @@ import { PoiFilterPanel } from '@/components/PoiFilterPanel'
 import { OreFinder, OreLegend } from '@/components/OreFinder'
 import { SearchBar } from '@/components/SearchBar'
 import { TitleBar } from '@/components/TitleBar'
+import { MapReroute } from '@/components/RoutePlanner'
+import { startRouting } from '@/store/routeStore'
 import { WaypointPanel } from '@/components/WaypointPanel'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
@@ -95,6 +97,7 @@ export default function App() {
   useEffect(startSharedOres, [])
   useEffect(startDanger, [])
   useEffect(startPlaces, [])
+  useEffect(startRouting, [])
   useEffect(startSharedMaps, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
@@ -183,6 +186,7 @@ export default function App() {
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
           {interactive && <MapDanger />}
+          {interactive && <MapReroute />}
           {interactive && <MapHolds />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}

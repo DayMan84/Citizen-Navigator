@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { CardReroute } from '@/components/RoutePlanner'
 import { DANGER, record } from '@/nav/danger'
 import { DISC } from '@/nav/globeView'
 import { answer, nameAttacker, skipName, undoReport, useDanger } from '@/store/dangerStore'
 import { cancelHold, cancellable, useHolds, type Hold } from '@/store/holdStore'
 import { useNavStore } from '@/store/navStore'
+import { useRoutes } from '@/store/routeStore'
 
 type Shown = { key: string; colour: string; title: string; lines: string[]; ask: boolean }
 
@@ -83,7 +85,9 @@ export function CardDanger() {
   const note = useDanger((s) => s.note)
   const keys = useAnswerKeys()
   const held = useCancellable()
+  const rerouting = useRoutes((s) => Boolean(s.offer))
   if (held && (!held.waiting || !shown)) return <CardHold item={held} cancelKey={keys.no} />
+  if (!shown && rerouting) return <CardReroute {...keys} />
   if (!shown) return note && <CardNote {...note} />
   const { key, colour, title, lines, ask } = shown
   const rows = [...lines, ...(ask ? ['Still there?'] : [])]

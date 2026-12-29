@@ -117,6 +117,12 @@ The script makes a new key, gives it to Cloudflare and leaves it for the app, wh
 - Approved places are kept out of `getAllPlaces`, so a name from the game never matches a player's place by mistake.
 - The app keeps the approved list on the computer and asks for a new one every six hours.
 
+## Route planner
+
+`src/nav/routePlan.ts` works out one route for each preference and joins equal ones. It looks for the cheapest way (Dijkstra) between the quantum markers of the system. Each leg costs seconds, plus fuel, reported danger and people, weighted by the preference (`weightsOf`). Explorer and mining first add the stops that are worth most for the time they take. `src/store/routeStore.ts` holds the settings, watches the followed route for new reports, and learns the jump speed and range of each ship. `useNavStore.chosen` is the route being followed, and `qtPlan` is what is left of it.
+
+`public/data/ships.json` has the stock drive of each ship. Lining up for a jump (12 s), flying by hand (60% of top speed) and refuelling (3 min) are guesses that nobody has timed in the game yet. `node --test scripts/test-routes.mjs` tests all of it.
+
 ## Map data
 
 Live `starmap.space` API returned HTTP 500 during setup, so the app ships a converted dump from
@@ -126,6 +132,7 @@ Live `starmap.space` API returned HTTP 500 during setup, so the app ships a conv
 ```bash
 npm run data:starmap # download the starmap.space data first (not stored in this repository)
 npm run data:build   # rebuild public/data/systems/{stanton,pyro,nyx}.json from data/raw
+npm run data:ships   # quantum drive figures of every ship, from the Star Citizen Wiki API
 npm run data:nyx1    # then add the places on Nyx I, which starmap.space does not have
 ```
 

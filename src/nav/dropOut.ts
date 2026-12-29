@@ -5,9 +5,9 @@ import { firstObstruction } from './qtRoute'
 type Vec3 = [number, number, number]
 
 /** A quantum ship covers this much between deciding to stop and stopping, so closer plans mean nothing. Provisional. */
-const SLOP_M = 5e7
+export const SLOP_M = 5e7
 /** A jump can only be cut short before it starts to slow down. Provisional, as the game gives no figure. */
-const BRAKING_M = 1e8
+export const BRAKING_M = 1e8
 
 export type DropOut = {
   /** Where to set the quantum drive. */
