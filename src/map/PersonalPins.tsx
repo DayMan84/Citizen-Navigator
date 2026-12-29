@@ -63,7 +63,7 @@ function PinLabel({pin}:{pin:Pin;}) {
   return <group ref={group} position={projectPlace(pin)}>
     {(selected || hovered) && <SelectionRing selected={selected} minPx={13}/>}
     <Html zIndexRange={[9,2]} style={{pointerEvents:'none'}}>
-      <button className="pin-tag" aria-label={pin.name} data-selected={selected} ref={tag} style={{color:pin.color}} title={[pin.name,age,pin.note,'Edit or route to marker'].filter(Boolean).join('\n')}
+      <button className="pin-tag" data-place={pin.id} aria-label={pin.name} data-selected={selected} ref={tag} style={{color:pin.color}} title={[pin.name,age,pin.note,'Edit or route to marker'].filter(Boolean).join('\n')}
         onPointerEnter={()=>setHovered(true)} onPointerLeave={()=>setHovered(false)}
         onPointerDown={e=>e.stopPropagation()}
         onClick={e=>{e.stopPropagation();editMarker(pin)}}

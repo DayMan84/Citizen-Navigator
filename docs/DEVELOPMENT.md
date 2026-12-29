@@ -137,6 +137,8 @@ A live session runs between the players' own PCs. `node scripts/test-live-sessio
 - `src/store/liveStore.ts` holds what the window shows. `shareable` decides which positions may leave the PC. It accepts `/showlocation` only.
 
 - **Sectors** are boxes of latitude and longitude. `divide` cuts a world into bands and each band into equal parts, so all have the same area.
+- **Routes** are lists of point ids, with the ids of the members who fly them. A plan with routes is written as file format 2, because 0.4.0 would drop the routes without saying so. Plans without routes stay format 1. In a live session a member with 0.4.0 sees the plan without its routes.
+- **Drawing a route** happens in `src/map/routeDraw.tsx`. It takes `Shift` and left drag before the camera does, but only for the host or owner of an open plan. Meshes that stand for a place carry it in `userData.pick`, and labels in `data-place`. In empty space a new point goes on the level of the point it was drawn from, because the systems are flat. Close to a world, or seen from the side, it goes at the same distance from the camera.
 - **On the map**, points and sectors have ids that start with `pin:op:`. They are found through `registerPersonalLookup`, like personal markers, so routes and the camera work with them.
 - **Telemetry** must not go to other players: section 5 of the [Star Citizen Developer Terms](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps it on the player's device. Keep that in mind for anything that shares positions.
 

@@ -525,6 +525,8 @@ body,
   -webkit-app-region: no-drag;
   user-select: none;
 }
+/* The line of a route being drawn lies over it. */
+.map-canvas { position: relative; }
 
 .map-vignette {
   pointer-events: none;

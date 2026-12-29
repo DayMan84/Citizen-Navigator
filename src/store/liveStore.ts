@@ -134,6 +134,10 @@ function setCrew(crew: Person[]) {
 }
 function news(old: Plan | null, plan: Plan) {
   const fresh = old?.id === plan.id ? plan.points.filter((p) => !old.points.some((o) => o.id === p.id)) : []
+  const me = meIn(useOps.getState(), plan)?.id
+  const route = old?.id === plan.id && me ? plan.routes.find((r) => r.members.includes(me) && !old.routes.find((o) => o.id === r.id)?.members.includes(me)) : undefined
+  // Only one line fits. A hazard goes first.
+  if (route && !fresh.some((p) => p.kind === 'hazard')) return say(`You are on ${route.name}. Follow it from Operations, My part`, true, 8_000)
   if (fresh.length) say(`New ${POINTS[fresh[0].kind].toLowerCase()}: ${fresh[0].name}`, fresh[0].kind !== 'hazard', 8_000)
 }
 export function take(event: LiveEvent) {
