@@ -424,7 +424,7 @@ const SYSTEMS = {
       Adir: { id: 'adir', name: 'Adir', kind: 'moon', parent: 'pyro-v', texture: 'rocky', color: '#c99a6c', atmosphere: '#d9a06a', haze: 0.6 },
       Fairo: { id: 'fairo', name: 'Fairo', kind: 'moon', parent: 'pyro-v', texture: 'rocky', color: '#a08060' },
       Fuego: { id: 'fuego', name: 'Fuego', kind: 'moon', parent: 'pyro-v', texture: 'desert', color: '#c08050' },
-      Vuur: { id: 'vuur', name: 'Vuur', kind: 'moon', parent: 'pyro-v', texture: 'rocky', color: '#b9c6bd', atmosphere: '#c0cfc6', haze: 0.8 },
+      Vuur: { id: 'vuur', name: 'Vuur', kind: 'moon', parent: 'pyro-v', texture: 'rocky', color: '#7c7a6e', atmosphere: '#bccabf', haze: 0.55, glow: 0.07 },
     },
     lagrangeParents: { PYR1: 'pyro-i', PYR2: 'monox', PYR3: 'bloom', PYR4: 'pyro-iv', PYR5: 'pyro-v', PYR6: 'terminus' },
     jumps: {

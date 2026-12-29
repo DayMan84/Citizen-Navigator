@@ -206,6 +206,14 @@ const BODY_PAINT: Record<string, BodyPaint> = {
     landHigh: '#ffffff',
     ice: '#ffffff',
   },
+  /** Nobody has a map of it. The colours follow screenshots from the game, and are lighter here as painting darkens them. The shapes are made up. */
+  vuur: {
+    kind: 'rocky',
+    landDeep: '#938b82',
+    landMid: '#aba49a',
+    landHigh: '#bfb8ad',
+    cratered: true,
+  },
   wala: {
     kind: 'rocky',
     landDeep: '#303030',

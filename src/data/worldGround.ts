@@ -65,7 +65,7 @@ export const WORLD_GROUND: Record<string, WorldGround> = {
   adir: { sure: 'yes', biomes: ['regolith', 'ash', 'rock', 'basalt', 'iron'], land: ['crater', 'hills', 'mountains'], why: 'Covered in craters, with rocky hills and a 700 km streak of obsidian. Basalt is the closest to obsidian.' },
   fairo: { sure: 'part', biomes: ['iron', 'rock', 'desert', 'dunes', 'water'], land: ['basin', 'islands', 'hills'], why: 'A blood-red ocean runs round the equator. The land is not described.' },
   fuego: { sure: 'part', biomes: ['sulfur', 'dunes', 'rock', 'basalt', 'iron'], land: ['hills', 'crater', 'worn'], why: 'Yellow and black from iron sulfides. The shape of the land is not described.' },
-  vuur: { sure: 'no', biomes: ['rock', 'basalt', 'regolith'], land: ['hills', 'crater', 'worn'], why: 'Only known to be cold and rich in carbon.' },
+  vuur: { sure: 'yes', biomes: ['regolith', 'rock', 'desert', 'dunes', 'basalt', 'iron'], land: ['hills', 'crater', 'mountains', 'mesa', 'ridges', 'worn'], why: 'Screenshots from the game show grey-brown soil and dark gravel, with a long winding streak of orange sand and boulders of dark and rust-colored rock. The land has folded hills, many round shallow craters, cone-shaped peaks and flat-topped mountains.' },
   terminus: { sure: 'part', biomes: ['rock', 'frost', 'ice', 'regolith', 'methane'], land: ['hills', 'worn', 'plain'], why: 'Barren and extremely cold, with methane in the air. The shape of the land is not described.' },
   // Nyx
   'nyx-i': { sure: 'yes', biomes: ['forest', 'grass', 'swamp', 'water', 'desert', 'tundra', 'snow', 'rock'], land: ['mountains', 'hills', 'valley', 'basin', 'plain'], why: 'Plains, forests, swamps, beaches, mountains, deserts and a cold north, as in the Alpha 5.0 patch notes.' },

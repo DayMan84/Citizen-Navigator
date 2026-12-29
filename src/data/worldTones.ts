@@ -6,7 +6,7 @@ import { BIOMES, type BiomeId } from '@/data/biomes'
  *
  * The colours are averages of ground that looks alike on the surface maps from VerseGuide. What that ground is called is
  * mostly a guess from its colour. For Hurston the six biome names come from the developers, and worldGround.ts says which
- * colours are guesses there. For Arial, Ita and Magda the kinds of ground were told apart on screenshots from the game. Their colours still come
+ * colours are guesses there. For Arial, Ita, Magda and Vuur the kinds of ground were told apart on screenshots from the game. Except for Vuur, their colours still come
  * from the map, as the air and the low sun tint the screenshots. Nyx I is not here, as its map is drawn with the colours of biomes.ts.
  */
 export type Tone = [label: string, color: string, low: string, high: string]
@@ -36,7 +36,10 @@ export const WORLD_TONES: Record<string, Partial<Record<BiomeId, Tone>> | undefi
   adir: { regolith: ['Grey dust', '#a0a7aa', '#949c9f', '#acb2b6'], ash: ['White ground', '#d7d7d8', '#cbcccd', '#dedede'], rock: ['Rock', '#777e83', '#6c7277', '#818a8e'], basalt: ['Obsidian', '#4c4d4f', '#3e4041', '#535657'], iron: ['Red rock', '#7a6668', '#735d60', '#886c6f'] },
   fairo: { iron: ['Red ground', '#b35440', '#aa4b39', '#c15e48'], rock: ['Dark red rock', '#974335', '#843b2f', '#a04c3a'], desert: ['Pale red ground', '#e48a6e', '#da7c62', '#ed9676'], dunes: ['Pale sand', '#f2b7a0', '#ecac94', '#f8c3af'], water: ['Blood-red ocean', '#5d2d37', '#5b2c36', '#69332e'] },
   fuego: { sulfur: ['Yellow ground', '#f5dab3', '#edd1ab', '#fce4bf'], dunes: ['Sand', '#dcc39e', '#ccb998', '#e8cda5'], rock: ['Rock', '#af9f82', '#a2937d', '#b8a684'], basalt: ['Dark ground', '#857f70', '#6d685c', '#958e7d'] },
+  vuur: { regolith: ['Grey-brown soil', '#685f52', '#554e43', '#7d7466'], rock: ['Dark gravel', '#5e4d3e', '#4a3c30', '#7a6857'], desert: ['Orange sand', '#a3764a', '#83603c', '#bd9062'], dunes: ['Brown sand', '#66503f', '#554334', '#776150'], basalt: ['Dark rock', '#3f3932', '#302b25', '#554e46'], iron: ['Rust rock', '#74492f', '#5a3825', '#8f6242'] },
 }
+/** Worlds without a surface map. Their tones were read off the clearest screenshots and made a little lighter, so they are estimates. */
+export const TONES_ESTIMATED = new Set(['vuur'])
 export const toneOf = (bodyId: string | null | undefined, id: BiomeId) => (bodyId ? WORLD_TONES[bodyId]?.[id] : undefined)
 /** What a biome is called on a world, and its colour there. */
 export const labelOn = (bodyId: string | null | undefined, id: BiomeId) => toneOf(bodyId, id)?.[0] ?? BIOMES[id].label
