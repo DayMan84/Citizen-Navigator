@@ -26,6 +26,7 @@ import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { FogGround } from '@/map/fog'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { Friends, OperationGround, OperationMarks } from '@/map/operation'
+import { groundUnder, RouteDraw, type Pick } from '@/map/routeDraw'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -540,8 +541,6 @@ function handleBodyPointer(
 /** Right-click on any map object opens the DOM context menu. */
 const rightDown = { x: 0, y: 0 }
 
-const _groundCaster = new THREE.Raycaster()
-
 /**
  * `ground` is the body whose surface was under the click: the object itself for a planet or
  * moon, or the host of a place on the ground, so a nearby pin never swallows the exact spot.
@@ -559,20 +558,8 @@ function contextMenuFor(id: string, ground?: MapPlace) {
     e.nativeEvent.preventDefault()
     // Right-drag pans the camera; only a stationary right-click opens the menu.
     if (Math.hypot(e.nativeEvent.clientX - rightDown.x, e.nativeEvent.clientY - rightDown.y) > 6) return
-    let surface: SurfacePick | undefined
-    if (ground) {
-      const center = new THREE.Vector3(...displayPos(ground))
-      const radius = displayRadius(ground)
-      let hit: THREE.Vector3 | null | undefined
-      if (ground.shape === 'asteroid') {
-        _groundCaster.ray.copy(e.ray)
-        hit = asteroidHit(ground.id, center, radius, _groundCaster)?.point ?? null
-      }
-      const height = (e.nativeEvent.target as HTMLElement | null)?.clientHeight || window.innerHeight
-      const fov = 'fov' in e.camera ? (e.camera as THREE.PerspectiveCamera).fov : 50
-      const pixel = (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2))) / height
-      surface = surfacePick(ground, center, radius, e.ray, at, pixel, hit)
-    }
+    const height = (e.nativeEvent.target as HTMLElement | null)?.clientHeight || window.innerHeight
+    const surface = ground && groundUnder(ground, e.ray, e.camera, height, at)
     useMapTools.getState().openContextMenu({ placeId: id, surface, x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })
   }
 }
@@ -790,6 +777,7 @@ function StarCore({
         onPointerDown={(e) => noteBodyPointerDown(e)}
         onClick={(e) => handleBodyPointer(e, body.id, onSelect, onFocus)}
         onContextMenu={contextMenuFor(body.id)}
+        userData={{ pick: { id: body.id } satisfies Pick }}
       >
         <sphereGeometry args={[r, 16, 16]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -951,6 +939,7 @@ function PlanetBody({
         onPointerDown={(e) => noteBodyPointerDown(e)}
         onClick={(e) => handleBodyPointer(e, body.id, onSelect, onFocus)}
         onContextMenu={contextMenuFor(body.id, body)}
+        userData={{ pick: { id: body.id, ground: body } satisfies Pick }}
       >
         <sphereGeometry args={[Math.max(r, 1e-9), 12, 12]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -1037,6 +1026,7 @@ function JumpGateMarker({
           onPointerDown={(e) => noteBodyPointerDown(e)}
           onClick={(e) => handleBodyPointer(e, place.id, onSelect, onFocus)}
           onContextMenu={contextMenuFor(place.id)}
+          userData={{ pick: { id: place.id } satisfies Pick }}
         >
           <sphereGeometry args={[1.4, 8, 8]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -1254,6 +1244,7 @@ function SurfaceMarker({
           place.id,
           !orbital && place.containerId ? getBody(place.containerId) : undefined,
         )}
+        userData={{ pick: { id: place.id } satisfies Pick }}
         onPointerOver={(e) => {
           e.stopPropagation()
           setHovered(true)
@@ -2761,6 +2752,7 @@ function SceneContent() {
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
       {ready && <OperationMarks />}
+      {ready && <RouteDraw />}
       {ready && <Friends />}
       <RouteLine />
       <MeasureLine />

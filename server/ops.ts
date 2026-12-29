@@ -15,6 +15,8 @@ export const SHAPES = ['Line abreast', 'Column', 'Wedge', 'Loose'] as const
 export type Point = Spot & { id: string; kind: PointKind; name: string; note: string }
 /** Part of a world between two latitudes and two longitudes, in degrees. East is always above west, and can pass 180. */
 export type Sector = { id: string; name: string; system: string; body: string; south: number; north: number; west: number; east: number }
+/** Points of the plan in the order to visit them, and the members who fly it. */
+export type Route = { id: string; name: string; stops: string[]; members: string[] }
 export type Member = { id: string; callsign: string; role: Role; task: string; sectors: string[] }
 export type Zone = Spot & { radiusKm: number }
 export type Plan = {
@@ -25,16 +27,18 @@ export type Plan = {
   members: Member[]
   points: Point[]
   sectors: Sector[]
+  routes: Route[]
   /** Where the operation takes place. Members are told when they leave it. */
   zone: Zone | null
   formation: { shape: (typeof SHAPES)[number]; spacingM: number } | null
   savedAt: number
 }
 
-export const MOST = { members: 100, points: 200, sectors: 60, name: 60, text: 300, briefing: 4000 }
+export const MOST = { members: 100, points: 200, sectors: 60, routes: 40, stops: 40, name: 60, text: 300, briefing: 4000 }
 /** A file with every list full stays well under this. */
 export const MAX_FILE = 1_000_000
-const FORMAT = 1
+/** Files with routes. Older versions of the app would drop those without a word, so they must refuse the file. */
+const FORMAT = 2
 
 const SYSTEMS = ['stanton', 'pyro', 'nyx']
 export const isNumber = (v: unknown, low: number, high: number): v is number => typeof v === 'number' && v >= low && v <= high
@@ -63,6 +67,13 @@ function readMember(v: Member, sectors: Set<string>): Member | null {
   if (!isId(v.id) || callsign === null || task === null || !Object.hasOwn(ROLES, v.role) || !Array.isArray(v.sectors)) return null
   return { id: v.id, callsign, role: v.role, task, sectors: [...new Set(v.sectors)].filter((id) => sectors.has(id)) }
 }
+/** Leaves out stops that are gone, and a stop right after itself. */
+export const tidyStops = (stops: string[], known: Set<string>) => stops.filter((id) => known.has(id)).filter((id, i, all) => id !== all[i - 1])
+function readRoute(v: Route, points: Set<string>, members: Set<string>): Route | null {
+  const name = line(v.name, MOST.name)
+  if (!isId(v.id) || name === null || !Array.isArray(v.stops) || v.stops.length > MOST.stops || !Array.isArray(v.members)) return null
+  return { id: v.id, name, stops: tidyStops(v.stops, points), members: [...new Set(v.members)].filter((id) => members.has(id)) }
+}
 /** Every entry, or null when one is wrong, comes twice, or there are too many. */
 function readAll<T extends { id: string }>(v: unknown, most: number, read: (item: T) => T | null): T[] | null {
   if (!Array.isArray(v) || v.length > most) return null
@@ -81,6 +92,10 @@ export function readPlan(v: unknown): Plan | null {
   const known = new Set(sectors.map((s) => s.id))
   const members = readAll<Member>(p.members, MOST.members, (m) => readMember(m, known))
   if (!members) return null
+  // Plans from before there were routes have none.
+  const at = new Set(points.map((v) => v.id)), who = new Set(members.map((m) => m.id))
+  const routes = p.routes === undefined ? [] : readAll<Route>(p.routes, MOST.routes, (r) => readRoute(r, at, who))
+  if (!routes) return null
   let zone: Zone | null = null
   if (p.zone !== null) {
     const spot = p.zone && typeof p.zone === 'object' ? readSpot(p.zone) : null
@@ -92,10 +107,10 @@ export function readPlan(v: unknown): Plan | null {
     if (!SHAPES.includes(p.formation?.shape) || !isNumber(p.formation.spacingM, 1, 1e6)) return null
     formation = { shape: p.formation.shape, spacingM: p.formation.spacingM }
   }
-  return { id: p.id, name: name || 'Operation', briefing, startsAt: p.startsAt, members, points, sectors, zone, formation, savedAt: p.savedAt }
+  return { id: p.id, name: name || 'Operation', briefing, startsAt: p.startsAt, members, points, sectors, routes: routes.filter((r) => r.stops.length > 1), zone, formation, savedAt: p.savedAt }
 }
 
-export const writeFile = (plan: Plan) => JSON.stringify({ app: 'citizen-navigator', kind: 'operation', format: FORMAT, plan: readPlan(plan) }, null, 1)
+export const writeFile = (plan: Plan) => JSON.stringify({ app: 'citizen-navigator', kind: 'operation', format: plan.routes.length ? FORMAT : 1, plan: readPlan(plan) }, null, 1)
 /** The plan in a file, or what is wrong with the file. */
 export function readFile(text: string): Plan | string {
   if (text.length > MAX_FILE) return 'This file is too large to be an operation.'

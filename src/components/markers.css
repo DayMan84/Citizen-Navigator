@@ -44,6 +44,19 @@
 .op-tag.hazard::before { content:'⚠ ' }
 .op-tag[data-selected=true] { background:#154764; border-color:currentColor }
 .op-tag.friend { border-radius:10px; border-width:2px; max-width:200px }
+.op-tag.route { display:block; pointer-events:none; border-style:dashed; background:#041321c0; max-width:220px }
+.op-tag.route > span { display:inline-block; margin-right:4px }
+.op-route { display:flex; align-items:center; gap:6px }
+.op-route::before { content:''; flex:none; width:18px; height:3px; border-radius:2px; background:currentColor }
+.pins input + small { margin-top:5px }
+.pin-actions + small { margin-top:6px }
+.op-crew { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px }
+.op-crew button[aria-pressed=true]::before { content:'✓ ' }
+.route-draw { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:20; color:#6ee7a0 }
+.route-draw line { stroke:currentColor; stroke-width:2.5; stroke-dasharray:7 5 }
+.route-draw circle { fill:none; stroke:currentColor; stroke-width:2 }
+.route-draw text { fill:currentColor; font:600 12px var(--font-body,sans-serif); paint-order:stroke; stroke:#041321; stroke-width:4px }
+.route-draw.bad { color:#ff8f5a }
 .op-briefing { margin:0; white-space:pre-wrap; overflow-wrap:anywhere }
 .pins label > input[type=checkbox] { flex:0 0 auto; width:auto; margin-right:6px }
 .op-tag.friend > span { margin-right:4px }

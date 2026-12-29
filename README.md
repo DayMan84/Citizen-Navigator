@@ -277,10 +277,11 @@ Plan something with a group under **Operations → New operation**. Give it a na
 
 - **People:** add callsigns, roles (commander, scout, escort, miner, hauler, medic, surveyor) and tasks.
 - **Points:** right-click the map and choose **Add to** your operation for a rally point, destination, hazard or note.
+- **Routes:** hold `Shift` and drag with the left mouse button from one point on the map to another. Places on the map work as points too. Where you let go on empty ground or in space, you get a new destination. Drag on from the last stop to make the route longer, or press **Adding stops** first to start a separate one. `Esc` cancels. Click the callsigns under the route to assign as many people as you like.
 - **Survey sectors:** split a planet or moon into parts of exactly the same size, and give each to someone.
 - **Area and formation:** draw the area of the operation around a point on the map, and note how far apart ships should fly.
 
-**Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. The map marks their own sectors in green, and the app says when they come close to a point, enter their sector or leave the area.
+**Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. **Follow route** leads them along its stops. The map marks their own sectors and routes in green, and the app says when they come close to a point, enter their sector or leave the area.
 
 The file holds only what you see in the plan.
 

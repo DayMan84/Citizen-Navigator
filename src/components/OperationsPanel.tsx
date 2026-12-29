@@ -4,12 +4,13 @@ import { PanelSection } from '@/components/PanelSection'
 import { formatDistance, getBodies, getBody } from '@/data/stanton'
 import { systemName, type SystemId } from '@/data/systems'
 import {
-  addMember, assign, briefingText, change, changeMember, changePoint, clearSectors, deletePlan, divideWorld, exportPlan, goTo, iAm, importPlan, newPlan,
-  pointColor, removeMember, removePoint, routeAll, routeTo, settle, shareOut, showPlan, useMe, useOpenPlan, useOps,
+  addMember, assign, assignRoute, briefingText, callsign, change, changeMember, changePoint, changeRoute, clearSectors, deletePlan, divideWorld, drawOn, dropLastStop, exportPlan, followRoute, goTo, iAm, importPlan, newPlan,
+  pointColor, removeMember, removePoint, removeRoute, routeAll, routeTo, settle, shareOut, showPlan, useMe, useOpenPlan, useOps,
 } from '@/store/opsStore'
+import { routeColor } from '@/map/operation'
 import { useNavStore } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
-import { MOST, POINTS, ROLES, SHAPES, type Member, type Plan, type Point, type Role } from '../../server/ops'
+import { MOST, POINTS, ROLES, SHAPES, type Member, type Plan, type Point, type Role, type Route } from '../../server/ops'
 import './markers.css'
 
 /** `datetime-local` wants the player's own time, without a zone. */
@@ -96,6 +97,7 @@ function OpenPlan({ plan }: { plan: Plan }) {
       <MyPart plan={plan} />
       <People plan={plan} />
       <Points plan={plan} />
+      <Routes plan={plan} />
       <Sectors plan={plan} />
       <Area plan={plan} />
     </>
@@ -111,7 +113,7 @@ function GuestPlan({ plan }: { plan: Plan }) {
           {plan.startsAt && <small>Starts {new Date(plan.startsAt).toLocaleString()}</small>}
           {plan.briefing && <p className="op-briefing">{plan.briefing}</p>}
           {plan.formation && <small>Formation: {plan.formation.shape}, {formatDistance(plan.formation.spacingM)} apart</small>}
-          <small>The host changes the plan. Right-click the map to send a hazard, deposit or note to everyone.</small>
+          <small>The host changes the plan and draws the routes. Right-click the map to send a hazard, deposit or note to everyone.</small>
         </div>
       </PanelSection>
       <MyPart plan={plan} />
@@ -129,13 +131,35 @@ function GuestPlan({ plan }: { plan: Plan }) {
           </div>
         </PanelSection>
       )}
+      {plan.routes.length > 0 && (
+        <PanelSection title="Routes">
+          <div className="pins">
+            {plan.routes.map((r) => (
+              <article key={r.id}>
+                <RouteTitle plan={plan} route={r} />
+                <small>{stopNames(plan, r)}</small>
+                <small>{crewOf(plan, r) || 'Nobody is assigned yet'}</small>
+                <div className="pin-actions"><button type="button" onClick={() => followRoute(r)}>Follow route</button></div>
+              </article>
+            ))}
+          </div>
+        </PanelSection>
+      )}
     </>
   )
+}
+
+const stopNames = (plan: Plan, r: Route) => r.stops.map((id) => plan.points.find((p) => p.id === id)?.name || 'Unnamed').join(' → ')
+const crewOf = (plan: Plan, r: Route) => plan.members.filter((m) => r.members.includes(m.id)).map(callsign).join(', ')
+function RouteTitle({ plan, route }: { plan: Plan; route: Route }) {
+  const me = useMe()
+  return <strong className="op-route" style={{ color: routeColor(plan, route, me?.id) }}>{route.name || 'Route'}</strong>
 }
 
 function MyPart({ plan }: { plan: Plan }) {
   const me = useMe()
   const mine = plan.sectors.filter((s) => me?.sectors.includes(s.id))
+  const routes = plan.routes.filter((r) => me && r.members.includes(me.id))
   if (!plan.members.length) return null
   return (
     <PanelSection title="My part">
@@ -150,7 +174,11 @@ function MyPart({ plan }: { plan: Plan }) {
         {mine.map((s) => (
           <div key={s.id} className="pin-actions"><span>{s.name}</span><button type="button" onClick={() => goTo(s)}>Show</button><button type="button" onClick={() => routeTo(s)}>Route to</button></div>
         ))}
+        {routes.map((r) => (
+          <div key={r.id} className="pin-actions"><span>{r.name}: {stopNames(plan, r)}</span><button type="button" onClick={() => followRoute(r)}>Follow route</button></div>
+        ))}
         {me && !mine.length && plan.sectors.length > 0 && <small>No sector is assigned to you.</small>}
+        {me && !routes.length && plan.routes.length > 0 && <small>No route is assigned to you.</small>}
       </div>
     </PanelSection>
   )
@@ -201,6 +229,42 @@ function PointRow({ point: p }: { point: Point }) {
         <button type="button" onClick={() => routeTo(p)}>Route to</button>
         <button type="button" onClick={() => removePoint(p.id)}>Remove</button>
       </div>
+    </article>
+  )
+}
+
+function Routes({ plan }: { plan: Plan }) {
+  return (
+    <PanelSection title="Routes" hint="Hold Shift and drag with the left mouse button from one point on the map to another. Where there is no point yet, you get a new destination." actions={<span className="panel-count">{plan.routes.length}</span>}>
+      <div className="pins">
+        {plan.routes.map((r) => <RouteRow key={r.id} plan={plan} route={r} />)}
+      </div>
+    </PanelSection>
+  )
+}
+function RouteRow({ plan, route: r }: { plan: Plan; route: Route }) {
+  const drawing = useOps((s) => s.drawing === r.id)
+  const last = plan.points.find((p) => p.id === r.stops.at(-1))?.name
+  return (
+    <article>
+      <RouteTitle plan={plan} route={r} />
+      <input type="text" maxLength={MOST.name} aria-label="Name of the route" value={r.name} onChange={(e) => changeRoute(r.id, { name: e.target.value })} />
+      <small>{stopNames(plan, r)}</small>
+      {plan.members.length ? (
+        <div className="op-crew" role="group" aria-label={`Who flies ${r.name}`}>
+          {plan.members.map((m) => {
+            const on = r.members.includes(m.id)
+            return <button key={m.id} type="button" aria-pressed={on} onClick={() => assignRoute(r.id, m.id, !on)}>{callsign(m)}</button>
+          })}
+        </div>
+      ) : <small>Add people to assign them to this route.</small>}
+      <div className="pin-actions">
+        <button type="button" onClick={() => followRoute(r)}>Follow route</button>
+        <button type="button" aria-pressed={drawing} onClick={() => drawOn(drawing ? null : r.id)}>{drawing ? 'Adding stops' : 'Add stops'}</button>
+        <button type="button" onClick={() => dropLastStop(r.id)}>Remove last stop</button>
+        <button type="button" onClick={() => removeRoute(r.id)}>Remove route</button>
+      </div>
+      {drawing && <small>Shift and drag from {last} to add the next stop. Press “Adding stops” to start a separate route from there instead.</small>}
     </article>
   )
 }

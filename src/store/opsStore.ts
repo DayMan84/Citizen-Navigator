@@ -7,13 +7,13 @@ import { say } from '@/store/dangerStore'
 import type { SurfacePick } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
-import { MOST, POINTS, divide, inSector, middleOf, readFile, readPlan, writeFile, type Member, type Plan, type Point, type PointKind, type Sector } from '../../server/ops'
+import { MOST, POINTS, divide, inSector, middleOf, readFile, readPlan, tidyStops, writeFile, type Member, type Plan, type Point, type PointKind, type Route, type Sector } from '../../server/ops'
 import type { Km, Spot } from '../../server/rules'
 
 /** Planned group operations. Everything here stays on this computer until the player exports a file. */
 
 type Saved = { plans: Plan[]; /** The plan on the map. */ openId: string | null; /** Who the player is in each plan. */ me: Record<string, string> }
-type State = Saved & { /** A file for a plan that is here already. */ incoming: Plan | null; /** The host's plan, while in someone else's session. */ live: Plan | null }
+type State = Saved & { /** A file for a plan that is here already. */ incoming: Plan | null; /** The host's plan, while in someone else's session. */ live: Plan | null; /** The route that the next drag from its last stop goes on with. */ drawing: string | null }
 
 const KEY = 'sc-nav-operations-v1'
 /** Warn this close to a hazard. */
@@ -32,7 +32,7 @@ function load(): Saved {
     return { plans: [], openId: null, me: {} }
   }
 }
-export const useOps = create<State>(() => ({ ...load(), incoming: null, live: null }))
+export const useOps = create<State>(() => ({ ...load(), incoming: null, live: null, drawing: null }))
 const hint = (text: string) => useNavStore.getState().setHint(text)
 function save(patch: Partial<Saved>) {
   useOps.setState(patch)
@@ -46,7 +46,7 @@ export const meIn = (s: Saved, plan: Plan | null): Member | null => plan?.member
 export const useMe = () => useOps((s) => meIn(s, openPlan(s)))
 
 export function newPlan() {
-  const plan: Plan = { id: crypto.randomUUID(), name: 'New operation', briefing: '', startsAt: null, members: [], points: [], sectors: [], zone: null, formation: null, savedAt: Date.now() }
+  const plan: Plan = { id: crypto.randomUUID(), name: 'New operation', briefing: '', startsAt: null, members: [], points: [], sectors: [], routes: [], zone: null, formation: null, savedAt: Date.now() }
   save({ plans: [plan, ...useOps.getState().plans], openId: plan.id })
 }
 export const showPlan = (id: string | null) => save({ openId: id })
@@ -77,7 +77,10 @@ export function addMember() {
   change({ members: [...plan.members, { id: crypto.randomUUID(), callsign: '', role: plan.members.length ? 'Scout' : 'Commander', task: '', sectors: [] }] })
 }
 export const changeMember = (id: string, patch: Partial<Member>) => change({ members: openPlan()!.members.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
-export const removeMember = (id: string) => change({ members: openPlan()!.members.filter((m) => m.id !== id) })
+export const removeMember = (id: string) => change({
+  members: openPlan()!.members.filter((m) => m.id !== id),
+  routes: openPlan()!.routes.map((r) => ({ ...r, members: r.members.filter((m) => m !== id) })),
+})
 
 /** Where a right-click was: the ground under it, or the object itself. */
 export function spotAt(place: MapPlace, surface?: SurfacePick): Spot {
@@ -115,8 +118,67 @@ export function addPoint(kind: PointKind, spot: Spot, name = '') {
 export const changePoint = (id: string, patch: Partial<Point>) => change({ points: openPlan()!.points.map((p) => (p.id === id ? { ...p, ...patch } : p)) })
 export function removePoint(id: string) {
   dropTargets([id], [])
-  change({ points: openPlan()!.points.filter((p) => p.id !== id) })
+  const plan = openPlan()!, points = plan.points.filter((p) => p.id !== id), known = new Set(points.map((p) => p.id))
+  change({ points, routes: plan.routes.map((r) => ({ ...r, stops: tidyStops(r.stops, known) })).filter((r) => r.stops.length > 1) })
 }
+
+// ---------------------------------------------------------------- routes
+
+/** Where a drawn line starts or ends. A place without a name gets one. */
+export type RouteEnd = { spot: Spot; name: string }
+/** Connects two places with a route. Places that are not in the plan yet become destinations. */
+export function connect(from: RouteEnd, to: RouteEnd) {
+  const { live, drawing } = useOps.getState(), plan = openPlan()
+  if (!plan || live) return
+  const points = [...plan.points]
+  const idAt = ({ spot, name }: RouteEnd) => {
+    const here = points.find((p) => p.system === spot.system && p.body === spot.body && Math.hypot(...p.km.map((v, i) => v - spot.km[i])) < 0.001)
+    if (here) return here.id
+    const point: Point = { id: crypto.randomUUID(), kind: 'destination', name: (name || `Destination ${points.filter((p) => p.kind === 'destination').length + 1}`).slice(0, MOST.name), note: '', ...spot }
+    points.push(point)
+    return point.id
+  }
+  const a = idAt(from), b = idAt(to)
+  if (a === b) return
+  if (points.length > MOST.points) return hint(`An operation holds up to ${MOST.points} points`)
+  const nameOf = (id: string) => points.find((p) => p.id === id)!.name
+  const old = plan.routes.find((r) => r.id === drawing && r.stops.at(-1) === a)
+  if (old) {
+    if (old.stops.length >= MOST.stops) return hint(`A route holds up to ${MOST.stops} stops`)
+    change({ points, routes: plan.routes.map((r) => (r === old ? { ...r, stops: [...r.stops, b] } : r)) })
+    return hint(`${old.name} goes on to ${nameOf(b)}`)
+  }
+  if (plan.routes.length >= MOST.routes) return hint(`An operation holds up to ${MOST.routes} routes`)
+  let n = plan.routes.length + 1
+  while (plan.routes.some((r) => r.name === `Route ${n}`)) n++
+  const route: Route = { id: crypto.randomUUID(), name: `Route ${n}`, stops: [a, b], members: [] }
+  change({ points, routes: [...plan.routes, route] })
+  drawOn(route.id)
+  hint(`${route.name}: ${nameOf(a)} to ${nameOf(b)}`)
+}
+/** Which route the next drag adds stops to. */
+export const drawOn = (id: string | null) => useOps.setState({ drawing: id })
+export const changeRoute = (id: string, patch: Partial<Route>) => change({ routes: openPlan()!.routes.map((r) => (r.id === id ? { ...r, ...patch } : r)) })
+export const removeRoute = (id: string) => change({ routes: openPlan()!.routes.filter((r) => r.id !== id) })
+/** Takes the last stop off a route. The point stays in the plan, and one stop is no route. */
+export function dropLastStop(id: string) {
+  const route = openPlan()!.routes.find((r) => r.id === id)!
+  if (route.stops.length > 2) changeRoute(id, { stops: route.stops.slice(0, -1) })
+  else removeRoute(id)
+}
+/** Puts a member on a route or takes them off it. Any number of members can share one. */
+export function assignRoute(id: string, memberId: string, on: boolean) {
+  const route = openPlan()!.routes.find((r) => r.id === id)!
+  changeRoute(id, { members: [...route.members.filter((m) => m !== memberId), ...(on ? [memberId] : [])] })
+}
+export const callsign = (m: Member) => m.callsign || m.role
+/** Follows a route of the plan, from its first stop. */
+export function followRoute(route: Route) {
+  const points = openPlan()!.points, stops = route.stops.map((id) => points.find((p) => p.id === id)!)
+  if (!stops.every((p) => inThisSystem(p.system))) return
+  useNavStore.getState().setRouteFromPlaces(stops.flatMap((p) => getBody(MARK + p.id) ?? []))
+}
+
 export function setZone(spot: Spot, radiusKm?: number) {
   change({ zone: { ...spot, radiusKm: radiusKm ?? openPlan()?.zone?.radiusKm ?? (spot.body ? 50 : 1000) } })
 }
@@ -255,13 +317,14 @@ const placeName = (spot: Pick<Spot, 'body' | 'system'>) => (spot.body ? getBody(
 /** The plan as text, to paste into a chat. */
 export function briefingText(plan: Plan): string {
   const list = (title: string, rows: string[]) => (rows.length ? ['', title, ...rows.map((r) => `- ${r}`)] : [])
-  const names = new Map(plan.sectors.map((s) => [s.id, s.name]))
+  const names = new Map([...plan.sectors, ...plan.points].map((s) => [s.id, s.name]))
   return [
     `OPERATION: ${plan.name}`,
     ...(plan.startsAt ? [`Starts: ${new Date(plan.startsAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`] : []),
     ...(plan.briefing ? ['', plan.briefing] : []),
     ...list('People', plan.members.map((m) => [`${m.callsign || 'Open place'}, ${m.role}`, m.task, m.sectors.map((id) => names.get(id)).join(', ')].filter(Boolean).join(' · '))),
     ...(Object.keys(POINTS) as PointKind[]).flatMap((kind) => list(`${POINTS[kind]}s`, plan.points.filter((p) => p.kind === kind).map((p) => [`${p.name} (${placeName(p)})`, p.note].filter(Boolean).join(' · ')))),
+    ...list('Routes', plan.routes.map((r) => [`${r.name}: ${r.stops.map((id) => names.get(id)).join(', ')}`, plan.members.filter((m) => r.members.includes(m.id)).map(callsign).join(', ')].filter(Boolean).join(' · '))),
     ...(plan.zone ? ['', `Operational area: ${plan.zone.radiusKm} km around a point ${plan.zone.body ? `on ${placeName(plan.zone)}` : 'in space'}`] : []),
     ...(plan.formation ? ['', `Formation: ${plan.formation.shape}, ${formatDistance(plan.formation.spacingM)} apart`] : []),
   ].join('\n')
