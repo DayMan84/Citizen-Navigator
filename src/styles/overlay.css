@@ -2201,6 +2201,8 @@ body,
 }
 
 .ovl-toggle {
+  /* Holds the hidden checkbox, or a click on a switch far down a panel scrolls the whole map. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
