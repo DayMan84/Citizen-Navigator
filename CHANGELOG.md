@@ -13,6 +13,7 @@
 - **Expeditions:** a new tab to write adventures with stages, clues, photos, choices and endings, and hand them out as files. Players open one stage after the other, and hidden places stay hidden until they get there. **The Lost Surveyor** on Daymar is an example to try.
 - **Goals:** the journal's own lists of objectives have this name now, so they are not mixed up with expeditions.
 - **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
+- **Force feedback test:** under **Settings → Telemetry → Recordings & history**, to find out whether the game's force feedback can tell pitch and roll. The app shows neither.
 - **Tabs in a small window:** they now take a second row when there is no room for all of them.
 
 **Fixed**

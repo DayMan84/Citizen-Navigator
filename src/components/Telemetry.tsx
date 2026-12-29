@@ -1,4 +1,5 @@
 import { FlightLab } from './FlightLab'
+import { FeedbackTest } from './FeedbackTest'
 import { ShipProfiles } from './ShipProfiles'
 import { groundHeight } from '@/nav/terrainMatch'
 import { useState } from 'react'
@@ -94,6 +95,7 @@ export function TelemetryPanel() {
       <PanelSection title="Recordings & history">
         <div className="sc-feed">
           <FlightLab live={!!f} />
+          <FeedbackTest frame={f} />
           <details><summary>Local fixes ({t.history.length}/100)</summary>
             <small>Last 100 clipboard fixes during telemetry sessions. Never restored as live positions.</small>
             <button onClick={t.clear}>Clear history</button>

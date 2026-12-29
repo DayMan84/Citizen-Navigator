@@ -29,10 +29,10 @@ export function recordSample(system: SystemId, f: Frame, player: PlayerFix | nul
   const lab = useLab.getState()
   if (!lab.recording) return
   if (system !== lab.system) return stopRecording()
-  const {at,gameAt,sequence,actor,locations,flight,qt,reset,ship} = f
+  const {at,gameAt,sequence,actor,locations,flight,qt,reset,ship,feedback} = f
   const fix = player && (player.source === 'clipboard' || player.source === 'manual') ?
     {x:player.x,y:player.y,z:player.z,source:player.source,at:player.at} : undefined
-  samples.push({frame:{at,gameAt,sequence,actor,locations,flight,qt,reset,ship} as Frame,fix})
+  samples.push({frame:{at,gameAt,sequence,actor,locations,flight,qt,reset,ship,feedback} as Frame,fix})
   if (samples.length >= limit) stopRecording()
   else if (samples.length % 20 === 0) useLab.setState({count:samples.length})
 }

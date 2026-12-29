@@ -7,6 +7,7 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
+import { recordFeedback } from '@/nav/feedbackTest'
 import { logFrame } from '@/store/flightLog'
 import { learnFrame, stopLearning } from '@/store/shipStore'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
@@ -136,6 +137,7 @@ export function useTelemetryBridge() {
       else if (useLab.getState().recording) stopRecording()
       const result = tracker.update(f, player, target)
       learnFrame(f)
+      recordFeedback(f)
       if (mapped) logFrame(sys.systemId, f, result, player)
       const overlay = useOverlayStore.getState()
       if (mapped && overlay.followPlayer) {
