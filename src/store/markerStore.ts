@@ -40,7 +40,7 @@ function load() {
 
 export const useMarkers = create<State>(() => ({ ...load(), draft: null }))
 const system = () => useSystemStore.getState().systemId
-registerPersonalLookup(id => useMarkers.getState().pins.find(p => p.id === id && p.system === system()))
+registerPersonalLookup('pin:', id => useMarkers.getState().pins.find(p => p.id === id && p.system === system()))
 
 /** How long a new weather sighting counts for. Weather moves, so it should not linger. */
 export const WEATHER_MINUTES = 60

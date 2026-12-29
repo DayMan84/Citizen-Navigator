@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
+
 ## 0.3.0 (2026-12-29)
 
 **New**

@@ -27,6 +27,7 @@ import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
 import { DangerGround } from '@/map/dangerZones'
+import { OperationGround } from '@/map/operation'
 import { CardDanger, useCancellable, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
@@ -276,6 +277,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
+      <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       {sun && <NightShade sun={sun} />}
     </>
   )
