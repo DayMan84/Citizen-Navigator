@@ -467,6 +467,8 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.reportGriefing, () => sendCommand('report-griefing'))
   bind(settings.hotkeys.areaActive, () => sendCommand('area-active'))
   bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
+  bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
+  bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {

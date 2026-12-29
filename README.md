@@ -19,7 +19,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Finds ores** with a [heat map of what players found](#ore-finds).
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been.
-- **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations) and [painted ground](#survey-mode).
+- **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
 ## Get started
 
@@ -342,6 +342,30 @@ The place is checked before anyone else sees it. Once it is approved, it appears
 
 On a world where the app does not know yet how it turns, such as Nyx I, a place you measured with `/showlocation` has to wait until it does.
 
+### Caves and interiors
+
+![A made-up cave with two levels, its breadcrumbs and the way back](docs/images/cave.jpg)
+
+The map ends at a cave's entrance. Under **Caves** you can draw the inside yourself: passages, tunnels, crawlspaces, climbs and shafts on as many levels as you need, with entrances, exits, intersections and hazards. You can also right-click a cave or building on the map and choose **Map the inside**. These maps stay on your computer.
+
+- **Breadcrumbs:** in the game, press `Ctrl+Alt+B` at each spot you want to remember, and `Ctrl+Alt+V` each time you go back one. The next breadcrumb after that starts a new branch. The app only knows where you are from these presses, so it can't follow you by itself.
+- **Way back:** the steps to the nearest way out, with the distances, turns and hazards you recorded. Mark a drop as **One way only** and it never leads you back up it. The route diagram shows every branch.
+- **Measurements:** give a passage a distance, a direction and how far it goes up or down. You can also enter the direction as a turn, such as 3 o'clock, from the way you came in.
+- **Sketches and photos:** draw walls and water by hand, put a sketch or screenshot under the map to draw over, and add photos to a point. Set a picture's size from two spots you know the distance between.
+- **Side view** shows the shafts and how deep each point is.
+
+Every point shows how sure it is, by its shape as well as its color:
+
+| Mark | Meaning |
+| --- | --- |
+| **Confirmed**, green diamond | You used `/showlocation` there, or it is an entrance the map has a position for |
+| **Measured**, blue, solid line | Worked out from the distances and directions you entered, with a guess of how far off it may be |
+| **Sketched**, yellow, dashed line | Drawn by hand, only roughly right |
+
+A point only becomes measured when an unbroken chain of measurements leads to it. If you measured a way round that does not meet, the app says by how much. Two confirmed points show where north is on your map.
+
+**Save as a file to share** gives other players your map with its confirmed positions, but never the spot you are at. Your pictures are left out unless you choose to add them.
+
 ### Survey mode
 
 ![A flat map of part of Daymar with a painted ridge, crater, river and scrubland](docs/images/survey.jpg)
@@ -404,6 +428,8 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+G` | Report griefing where you are |
 | `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Answer whether an attack is still going on |
 | `Ctrl+Alt+N` | Cancel the report or ore find you just made |
+| `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
+| `Ctrl+Alt+V` | Go back one breadcrumb |
 
 Change them under **Settings → Hotkeys**.
 

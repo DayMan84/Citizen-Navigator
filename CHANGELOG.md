@@ -1,5 +1,17 @@
 # Changes
 
+## Not released yet
+
+**New**
+
+- **Maps of caves and interiors:** draw passages, shafts, levels and hazards under **Caves**, from your own measurements, sketches and photos.
+- **Breadcrumbs:** press `Ctrl+Alt+B` as you walk through a cave and `Ctrl+Alt+V` when you go back one. The app draws every branch and lists the steps to the way out.
+- **Confirmed, measured or sketched:** each point shows whether its position came from `/showlocation`, from your measurements or from a drawing.
+
+**Good to know**
+
+- The cave maps have not been tried in the game yet.
+
 ## 0.6.0 (2026-12-29)
 
 **New**

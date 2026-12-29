@@ -57,13 +57,16 @@ import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
 import { ReplayView, useReplaying } from '@/replay/ReplayView'
 import { ReplayLibrary } from '@/replay/ReplayLibrary'
+import { CavesPanel } from '@/components/CavesPanel'
+import { CaveView } from '@/components/CaveView'
+import { startCaves, useCaves } from '@/store/caveStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'caves' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -115,6 +118,7 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(startCaves, [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const focusRequest = useNavStore((s) => s.focusRequest)
@@ -142,6 +146,9 @@ export default function App() {
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
   const replaying = useReplaying()
+  const caving = useCaves((s) => s.openId !== null)
+  // Both lie over the map, so its own controls have nothing to work on.
+  const covered = surveying || caving
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -191,24 +198,25 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying || replaying} />
+            <StantonMap paused={inGame || surveying || replaying || caving} />
           </ErrorBoundary>
-          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
-          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame} /></ErrorBoundary>}
-          {interactive && <SurveySwitch />}
-          {showBackground && !surveying && <div className="map-vignette" />}
-          {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame || caving} /></ErrorBoundary>}
+          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame || caving} /></ErrorBoundary>}
+          {caving && <ErrorBoundary label="Cave map"><CaveView paused={inGame} /></ErrorBoundary>}
+          {interactive && !caving && <SurveySwitch />}
+          {showBackground && !covered && <div className="map-vignette" />}
+          {!covered && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
           {!chrome && <BareToolbar />}
-          {chrome && interactive && !surveying && <MapToolbar />}
+          {chrome && interactive && !covered && <MapToolbar />}
           {interactive && <MapContextMenu />}
-          {interactive && tab !== 'display' && <OreLegend />}
-          {interactive && !surveying && <FogLegend />}
+          {interactive && !caving && tab !== 'display' && <OreLegend />}
+          {interactive && !covered && <FogLegend />}
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
-          {showNavHud && <NavHud />}
+          {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
-          {interactive && !surveying && canEnterOrbit && (
+          {interactive && !covered && canEnterOrbit && (
             <button
               type="button"
               className="map-system-btn"
@@ -217,12 +225,12 @@ export default function App() {
               Fly to
             </button>
           )}
-          {interactive && !surveying && inLocalView && (
+          {interactive && !covered && inLocalView && (
             <button type="button" className="map-system-btn" onClick={() => clearFocus()}>
               System view
             </button>
           )}
-          {chrome && !surveying && (
+          {chrome && !covered && (
             <div className="map-hint">
               {inLocalView
                 ? 'Scroll to zoom · drag to orbit · System view returns to the star'
@@ -262,6 +270,11 @@ export default function App() {
               <ReplayLibrary />
             </FloatingPanel>
           )}
+          {chrome && tab === 'caves' && !caving && (
+            <FloatingPanel title="Caves and interiors" storageKey="sc-nav-caves-panel" onClose={() => setTab('search')}>
+              <CavesPanel />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'display' && (
             <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
               <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
@@ -299,6 +312,7 @@ export default function App() {
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
                     ['journal', 'JOURNAL'],
+                    ['caves', 'CAVES'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const

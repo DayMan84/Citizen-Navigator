@@ -224,6 +224,8 @@ type HotkeyId =
   | 'reportGriefing'
   | 'areaActive'
   | 'areaQuiet'
+  | 'caveCrumb'
+  | 'caveBack'
   | 'toggleAlwaysOnTop'
   | 'showLocation'
 
@@ -243,6 +245,8 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   reportGriefing: 'Report griefing here',
   areaActive: 'Reported area: still there / take the safer route',
   areaQuiet: 'Reported area: not there / cancel a report / keep the route',
+  caveCrumb: 'Drop a breadcrumb in a cave',
+  caveBack: 'Back at the breadcrumb before',
   showLocation: 'Send /showlocation once',
 }
 
@@ -251,6 +255,7 @@ const HOTKEY_GROUPS: [string, HotkeyId[]][] = [
   ['Window', ['toggleVisible', 'toggleAlwaysOnTop', 'toggleInteractive', 'toggleChrome', 'toggleBackground']],
   ['Ore finds', ['logOre', 'nextOre']],
   ['Navigation and mini map', ['toggleFollow', 'showLocation', 'miniZoomIn', 'miniZoomOut', 'miniZoomReset']],
+  ['Caves and interiors', ['caveCrumb', 'caveBack']],
   ['PvP and griefing', REPORT_KEYS],
 ]
 
