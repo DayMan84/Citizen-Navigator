@@ -15,6 +15,7 @@ import { useDiscovered } from '@/map/known'
 import { markDiscovered } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
 import { spotOfPlace, spotOfSurface, useGuide, writeAbout } from '@/store/guideStore'
+import { hostOf, planHere } from '@/photo/photoStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 
 /** Right-click menu for any map object: route start/destination, bookmarks, measuring, focus. */
@@ -111,6 +112,11 @@ export function MapContextMenu() {
       {place.kind !== 'star' && !wanted && !place.id.startsWith('pin:') && (
         <button type="button" title="Writes down what you found, with photos if you like. It stays on this computer." onClick={run(() => writeAbout(place, menu.surface))}>
           Describe in my field guide
+        </button>
+      )}
+      {(menu.surface || hostOf(place)) && (
+        <button type="button" title="Golden hour, sunsets and worlds in the sky, seen from here" onClick={() => planHere(place, menu.surface)}>
+          Plan a photo here
         </button>
       )}
       <OperationItems place={place} surface={menu.surface} open={adding} onOpen={setAdding} run={run} />

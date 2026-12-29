@@ -12,7 +12,7 @@ const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
  */
 const LIGHT_OFFSET: Record<string, Vec3> = { 'stanton-star': [136_049_870, 1_294_427_400, 2_923_345_368] }
 /** Worlds whose published rotation data disagree by more than a few degrees. */
-const UNSURE = new Set(['yela', 'adir', 'vuur'])
+export const UNSURE = new Set(['yela', 'adir', 'vuur'])
 /** The sun is this far below the horizon when it is fully dark. */
 const TWILIGHT_DEG = 6
 /** How far ahead to look for a change of light. */

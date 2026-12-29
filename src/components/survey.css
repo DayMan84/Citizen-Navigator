@@ -50,11 +50,11 @@
 .survey-decision { display:grid; gap:7px; padding:8px; border:1px solid #345268 }
 @media (prefers-reduced-motion:reduce) { .survey-switch i::after { transition:none } }
 .survey-tools.two { grid-template-columns:repeat(2,minmax(0,1fr)) }
-.photo-marks { display:grid; gap:4px; margin:0; padding:0; list-style:none }
-.photo-marks li { display:flex; gap:4px }
-.photo-marks li button:first-child { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere }
-.photo-marks small { display:block }
-.photo-marks .wrong small { color:#ffb45c }
+.photo-landmarks { display:grid; gap:4px; margin:0; padding:0; list-style:none }
+.photo-landmarks li { display:flex; gap:4px }
+.photo-landmarks li button:first-child { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere }
+.photo-landmarks small { display:block }
+.photo-landmarks .wrong small { color:#ffb45c }
 .photo-fit b { color:#ffd27a }
 .photo-fit.good b { color:#7ff0b0 }
 .photo-fit.poor b { color:#ff9c8a }

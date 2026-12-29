@@ -121,7 +121,8 @@ export function clearFadedWeather() { return persist(useMarkers.getState().pins.
 
 export function markPlace(place: MapPlace) {
   const now = Date.now()
-  const draft = makePin(currentGlobalPosition(place,now), now, 'Map location', place.name)
+  // A copy of a position from telemetry stays one, so that it can't get into anything for other players.
+  const draft = makePin(currentGlobalPosition(place,now), now, fromTelemetry(place) ? (place as Pin).source : 'Map location', place.name)
   draft.anchorId = place.id
   // Keep the catalog's own frame. Rebuilding it from XYZ could pick a neighboring body.
   const host = place.containerId ? getBody(place.containerId) : undefined

@@ -99,6 +99,14 @@ test('a marker on any mapped place is drawn and routed exactly there',()=>{
   }
   m.editMarker(null)
 })
+test('a marker on an estimated position stays known as one from telemetry',()=>{
+  const place = m.getBody('hurston__lorville')
+  m.markPlace({...place,id:'pin:guide:1:2',source:'Estimated · field guide'})
+  assert.equal(m.fromTelemetry(m.useMarkers.getState().draft),true)
+  m.markPlace(place)
+  assert.equal(m.useMarkers.getState().draft.source,'Map location')
+  m.editMarker(null)
+})
 test('surface markers rotate and stay in range while space markers retain XYZ',()=>{
   const pos = m.localKmToGlobal([world.radiusKm,0,0],world,at)
   const pin = m.makePin(pos,at,'test','Camp')

@@ -620,18 +620,21 @@ function BodyLabel({
   return (
     <Billboard follow>
       <group ref={group}>
-        <Text
-          fontSize={LABEL_BASE}
-          color={color ?? labelColor}
-          anchorX="left"
-          anchorY="middle"
-          outlineWidth={LABEL_BASE * 0.045}
-          outlineColor="#000000"
-          depthOffset={-2}
-          raycast={() => undefined}
-        >
-          {text}
-        </Text>
+        {/* The font comes from the internet. Without it only this name is missing, not the whole map. */}
+        <Suspense fallback={null}>
+          <Text
+            fontSize={LABEL_BASE}
+            color={color ?? labelColor}
+            anchorX="left"
+            anchorY="middle"
+            outlineWidth={LABEL_BASE * 0.045}
+            outlineColor="#000000"
+            depthOffset={-2}
+            raycast={() => undefined}
+          >
+            {text}
+          </Text>
+        </Suspense>
       </group>
     </Billboard>
   )

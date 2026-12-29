@@ -64,6 +64,9 @@ import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import { CavesPanel } from '@/components/CavesPanel'
 import { CaveView } from '@/components/CaveView'
 import { startCaves, useCaves } from '@/store/caveStore'
+import { PhotoView } from '@/photo/PhotoView'
+import { PhotoLibrary } from '@/photo/PhotoLibrary'
+import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
@@ -154,6 +157,7 @@ export default function App() {
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
   const replaying = useReplaying()
+  const planning = usePhoto((s) => s.open !== null)
   const caving = useCaves((s) => s.openId !== null)
   // Both lie over the map, so its own controls have nothing to work on.
   const covered = surveying || caving
@@ -206,10 +210,11 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying || replaying || caving} />
+            <StantonMap paused={inGame || surveying || replaying || planning || caving} />
           </ErrorBoundary>
           {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame || caving} /></ErrorBoundary>}
           {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame || caving} /></ErrorBoundary>}
+          {planning && <ErrorBoundary label="Photo planner"><PhotoView paused={inGame || caving} /></ErrorBoundary>}
           {caving && <ErrorBoundary label="Cave map"><CaveView paused={inGame} /></ErrorBoundary>}
           {interactive && !caving && <SurveySwitch />}
           {showBackground && !covered && <div className="map-vignette" />}
@@ -281,6 +286,7 @@ export default function App() {
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
               <ReplayLibrary />
+              <PhotoLibrary />
             </FloatingPanel>
           )}
           {chrome && tab === 'guide' && (

@@ -20,6 +20,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
 - **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
+- **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
 ## Get started
@@ -374,6 +375,20 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 ![The recap of a flight arriving at Hurston](docs/images/replay-recap.jpg)
 
 Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where the recording paused, for example because the game or the app was closed, the timeline and graphs are hatched and say for how long. Playback skips most of a pause. Quantum travel is purple in the graphs, because speed and height mean little there. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
+
+### Photo planner
+
+![The photo planner on Daymar: the light on the globe, the view with the sun behind a mountain, and the time slider](docs/images/photo-planner.jpg)
+
+Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photo plans → New plan**.
+
+- **Time slider:** drag it, or press play, and watch the light move over the globe. Golden and blue hour are colored.
+- **Where to stand:** choose a subject, and the app finds places with the sun behind it, beside it or behind you. Give its height to time the sun at the top.
+- **View from the camera:** shows the sun, the planets and moons, and your subject. Drag it to turn. Directions and sizes are true, but colors are not.
+- **In the sky:** when planets and moons rise and set, and when they or the sun line up with your view.
+- **Save plan** keeps the place, the direction and when to be there. The list shows when the light returns next. Plans stay on your computer.
+
+The planner lists what is not certain. It has no terrain heights, so hills can hide the sun sooner than it says. On the map the worlds turn but don't move around their star, so the same sky returns every turn. For Nyx I it can't give clock times, and for Nyx II, Nyx III, Delamar and Fuego it predicts nothing, because their rotation is not known. The times have not been checked in the game yet.
 
 ## Adding to the map
 

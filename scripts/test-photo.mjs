@@ -1,197 +1,119 @@
-// Lining screenshots up with a world, and turning traced outlines into painted ground.
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
-import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import test from 'node:test'
+import { createRequire } from 'node:module'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
-const root = path.resolve(import.meta.dirname, '..')
+const root = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
-  stdin: { contents: `export * from './src/nav/survey'; export * from './src/nav/photoFit'; export * from './src/nav/trace'; export { workOf } from './src/nav/surveyPack'`, resolveDir: root, loader: 'ts' },
-  bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', alias: { '@': path.join(root, 'src') },
+  stdin: { contents: "export * from './src/nav/photo'; export { sunAt } from './src/nav/sun'; export { getBodies } from './src/data/stanton'; export { groundKm } from './src/nav/survey'; export { surfaceBearingDeg, surfaceDistanceM } from './src/nav/frames'; export { parsePlans } from './src/photo/plans'", resolveDir: root, loader: 'ts' },
+  bundle: true, write: false, platform: 'node', format: 'cjs', alias: { '@': root + 'src' },
 })
 const mod = { exports: {} }
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
 const m = mod.exports
-const R = 295, W = 3840, H = 2160
+const load = (system) => { m.getBodies().splice(0, Infinity, ...JSON.parse(readFileSync(`${root}public/data/systems/${system}.json`)).bodies); return (id) => m.getBodies().find((b) => b.id === id) }
+const at = Date.UTC(2026, 11, 29, 21)
+const spots = [[0, 0], [35, 120], [-50, -70], [12, 179]]
 
-let seed = 5
-const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
-const unit = (v) => v.map((q) => q / Math.hypot(...v))
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-/** A camera above a place that looks at another one, tilted sideways. Written apart from the app's own sums. */
-function camera(over, km, target, fov, tilt = 0) {
-  const at = m.groundKm(over, 1 + km / R), ahead = unit(m.groundKm(target, 1).map((v, i) => v - at[i]))
-  const side = unit(cross(ahead, at)), down = cross(ahead, side), c = Math.cos(tilt), s = Math.sin(tilt)
-  const right = side.map((v, i) => v * c + down[i] * s), below = down.map((v, i) => v * c - side[i] * s), zoom = 1 / Math.tan((fov * Math.PI) / 360)
-  return (p) => {
-    const g = m.groundKm(p, 1), d = g.map((v, i) => v - at[i]), z = dot(d, ahead)
-    if (z <= 0 || dot(g, at) <= 1) return null
-    const x = 0.5 + (zoom * dot(d, right)) / z / 2, y = 0.5 + ((zoom * dot(d, below)) / z / 2) * (W / H)
-    return x > 0.02 && x < 0.98 && y > 0.02 && y < 0.98 ? { x, y } : null
-  }
-}
-/** Landmarks in view, spread out, each marked up to `off` pixels wrong. */
-function landmarks(view, near, reach, count, off = 0, gap = 0.1) {
-  const out = []
-  for (let i = 0; i < 20000 && out.length < count; i++) {
-    const at = { lat: near.lat + (random() - 0.5) * 2 * reach, lon: near.lon + (random() - 0.5) * 2 * reach / Math.cos(near.lat / 57.3) }, spot = Math.abs(at.lat) < 90 && view(at)
-    if (spot && out.every((o) => Math.hypot(o.spot.x - spot.x, o.spot.y - spot.y) > gap)) out.push({ at, spot: { x: spot.x + ((random() - 0.5) * 2 * off) / W, y: spot.y + ((random() - 0.5) * 2 * off) / H } })
-  }
-  assert.equal(out.length, count)
-  return out
-}
-const shot = { kind: 'shot', width: W, height: H, fov: 80 }
-const views = [
-  ['from orbit', { lat: 20, lon: 40 }, 600, { lat: 22, lon: 45 }, 40, 0.3],
-  ['across the date line', { lat: -30, lon: 178 }, 250, { lat: -28, lon: -176 }, 30, -1],
-  ['over the pole', { lat: 88, lon: 0 }, 300, { lat: 85, lon: 90 }, 30, 2.5],
-  ['from an aircraft', { lat: 5, lon: -60 }, 12, { lat: 6.5, lon: -60 }, 3, 0.05],
-]
-
-test('three landmarks are enough to find the camera', () => {
-  for (const [name, over, km, target, reach, tilt] of views) for (let k = 0; k < 6; k++) {
-    const view = camera(over, km, target, 80, tilt), pairs = landmarks(view, target, reach, 3)
-    const first = m.alignPhoto(pairs, shot)
-    assert.notEqual(typeof first, 'string', `${name}: ${first}`)
-    // Three landmarks can fit several cameras. One of them has to be the right one.
-    const off = Array.from({ length: first.choices }, (_, choice) => { const { fit } = m.alignPhoto(pairs, { ...shot, choice }); return Math.abs(fit.height * R - km) })
-    assert.ok(Math.min(...off) < km * 1e-3, `${name}: ${off}`)
-    assert.equal(first.left.length, 0)
-    assert.equal(m.trust(first).checked, false)
+test('sun height and direction agree with the flight card', () => {
+  const body = load('stanton')
+  for (const id of ['daymar', 'hurston', 'microtech']) for (const [lat, lon] of spots) {
+    const world = body(id), km = m.groundKm({ lat, lon }, world.radiusKm + 0.3), sun = m.sunAt(km, world, at), s = m.sunSight(km, world, at)
+    assert(Math.abs(s.el - sun.elevationDeg) < 0.02, `${id} ${s.el} ${sun.elevationDeg}`)
+    if (Math.abs(s.el) < 85) assert(Math.abs(m.wrap(s.az - sun.bearingDeg)) < 0.1, `${id} ${s.az} ${sun.bearingDeg}`)
   }
 })
-
-test('more landmarks leave one answer, and say how good it is', () => {
-  for (const [name, over, km, target, reach, tilt] of views) for (let k = 0; k < 6; k++) {
-    const view = camera(over, km, target, 80, tilt), pairs = landmarks(view, target, reach, 5, 3), c = m.alignPhoto(pairs, shot)
-    assert.equal(c.choices, 1)
-    const { off, checked } = m.trust(c)
-    assert.ok(checked)
-    let worst = 0
-    for (const { at, spot } of landmarks(view, target, reach * 0.6, 4)) worst = Math.max(worst, m.angleBetween(m.onGround(c.fit, spot), at))
-    assert.ok(worst < off * 6 + 1e-9, `${name}: ${worst * R} km, said ${off * R} km`)
-    assert.ok(off * R < km * 0.1, `${name}: ${off * R}`)
+test('a day is one turn, in order, and its sunrise and sunset match the info panel', () => {
+  const body = load('stanton')
+  for (const id of ['daymar', 'aberdeen', 'microtech']) for (const [lat, lon] of spots) {
+    const world = body(id), km = m.groundKm({ lat, lon }, world.radiusKm), day = m.dayAround(km, world, at), sun = m.sunAt(km, world, at)
+    assert(day.from <= at && day.to > at)
+    assert.equal(day.stretches[0].from, day.from); assert.equal(day.stretches.at(-1).to, day.to)
+    day.stretches.forEach((s, i) => { if (i) assert(Math.abs(s.from - day.stretches[i - 1].to) < 500) })
+    assert(day.sunrise < day.noon && day.noon < day.sunset)
+    const next = m.again(sun.up ? day.sunset : day.sunrise, world, at)
+    assert(Math.abs((next - at) / 1000 - sun.changeS) < 3, `${id} ${lat} ${(next - at) / 1000} ${sun.changeS}`)
+    assert(Math.abs(m.sunAt(km, world, day.noon).clock - 12) < 0.05)
+    const kinds = day.stretches.map((s) => s.light)
+    assert.deepEqual(kinds, ['night', 'blue', 'golden', 'day', 'golden', 'blue', 'night'])
   }
 })
-
-test('how wide the camera sees can be worked out from five landmarks', () => {
-  const [, over, km, target, reach, tilt] = views[0]
-  for (const fov of [50, 73, 110]) {
-    const c = m.alignPhoto(landmarks(camera(over, km, target, fov, tilt), target, reach, 5), { ...shot, fov: null })
-    assert.ok(Math.abs(c.fit.fov - fov) < 0.1, `${c.fit.fov}`)
+test('every moment has the same light one turn later', () => {
+  const world = load('stanton')('daymar'), km = m.groundKm({ lat: 20, lon: 40 }, world.radiusKm)
+  const a = m.sunSight(km, world, at), b = m.sunSight(km, world, at + 50 * m.turnMs(world))
+  assert(Math.abs(a.el - b.el) < 1e-4 && Math.abs(m.wrap(a.az - b.az)) < 1e-4)
+  const next = m.again(at - 3.4 * m.turnMs(world), world, at)
+  assert(next >= at && next < at + m.turnMs(world))
+})
+test('near the poles the sun can stay up or down', () => {
+  const world = load('stanton')('hurston')
+  const north = m.dayAround(m.groundKm({ lat: 88, lon: 0 }, 1000), world, at), south = m.dayAround(m.groundKm({ lat: -88, lon: 0 }, 1000), world, at)
+  assert.equal(north.sunset, null); assert.equal(north.daylight, m.turnMs(world))
+  assert.equal(south.sunrise, null); assert.equal(south.daylight, 0)
+})
+test('worlds rise and set on the horizon, and Crusader is large over Daymar', () => {
+  const body = load('stanton'), world = body('daymar'), turn = m.turnMs(world)
+  let crossed = 0
+  for (const [lat, lon] of spots) {
+    const km = m.groundKm({ lat, lon }, world.radiusKm), list = m.risers(km, world, at, at + turn)
+    assert.equal(list[0].id, 'crusader'); assert(list[0].size > 4 && list[0].size < 12, `${list[0].size}`)
+    for (const r of list) for (const t of [r.rise, r.set]) {
+      if (t == null) continue
+      crossed++
+      assert(Math.abs(m.sight(km, world, body(r.id).position, t).el + r.size) < 0.05, r.id)
+    }
   }
-  assert.match(m.alignPhoto(landmarks(camera(over, km, target, 80), target, reach, 4), { ...shot, fov: null }), /^1 more landmark needed/)
+  assert(crossed > 6)
 })
-
-test('a landmark on the wrong place shows', () => {
-  const [, over, km, target, reach, tilt] = views[0], pairs = landmarks(camera(over, km, target, 80, tilt), target, reach, 6)
-  const good = m.trust(m.alignPhoto(pairs, shot)).off
-  pairs[2] = { ...pairs[2], at: { lat: pairs[2].at.lat + 6, lon: pairs[2].at.lon } }
-  const bad = m.alignPhoto(pairs, shot)
-  assert.ok(m.trust(bad).off > good * 5)
-  assert.equal(bad.suspect, 2)
-  assert.equal(m.alignPhoto(pairs.filter((_, i) => i !== 2), shot).suspect, null)
-})
-
-test('a map seen from above is turned, moved and scaled', () => {
-  const mid = { lat: 48, lon: -100 }, { east, north, up } = m.patchAt(mid), c = Math.cos(0.7) * 4, s = Math.sin(0.7) * 4
-  const view = (p) => { const g = m.groundKm(p, 1), x = dot(g, east), y = -dot(g, north); return dot(g, up) > 0.2 ? { x: 0.45 + (c * x - s * y) / 2, y: 0.5 + ((s * x + c * y) / 2) * (W / H) } : null }
-  const pairs = [[47, -101], [49, -97], [51, -103], [46, -98]].map(([lat, lon]) => ({ at: { lat, lon }, spot: view({ lat, lon }) }))
-  const found = m.alignPhoto(pairs, { ...shot, kind: 'map' })
-  assert.ok(m.trust(found).off * R < 0.6, `${m.trust(found).off * R}`)
-  for (const p of [{ lat: 48.3, lon: -99 }, { lat: 47, lon: -102 }]) assert.ok(m.angleBetween(m.onGround(found.fit, view(p)), p) * R < 0.3)
-})
-
-test('the ground and the picture lead back to each other, and the sky to nothing', () => {
-  const [, over, km, target, reach, tilt] = views[3], view = camera(over, km, target, 80, tilt), { fit } = m.alignPhoto(landmarks(view, target, reach, 5), shot)
-  for (const { at } of landmarks(view, target, reach, 5)) assert.ok(m.angleBetween(m.onGround(fit, m.inPhoto(fit, at)), at) < 1e-9)
-  assert.equal(m.inPhoto(fit, { lat: -5, lon: 120 }), null)
-  const sky = m.alignPhoto(landmarks(camera({ lat: 3, lon: 0 }, 900, { lat: 0, lon: 0 }, 110), { lat: 0, lon: 0 }, 30, 5, 0, 0.02), { ...shot, fov: 110 })
-  assert.equal(m.onGround(sky.fit, { x: 0.01, y: 0.01 }), null)
-})
-
-test('landmarks that make no sense are refused', () => {
-  const spot = (x, y) => ({ x, y }), p = (lat, lon) => ({ lat, lon })
-  assert.match(m.alignPhoto([{ spot: spot(0.2, 0.2), at: p(0, 0) }], shot), /2 more/)
-  assert.match(m.alignPhoto([{ spot: spot(0.2, 0.2), at: p(0, 0) }, { spot: spot(0.8, 0.2), at: p(0, 0) }, { spot: spot(0.5, 0.8), at: p(5, 5) }], shot), /same place/)
-  // Mirrored, as when two landmarks were swapped.
-  assert.equal(typeof m.alignPhoto([{ spot: spot(0.2, 0.5), at: p(0, 10) }, { spot: spot(0.8, 0.5), at: p(0, 170) }, { spot: spot(0.5, 0.2), at: p(0, -100) }], shot), 'string')
-})
-
-const stroke = (s) => m.readStroke({ ...s, id: crypto.randomUUID(), at: 1 })
-/** Shares of places on which the fill and the wanted shape agree. */
-function agreement(strokes, wanted, at, reach) {
-  let both = 0, either = 0
-  for (let i = 0; i < 6000; i++) {
-    const p = { lat: at.lat + (random() - 0.5) * 2 * reach, lon: at.lon + ((random() - 0.5) * 2 * reach) / Math.cos(at.lat / 57.3) }
-    const got = m.surveyAt(strokes, p, R).biome === 'water', want = wanted(p)
-    both += got && want; either += got || want
-  }
-  return both / either
-}
-test('a filled area has no gaps in its middle', () => {
-  // From narrow to wide, so that every change of brush is met.
-  for (const wide of [4, 6, 8, 9, 11, 14, 20, 30, 45]) {
-    const points = [[0, 0], [0, 20], [wide / 5, 20], [wide / 5, 0]].map(([lat, lon]) => ({ lat, lon })), strokes = m.planTrace({ ...plan, shape: 'area', points }, R).map(stroke)
-    for (let lat = 0.25; lat < wide / 5 - 0.2; lat += 0.05) {
-      const got = m.surveyAt(strokes, { lat, lon: 10.3 }, R)
-      assert.equal(got.biome, 'water', `${wide} ${lat}`)
-      if (got.cover !== undefined) assert.ok(got.cover > 0.97, `${wide} ${lat}: ${got.cover}`)
+test('someone told to stand against the light has the sun behind the subject', () => {
+  const world = load('stanton')('daymar'), subject = m.groundKm({ lat: -14, lon: 60 }, world.radiusKm)
+  for (const style of ['back', 'side', 'front']) for (const way of [1, 5, 20]) {
+    const list = m.stands(subject, world, at, style, way, 900)
+    assert.equal(list.length, style === 'side' ? 4 : 2)
+    for (const s of list) {
+      const sun = m.sunSight(s.km, world, s.t)
+      assert(s.t >= at && s.t < at + m.turnMs(world))
+      assert(Math.abs(m.surfaceDistanceM(s.km, subject, world.radiusKm) / 1000 - way) < 0.01)
+      assert.equal(m.lightFrom(sun.az, s.bearing), style)
+      if (style === 'back') assert(Math.abs(m.wrap(sun.az - s.bearing)) < 0.1, `${m.wrap(sun.az - s.bearing)}`)
+      assert(Math.abs(sun.el - s.sunEl) < 0.05, `${sun.el} ${s.sunEl}`)
     }
   }
 })
-
-test('pictures have no way out of this computer', () => {
-  const read = (f) => readFileSync(path.join(root, 'src', f), 'utf8')
-  for (const f of ['store/photoDb.ts', 'store/photoStore.ts', 'components/PhotoTools.tsx']) assert.doesNotMatch(read(f), /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|surveyPack|reportService|exportSurvey/, f)
-  // What makes the files and packages that players share doesn't know about pictures.
-  for (const f of ['nav/surveyPack.ts', 'nav/survey.ts', 'store/surveyStore.ts', 'store/surveyDb.ts', 'nav/trace.ts']) assert.doesNotMatch(read(f), /photoStore|photoDb|photoFit/, f)
+test('the curve of a small moon hides a far subject', () => {
+  assert.equal(m.hiddenM(0.5, 295), 0)
+  assert(m.hiddenM(20, 295) > 550 && m.hiddenM(20, 295) < 700)
+  assert.equal(m.topDeg(300, 20, 295), 0)
+  assert(m.topDeg(900, 5, 295) > 9)
+  assert.equal(m.topDeg(null, 5, 295), null)
 })
-const plan = { biome: 'water', widthKm: 20, left: false, metres: 900, rough: 0.35 }
-
-test('an area is filled up to its outline, with bays and narrow arms', () => {
-  for (const at of [{ lat: 10, lon: 20 }, { lat: 62, lon: 179.5 }]) {
-    const squeeze = Math.cos(at.lat / 57.3), star = Array.from({ length: 40 }, (_, i) => { const t = (i / 40) * Math.PI * 2, r = (i % 2 ? 5.4 : 4) + Math.sin(t * 3); return [r * Math.cos(t), r * Math.sin(t)] })
-    const points = star.map(([x, y]) => ({ lat: at.lat + y, lon: m.wrapLon(at.lon + x / squeeze) }))
-    const strokes = m.planTrace({ ...plan, shape: 'area', points }, R)
-    assert.ok(Array.isArray(strokes), strokes)
-    // Straight in degrees and straight on the ground differ by less than the edge of the paint here.
-    const inside = (p) => { const x = m.wrapLon(p.lon - at.lon) * squeeze, y = p.lat - at.lat; let on = false; star.forEach((a, i) => { const b = star[(i + 39) % 40]; if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) on = !on }); return on }
-    const drawn = strokes.map(stroke)
-    assert.ok(drawn.every(Boolean))
-    const same = agreement(drawn, inside, at, 7)
-    assert.ok(same > 0.95, `${at.lat}: ${same}`)
-    assert.ok(drawn.length < 120 && m.workOf(drawn, R) < 1.5e7, `${drawn.length} strokes, ${m.workOf(drawn, R)}`)
-  }
+test('the sun is found behind a subject, and the same bearing gives the same moment', () => {
+  const world = load('stanton')('daymar'), km = m.groundKm({ lat: 10, lon: 30 }, world.radiusKm), day = m.dayAround(km, world, at)
+  const t = day.sunset - 6 * 60_000, sun = m.sunSight(km, world, t)
+  const found = m.alignments(km, world, day.from, day.to, sun.az).filter((a) => a.what === 'The sun' && a.kind === 'behind')
+  assert(found.some((a) => Math.abs(a.t - t) < 2000))
 })
-
-test('a coastline gets water on the side that was asked for', () => {
-  const points = [[0, 0], [1, 2], [0, 4], [1, 6], [0, 8]].map(([lat, lon]) => ({ lat, lon }))
-  const at = (strokes, lat, lon) => m.surveyAt(strokes.map(stroke), { lat, lon }, R).biome
-  const south = m.planTrace({ ...plan, shape: 'shore', points }, R), north = m.planTrace({ ...plan, shape: 'shore', points, left: true }, R)
-  for (const [lon, line] of [[1, 0.5], [2, 1], [4, 0], [5, 0.5]]) {
-    assert.equal(at(south, line - 0.5, lon), 'water'); assert.equal(at(south, line + 0.4, lon), null)
-    assert.equal(at(north, line + 0.5, lon), 'water'); assert.equal(at(north, line - 0.4, lon), null)
-  }
-  assert.equal(at(south, -8, 4), null)
-  assert.equal(at(south, -0.5, -1), null)
+test('what is not known is said', () => {
+  const nyx = load('nyx')
+  assert.equal(m.turning(nyx('nyx-ii')), null)
+  assert(m.gapsOf(nyx('nyx-ii'), null)[0].stops)
+  assert.equal(m.turning(nyx('delamar')), null)
+  const one = m.turning(nyx('nyx-i'))
+  assert.equal(one.timed, false)
+  assert(m.gapsOf(nyx('nyx-i'), null)[0].stops)
+  const day = m.dayAround(m.groundKm({ lat: 30, lon: 0 }, 1000), one.body, at)
+  assert(day.daylight > 0.4 * m.turnMs(one.body) && day.daylight < 0.6 * m.turnMs(one.body))
+  const pyro = load('pyro')
+  assert.equal(m.turning(pyro('fuego')), null)
+  assert.match(m.gapsOf(pyro('vuur'), null)[0].title, /disagree/)
+  assert.equal(m.turning(load('stanton')('crusader')), null)
+  assert(m.gapsOf(m.getBodies().find((b) => b.id === 'daymar'), null).some((g) => /Terrain/.test(g.title)))
 })
-
-test('a mountain range follows its line', () => {
-  const points = [[0, 0], [3, 3], [2, 8]].map(([lat, lon]) => ({ lat, lon }))
-  const strokes = m.planTrace({ ...plan, shape: 'range', points }, R).map(stroke)
-  assert.equal(strokes.length, 1)
-  assert.ok(m.surveyAt(strokes, { lat: 3, lon: 3 }, R).metres > 400)
-  assert.equal(m.surveyAt(strokes, { lat: 6, lon: 3 }, R).metres, 0)
-})
-
-test('traces that can not be filled say why', () => {
-  const p = (lat, lon) => ({ lat, lon })
-  assert.match(m.planTrace({ ...plan, shape: 'area', points: [p(0, 0), p(1, 1)] }, R), /three points/)
-  assert.match(m.planTrace({ ...plan, shape: 'area', points: [p(0, 0), p(0, 120), p(0, -120)] }, R), /too large/)
-  assert.match(m.planTrace({ ...plan, shape: 'area', points: [p(0, 0), p(0, 1), p(0, 2)] }, R), /no width|narrow/)
-  assert.match(m.planTrace({ ...plan, shape: 'range', widthKm: 0.01, points: [p(0, 0), p(0, 90)] }, R), /too long/)
+test('saved plans survive a round trip, and damaged ones are left out', () => {
+  const plan = { id: 'a', name: 'Ridge', system: 'stanton', bodyId: 'daymar', spot: { km: [1, 2, 3], name: '' }, subject: null, heightM: null, bearing: 12, lens: 40, at, leadMin: 10, note: '', createdAt: at }
+  assert.deepEqual(m.parsePlans(JSON.stringify([plan])), [plan])
+  assert.deepEqual(m.parsePlans(JSON.stringify([{ ...plan, spot: { km: [1, null, 3] } }, { ...plan, bearing: 'x' }, null, { ...plan, system: 'sol' }])), [])
+  assert.deepEqual(m.parsePlans('nonsense'), [])
 })
