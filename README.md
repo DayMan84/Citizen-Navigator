@@ -6,21 +6,20 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 ![The Stanton system on the map](docs/images/map-overview.png)
 
-[Get started](#get-started) · [Pictures](#pictures) · [Using the app](#using-the-app) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [Help](#help)
+[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [Help](#help)
 
 ## What it does
 
-- **Finds places.** Search for planets, moons, stations, outposts, caves, wrecks and more.
-- **Shows your position.** See your spot on the map, with latitude, longitude and height near a planet or moon.
-- **Guides you there.** Get the distance, bearing and arrival time, and plan routes with several stops and quantum jumps.
-- **Stays out of the way.** Game mode shrinks the map to a flight card, and your clicks go to the game.
-- **Warns you about the zone.** See at a glance whether weapons are allowed, and who polices the space you are in.
-- **Follows you between systems.** The card changes in quantum travel and inside wormholes.
-- **Remembers spots.** Mark a crash site, a mining spot or the weather, and add your own notes.
-- **Finds ores.** Pick an ore to see which planets and moons have it, its scanner signature, and where players found it.
-- **Warns you about attacks.** Areas where players reported PvP or griefing show in red, and the app warns you as you get close.
-- **Tells local time.** See how long until dark or light where you are.
-- **Keeps itself up to date.** The app asks when there is a new version, and installs it if you say yes.
+- **Finds places** and [guides you there](#destinations-and-routes), with distance, bearing, arrival time and quantum jumps.
+- **Shows your position** on the map, with latitude, longitude, height and local time, and follows you between star systems.
+- **Stays out of the way.** [Game mode](#the-flight-card) shrinks the map to a flight card, and your clicks go to the game.
+- **Warns you** about [reported attacks](#pvp-and-griefing-reports) and [zones where weapons are allowed](#zone-icons).
+- **Compares routes** by [time, fuel and reported risk](#route-planner).
+- **Talks you down to the pad** with [gates and a glide slope](#landing-approaches).
+- **Finds ores** with a [heat map of what players found](#ore-finds).
+- **Plans group [operations](#operations)** with routes, roles and live sessions.
+- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been.
+- **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations) and [painted ground](#survey-mode).
 
 ## Get started
 
@@ -51,25 +50,118 @@ With game telemetry the app follows you between snapshots, and shows heading, sp
 
 The app then reconnects by itself each time it starts.
 
-## Pictures
+## Features
 
-### Quantum travel on the flight card
+[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Journal and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+
+Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
+
+**New in 0.4.0:** the route planner, landing approaches, braking advice, operations, live sessions, the journal and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
+
+## The map and routes
+
+### The map
+
+![A station on the full map, over the game](docs/images/station-map.jpg)
+
+The full map opens over the game. Zoom from the whole system down to a single station.
+
+| To do this | Do this |
+| --- | --- |
+| Zoom and turn | Scroll, and drag |
+| Fly to something | Double-click it |
+| Go back to the whole system | Select **SYS** |
+| Change star system | Select **GLX** |
+| See more options for a place | Right-click it |
+| Measure a distance | Select the ruler, then two objects |
+
+### Destinations and routes
+
+![Searching for a place](docs/images/search.png)
+
+Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
+
+### Route planner
+
+With a destination set, **Routes → Route planner** compares ways to get there before you leave, with the time, quantum fuel and reported risk of each. Pick what matters to you:
+
+| Preference | What it does |
+| --- | --- |
+| Fastest | Shortest estimated time |
+| Efficient | Least quantum fuel |
+| Cautious | Keeps away from areas with recent PvP or griefing reports |
+| Daylight | Tells you when to leave to land in daylight |
+| Explorer | Adds up to two stops at wrecks, abandoned outposts and other sights |
+| Mining | Adds a stop where the rocks are good, or where your chosen ore is |
+| Stealth | Keeps away from cities, stations and rest stops |
+| Custom | Your own mix, with a slider for each |
+
+<img src="docs/images/route-planner.jpg" width="560" alt="The route planner with four routes, their time, jump distance and reported risk">
+
+In this example the straight route passes a reported attack, and the cautious one goes round it for 18 seconds more.
+
+Press **Follow** and the map and flight card lead you along that route, through your own stops too. If the tank won't last, the planner adds a stop for fuel. To have every new destination planned your way, turn on **Use this preference for every new destination**.
+
+When players report danger on the route you are flying, the app looks for a safer way and offers it: `Ctrl+Alt+Y` takes it and `Ctrl+Alt+N` keeps your route. You can also let it change the route by itself, or turn this off. In the middle of a jump, the new route starts where that jump ends.
+
+Times and fuel are estimates. With telemetry on, they use your ship's stock quantum drive, and then the speed and range measured in your own jumps. Otherwise they are for a typical small ship. Risk only counts what players reported, so "None" does not mean safe.
+
+## The flight card
+
+### Game mode and the minimap
+
+Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Overlay**.
+
+<img src="docs/images/card-route.jpg" width="520" alt="The flight card with a dotted line from the ship to an aid shelter">
+
+The disc is a small map of the world below you. The dotted line leads to your destination, the ship points the way you are heading, and the orange trail shows where you have been.
+
+### Rectangle or circle
+
+![The circular flight card in a cockpit](docs/images/circle-card.jpg)
+
+The circle shows the same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Overlay → Overlay style**.
+
+### Quantum travel
 
 ![The rectangular flight card during a quantum jump](docs/images/quantum.jpg)
 
 The card names your destination and shows how far along you are, with the time left, distance, speed and fuel.
-
-### The circle style
-
-![The circular flight card in a cockpit](docs/images/circle-card.jpg)
-
-The same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Overlay → Overlay style**.
 
 ### Inside a wormhole
 
 ![The circular flight card inside a wormhole to Stanton](docs/images/wormhole.jpg)
 
 Fly through a jump point and the card changes to a tunnel, with the system you are heading for and your time inside. The arrival title waits until you are out.
+
+### In orbit
+
+![The flight card showing a planet from orbit](docs/images/orbit.jpg)
+
+The disc shows the planet or moon you are at, with its day and night sides. You can put the extra ship and cabin readouts on any side of the card.
+
+### At a station
+
+![The flight card showing a station while landed](docs/images/station.jpg)
+
+Landed at a station, the disc shows the station, and the readouts change to hull, fuel and shields.
+
+### On foot
+
+![The compact bar while on foot](docs/images/on-foot.jpg)
+
+At stations and cities the card can fold into a small bar. On foot it shows food, water, blood oxygen and the air around you.
+
+### Zone icons
+
+![Green bullets, red crossed-out bullets, seven emblems and a grey skull](docs/images/zone-icons.svg)
+
+Two icons at the top right of the flight card tell you about the space you are in. They need game telemetry.
+
+- **Bullets** are green where weapons can be used. They turn red with a line through them in an armistice zone.
+- **System control** shows an emblem for whoever polices the place: the UEE, Hurston, Crusader, ArcCorp, microTech or another group. A grey skull means uncontrolled space, where nobody enforces the law and any player may attack.
+
+If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Overlay → Card readouts**.
 
 ### Finding your way in space
 
@@ -101,13 +193,27 @@ For a waypoint further than 100,000 km, the card names the quantum marker to jum
 
 The app also reads place names from the game's log. Arriving at a station or rest stop by quantum travel, or opening your inventory at one, places you there.
 
-### In orbit
+### Landing approaches
 
-![The flight card showing a planet from orbit](docs/images/orbit.jpg)
+An approach leads you down to a landing spot through a row of gates on the flight card, like an instrument landing. You find them under **Routes → Landing approaches**.
 
-The disc shows the planet or moon you are at, with its day and night sides. You can put the extra ship and cabin readouts on any side of the card.
+<img src="docs/images/card-approach.jpg" width="520" alt="The flight card on an approach: gate 2 of 5, on the path, with glide slope and course markers">
+
+The diamond at the right shows whether you are above or below the glide slope, and the one at the bottom whether you are left or right of the path. The top line gives the heading and speed to fly.
+
+- **Save a landing you flew:** land with telemetry connected, run `/showlocation` while still parked in the ship, and press **Save my last landing**. Run it once on the way in too if you want to share the approach.
+- **Set one up:** select a place on the map, or stand where you want to land, and choose the heading, glide slope, length, hover height and speed.
+- **Fly it:** press **Fly** and go to game mode. The card leads you to the first gate, and then down to touchdown. Over the pad it changes to a view from above.
+- **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
+- **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
+
+<img src="docs/images/approach-setup.jpg" width="560" alt="Setting up an approach with its heading, glide slope, length, hover height and speed">
+
+The app has no terrain heights. It says **TERRAIN UNKNOWN**, unless you are on a landing of your own, where it shows the clearance your ship measured. Keep looking outside. When the card says **POSITION ROUGH**, run `/showlocation`.
 
 ### When to slow down
+
+<img src="docs/images/card-braking.jpg" width="520" alt="The flight card saying BEGIN DECELERATION, with the stopping distance and the distance to go">
 
 With telemetry on, the app learns how each of your ships brakes. Fly to a place you set as destination, and once the app has seen that ship brake hard at least twice from about the same speed, the card says **BEGIN DECELERATION** in time. It shows a range, such as **Stop 4.8 km–5.3 km · to go 5.2 km**, and whether it is a good, fair or rough estimate. On a straight drop it does the same for the ground.
 
@@ -115,92 +221,11 @@ The game does not tell the app your thrust, mass or cargo, so a loaded ship can 
 
 **Settings → Telemetry → Ship handling** lists what was learned about each ship: stopping distances, speeding up, touchdown speed and fuel use. You can turn learning off or make the app forget a ship. All of it stays on your computer.
 
-### At a station
-
-![The flight card showing a station while landed](docs/images/station.jpg)
-
-Landed at a station, the disc shows the station, and the readouts change to hull, fuel and shields.
-
-### On foot
-
-![The compact bar while on foot](docs/images/on-foot.jpg)
-
-At stations and cities the card can fold into a small bar. On foot it shows food, water, blood oxygen and the air around you.
-
-### The map
-
-![A station on the full map, over the game](docs/images/station-map.jpg)
-
-The full map opens over the game. Zoom from the whole system down to a single station.
-
-![Searching for a place](docs/images/search.png)
-
-Search for any place to see its details and set a route.
-
-## Using the app
-
-### The map
-
-| To do this | Do this |
-| --- | --- |
-| Zoom and turn | Scroll, and drag |
-| Fly to something | Double-click it |
-| Go back to the whole system | Select **SYS** |
-| Change star system | Select **GLX** |
-| See more options for a place | Right-click it |
-| Measure a distance | Select the ruler, then two objects |
-
-### Destinations and routes
-
-Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
-
-### Landing approaches
-
-An approach leads you down to a landing spot through a row of gates on the flight card, like an instrument landing. You find them under **Routes → Landing approaches**.
-
-- **Save a landing you flew:** land with telemetry connected, run `/showlocation` while still parked in the ship, and press **Save my last landing**. Run it once on the way in too if you want to share the approach.
-- **Set one up:** select a place on the map, or stand where you want to land, and choose the heading, glide slope, length, hover height and speed.
-- **Fly it:** press **Fly** and go to game mode. The card leads you to the first gate, then shows how far you are to the side and above or below the path, the heading and speed to fly, and the distance to touchdown. Over the pad it changes to a view from above.
-- **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
-- **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
-
-The app has no terrain heights. It says **TERRAIN UNKNOWN**, unless you are on a landing of your own, where it shows the clearance your ship measured. Keep looking outside. When the card says **POSITION ROUGH**, run `/showlocation`.
-
-With a destination set, **Routes → Route planner** compares ways to get there before you leave, with the time, quantum fuel and reported risk of each. Pick what matters to you:
-
-| Preference | What it does |
-| --- | --- |
-| Fastest | Shortest estimated time |
-| Efficient | Least quantum fuel |
-| Cautious | Keeps away from areas with recent PvP or griefing reports |
-| Daylight | Tells you when to leave to land in daylight |
-| Explorer | Adds up to two stops at wrecks, abandoned outposts and other sights |
-| Mining | Adds a stop where the rocks are good, or where your chosen ore is |
-| Stealth | Keeps away from cities, stations and rest stops |
-| Custom | Your own mix, with a slider for each |
-
-Press **Follow** and the map and flight card lead you along that route, through your own stops too. If the tank won't last, the planner adds a stop for fuel. To have every new destination planned your way, turn on **Use this preference for every new destination**.
-
-When players report danger on the route you are flying, the app looks for a safer way and offers it: `Ctrl+Alt+Y` takes it and `Ctrl+Alt+N` keeps your route. You can also let it change the route by itself, or turn this off. In the middle of a jump, the new route starts where that jump ends.
-
-Times and fuel are estimates. With telemetry on, they use your ship's stock quantum drive, and then the speed and range measured in your own jumps. Otherwise they are for a typical small ship. Risk only counts what players reported, so "None" does not mean safe.
-
-### Game mode
-
-Press `Ctrl+Shift+N` to swap the map for the flight card, and again to go back. Change the card's size, place and readouts under **Settings → Overlay**.
-
-### Zone icons
-
-![Green bullets, red crossed-out bullets, seven emblems and a grey skull](docs/images/zone-icons.svg)
-
-Two icons at the top right of the flight card tell you about the space you are in. They need game telemetry.
-
-- **Bullets** are green where weapons can be used. They turn red with a line through them in an armistice zone.
-- **System control** shows an emblem for whoever polices the place: the UEE, Hurston, Crusader, ArcCorp, microTech or another group. A grey skull means uncontrolled space, where nobody enforces the law and any player may attack.
-
-If the game does not say what zone you are in, no icon is shown. Turn them on or off under **Settings → Overlay → Card readouts**.
+## Reports from other players
 
 ### PvP and griefing reports
+
+![Red and yellow areas on Daymar, with a warning that PvP was reported 37 km away](docs/images/pvp-map.jpg)
 
 Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
 
@@ -211,6 +236,8 @@ When you come within 75 km of a reported area, a warning flashes red. Inside the
 - One **no** turns the area yellow.
 - A **no** from a second player removes it.
 - A **yes** makes it red again. Without any news, an area goes after 24 hours.
+
+<img src="docs/images/card-pvp.jpg" width="520" alt="The flight card with a red ring and the warning PVP REPORTED HERE">
 
 After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or choose **Skip name** to keep the report without one. **Cancel report** removes the whole report. You have 30 minutes to add a name.
 
@@ -226,6 +253,8 @@ The reports and the players are under **Filters → PvP and griefing**. To turn 
 
 ### Ore finds
 
+![Quartz finds on Daymar as patches from blue to red](docs/images/ore-map.jpg)
+
 Choose an ore under **Filters → Ore map**. The filters open at the right of the map: drag the title to move them, or an edge to resize them. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a `/showlocation` from the last 20 seconds, near the ground, and waits a minute for you to send one. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
 
 The map keeps two sources apart:
@@ -238,6 +267,67 @@ Patches show where people have looked as much as where the ore is, so a world wi
 **On Nyx I**, the app can't place other players' finds yet, because it doesn't know how that planet turns. It collects them and shows how many there are.
 
 **The finds you log are shared with everyone who uses the app.** They hold the ore, the place, the time and the game version, but not your name. Turn off **Share the finds I log** to keep new ones on your computer. **Undo last** and **Clear** also take shared finds back. Finds you logged before sharing existed are never sent.
+
+## Group operations
+
+### Operations
+
+![An operation on Daymar with three colored routes, and the callsigns assigned to each](docs/images/operation-routes.jpg)
+
+Plan something with a group under **Operations → New operation**. Give it a name, a start time and a briefing, then:
+
+- **People:** add callsigns, roles (commander, scout, escort, miner, hauler, medic, surveyor) and tasks.
+- **Points:** right-click the map and choose **Add to** your operation for a rally point, destination, hazard or note.
+- **Routes:** hold `Shift` and drag with the left mouse button from one point on the map to another. Places on the map work as points too. Where you let go on empty ground or in space, you get a new destination. Drag on from the last stop to make the route longer, or press **Adding stops** first to start a separate one. `Esc` cancels. Click the callsigns under the route to assign as many people as you like. **Not in 0.4.0:** routes come with the next release.
+- **Survey sectors:** split a planet or moon into parts of exactly the same size, and give each to someone.
+- **Area and formation:** draw the area of the operation around a point on the map, and note how far apart ships should fly.
+
+**Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. **Follow route** leads them along its stops. The map marks their own sectors and routes in green, and the app says when they come close to a point, enter their sector or leave the area.
+
+The file holds only what you see in the plan.
+
+**Live sessions.** One player hosts the operation from their own PC with **Host this operation**, and sends the invite code to the group. The others paste it under **Join a live session**, and the host lets each of them in. The group then sees changes to the plan, statuses, calls for help, and hazards or deposits that members add from the right-click menu.
+
+- **Your position is private** until you tick **Share my position with the group**. Then each `/showlocation` goes to the group and is forgotten after 15 minutes. Positions from telemetry are never sent, because the game's terms keep telemetry on your own PC.
+- **Everything is encrypted**, and no server is involved. The host sees the IP address of everyone who joins, and they see the host's. The invite code contains the host's address, so only send it to people you trust.
+- **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. The app closes the port when the session ends. If the PC crashes first, it closes it the next time you start the app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
+- **The session ends** when the host ends it, 2 minutes after the host is gone, or after 12 hours. Everyone keeps the plan.
+
+## Your flights and travels
+
+### Discovery journal
+
+![Daymar with only the explored ground showing and the rest covered by dark fog, beside the totals of the journal](docs/images/journal.jpg)
+
+The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
+
+- **Fog of exploration** covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. The map then shows only places you have discovered, bookmarked, selected or put on your route. Turn on **Known places** to show the rest. Worlds whose rotation is not known yet, such as Nyx I, stay in fog. **Not in 0.4.0:** there the fog is thinner and all places show. This version comes with the next release.
+- **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
+- **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
+
+The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
+
+### Flight recording and replay
+
+![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude](docs/images/flight-replay.jpg)
+
+Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
+
+To record a flight, press **Save this flight so far** under **Settings → Telemetry → Recordings & history**. Recordings stay on your computer.
+
+<img src="docs/images/saved-flights.jpg" width="560" alt="A list of saved flights with Replay, Export and Delete">
+
+- **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay**. Flights need the game's telemetry.
+- **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
+- **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
+- **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles, as in the picture below.
+- **Save movie** makes a WebM video of the recap or of your view. It is made on your computer and goes to your downloads. Nothing is sent.
+
+![The recap of a flight arriving at Hurston](docs/images/replay-recap.jpg)
+
+Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where nothing was recorded, the replay says so and moves on. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
+
+## Adding to the map
 
 ### Markers
 
@@ -252,6 +342,8 @@ The place is checked before anyone else sees it. Once it is approved, it appears
 On a world where the app does not know yet how it turns, such as Nyx I, a place you measured with `/showlocation` has to wait until it does.
 
 ### Survey mode
+
+![A flat map of part of Daymar with a painted ridge, crater, river and scrubland](docs/images/survey.jpg)
 
 Go to a planet or moon and turn on **Survey mode** at the top of the map. The world unrolls into a flat map with its latitude, longitude and orbital markers. Turn it off to go back to the globe, which then faces the same ground.
 
@@ -271,58 +363,7 @@ What you paint also shows on the globe and the flight card. It stays on your com
 
 **Share with all players** sends your edits in. They are checked first, and then become part of the map everyone sees. No name is sent. Under **Look → Shared map** you can hide the players' map or pick an older version of it.
 
-### Operations
-
-Plan something with a group under **Operations → New operation**. Give it a name, a start time and a briefing, then:
-
-- **People:** add callsigns, roles (commander, scout, escort, miner, hauler, medic, surveyor) and tasks.
-- **Points:** right-click the map and choose **Add to** your operation for a rally point, destination, hazard or note.
-- **Routes:** hold `Shift` and drag with the left mouse button from one point on the map to another. Places on the map work as points too. Where you let go on empty ground or in space, you get a new destination. Drag on from the last stop to make the route longer, or press **Adding stops** first to start a separate one. `Esc` cancels. Click the callsigns under the route to assign as many people as you like.
-- **Survey sectors:** split a planet or moon into parts of exactly the same size, and give each to someone.
-- **Area and formation:** draw the area of the operation around a point on the map, and note how far apart ships should fly.
-
-**Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. **Follow route** leads them along its stops. The map marks their own sectors and routes in green, and the app says when they come close to a point, enter their sector or leave the area.
-
-The file holds only what you see in the plan.
-
-**Live sessions.** One player hosts the operation from their own PC with **Host this operation**, and sends the invite code to the group. The others paste it under **Join a live session**, and the host lets each of them in. The group then sees changes to the plan, statuses, calls for help, and hazards or deposits that members add from the right-click menu.
-
-- **Your position is private** until you tick **Share my position with the group**. Then each `/showlocation` goes to the group and is forgotten after 15 minutes. Positions from telemetry are never sent, because the game's terms keep telemetry on your own PC.
-- **Everything is encrypted**, and no server is involved. The host sees the IP address of everyone who joins, and they see the host's. The invite code contains the host's address, so only send it to people you trust.
-- **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. The app closes the port when the session ends. If the PC crashes first, it closes it the next time you start the app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
-- **The session ends** when the host ends it, 2 minutes after the host is gone, or after 12 hours. Everyone keeps the plan.
-
-### Discovery journal
-
-The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
-
-- **Fog of exploration** covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. The map then shows only places you have discovered, bookmarked, selected or put on your route. Turn on **Known places** to show the rest. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
-- **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
-- **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
-
-The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
-
-### Flight replay
-
-![The recap of a flight arriving at Hurston](docs/images/replay-recap.jpg)
-
-Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
-
-- **Flights to watch:** the flight you are on, flights you saved under **Settings → Telemetry**, and your last 20 flights if you turn on **Keep whole flights for replay**. Flights need the game's telemetry.
-- **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
-- **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
-- **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles.
-- **Save movie** makes a WebM video of the recap or of your view. It is made on your computer and goes to your downloads. Nothing is sent.
-
-Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where nothing was recorded, the replay says so and moves on. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
-
-### App updates
-
-![The app asking whether to update](docs/images/update.png)
-
-The app looks for a newer version on GitHub when it starts, and asks before installing it. If you say yes, it downloads the new version, checks that the file is intact, closes, replaces its own files and opens again. Your settings and markers are kept. If something goes wrong, the old version is put back.
-
-To check at any time, or to turn this off, open **Settings → App → App updates**.
+## Settings and shortcuts
 
 ### Update your position with one press
 
@@ -334,6 +375,14 @@ Press `Ctrl+Alt+L`, or the target button at the left of the map, and the app typ
 ### Sharper planets
 
 The app draws simple planets at first. Under **Settings → Map → Optional downloads** you can install detailed surface maps made by [VerseGuide](https://verseguide.com/tools/textures).
+
+### App updates
+
+![The app asking whether to update](docs/images/update.png)
+
+The app looks for a newer version on GitHub when it starts, and asks before installing it. If you say yes, it downloads the new version, checks that the file is intact, closes, replaces its own files and opens again. Your settings and markers are kept. If something goes wrong, the old version is put back.
+
+To check at any time, or to turn this off, open **Settings → App → App updates**.
 
 ### Shortcuts
 
