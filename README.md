@@ -19,6 +19,11 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Remembers spots.** Mark a crash site, a mining spot or the weather, and add your own notes.
 - **Finds ores.** Pick an ore to see which planets and moons have it, its scanner signature, and where players found it.
 - **Warns you about attacks.** Areas where players reported PvP or griefing show in red, and the app warns you as you get close.
+- **Talks you down to the pad.** Follow gates and a glide slope to a landing place on the flight card.
+- **Compares routes.** See the time, fuel and reported risk of each way before you leave.
+- **Records your flights.** Save a flight and watch it again in 3D, or turn it into a short film.
+- **Plans group operations.** Draw routes, assign people to them and hand out the plan.
+- **Remembers where you have been.** A journal of the worlds and places you visited, with a fog over what you have not explored.
 - **Tells local time.** See how long until dark or light where you are.
 - **Keeps itself up to date.** The app asks when there is a new version, and installs it if you say yes.
 
@@ -52,6 +57,84 @@ With game telemetry the app follows you between snapshots, and shows heading, sp
 The app then reconnects by itself each time it starts.
 
 ## Pictures
+
+The pictures from [PvP alerts](#pvp-alerts) to [Survey mode](#painting-the-ground-in-survey-mode) show the real app with **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
+
+**New in 0.4.0:** the route planner, landing approaches, ship handling, operations, live sessions, the journal and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
+
+### PvP alerts
+
+![Red and yellow areas on Daymar, with a warning that PvP was reported 37 km away](docs/images/pvp-map.jpg)
+
+Players report attacks, and the 50 km around each one turns red on everyone's map. Yellow means one player has since found it quiet. The list shows what was reported, when, and which players were named most often.
+
+<img src="docs/images/card-pvp.jpg" width="520" alt="The flight card with a red ring and the warning PVP REPORTED HERE">
+
+You get the same warning in game mode, before you fly into the area. It only knows what players reported, so no warning does not mean it is safe. [How reports work](#pvp-and-griefing-reports)
+
+### Ore heat map
+
+![Quartz finds on Daymar as patches from blue to red](docs/images/ore-map.jpg)
+
+Pick an ore and see where players found it, from blue for one find to red for several close together. The ring around the world and its percentage show how common the ore is there. Log your own finds with `Ctrl+Alt+O`. [How ore finds work](#ore-finds)
+
+### Pathing on the minimap
+
+<img src="docs/images/card-route.jpg" width="520" alt="The flight card with a dotted line from the ship to an aid shelter">
+
+The disc on the flight card is a small map of the world below you. The dotted line leads to your destination, the ship points the way you are heading, and the orange trail shows where you have been. The side shows your heading, speed, height and the distance left. [Destinations and routes](#destinations-and-routes)
+
+### Comparing routes
+
+<img src="docs/images/route-planner.jpg" width="560" alt="The route planner with four routes, their time, jump distance and reported risk">
+
+Compare ways to get there by time, distance or fuel, and reported risk. In this example the straight route passes a reported attack, and the cautious one goes round it for 18 seconds more. If danger is reported while you are on the way, the app offers you a safer route. [How the planner works](#route-planner)
+
+### Landing approach and glide slope
+
+<img src="docs/images/card-approach.jpg" width="520" alt="The flight card on an approach: gate 2 of 5, on the path, with glide slope and course markers">
+
+Fly down to a pad through a row of gates, like an instrument landing. The diamond at the right shows whether you are above or below the glide slope, and the one at the bottom whether you are left or right of the path. The top line gives the heading and speed to fly.
+
+<img src="docs/images/approach-setup.jpg" width="560" alt="Setting up an approach with its heading, glide slope, length, hover height and speed">
+
+Choose the heading, glide slope, length and speed yourself, or save a landing you flew. The app does not know the terrain, so keep looking outside. [How approaches work](#landing-approaches)
+
+### Knowing when to brake
+
+<img src="docs/images/card-braking.jpg" width="520" alt="The flight card saying BEGIN DECELERATION, with the stopping distance and the distance to go">
+
+With telemetry on, the app learns how each of your ships brakes and tells you when to start slowing down. It says how sure it is and how many earlier brakings the estimate comes from. A loaded ship can need more room. [How this works](#when-to-slow-down)
+
+### Flight recording and replay
+
+<img src="docs/images/saved-flights.jpg" width="560" alt="A list of saved flights with Replay, Export and Delete">
+
+Save the flight you are on under **Settings → Telemetry → Recordings & history**. Recordings stay on your computer and need the game's telemetry.
+
+![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude](docs/images/flight-replay.jpg)
+
+Then watch it again in 3D, with four cameras, a timeline and graphs. Green diamonds are positions the game gave, and dashed lines are worked out in between. You can also save it as a movie. [How replay works](#flight-replay)
+
+### Operations and their routes
+
+![An operation on Daymar with three colored routes, and the callsigns assigned to each](docs/images/operation-routes.jpg)
+
+As the commander, plan an operation for your group with roles, rally points, hazards and survey sectors. Draw a route by holding `Shift` and dragging between points, then click the callsigns that should fly it. Members see their own routes in green. Send the plan as a file, or host a live session from your own PC. [How operations work](#operations)
+
+> **Not in 0.4.0:** drawing routes for an operation and assigning people to them come with the next release. The rest of operations is in 0.4.0.
+
+### The journal and its fog
+
+![Daymar with explored ground in color and the rest under fog, beside the totals of the journal](docs/images/journal.jpg)
+
+The journal keeps the worlds and places you visited, your distances, landings and records. The fog lifts from ground you have explored. It stays on your computer, whatever happens to your progress in the game. [How the journal works](#discovery-journal)
+
+### Painting the ground in survey mode
+
+![A flat map of part of Daymar with a painted ridge, crater, river and scrubland](docs/images/survey.jpg)
+
+Unroll a planet or moon into a flat map, then measure it, paint its biomes and shape its terrain. You can share your work so that it becomes part of everyone's map once it is approved. [How survey mode works](#survey-mode)
 
 ### Quantum travel on the flight card
 
@@ -165,6 +248,8 @@ An approach leads you down to a landing spot through a row of gates on the fligh
 - **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
 
 The app has no terrain heights. It says **TERRAIN UNKNOWN**, unless you are on a landing of your own, where it shows the clearance your ship measured. Keep looking outside. When the card says **POSITION ROUGH**, run `/showlocation`.
+
+### Route planner
 
 With a destination set, **Routes → Route planner** compares ways to get there before you leave, with the time, quantum fuel and reported risk of each. Pick what matters to you:
 
