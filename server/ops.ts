@@ -8,7 +8,7 @@ export const ROLES = {
   Hauler: 'Coordinates collection', Medic: 'Receives recovery requests', Surveyor: 'Maps assigned territory',
 } as const
 export type Role = keyof typeof ROLES
-export const POINTS = { rally: 'Rally point', destination: 'Destination', hazard: 'Hazard', note: 'Note' } as const
+export const POINTS = { rally: 'Rally point', destination: 'Destination', hazard: 'Hazard', deposit: 'Deposit', note: 'Note' } as const
 export type PointKind = keyof typeof POINTS
 export const SHAPES = ['Line abreast', 'Column', 'Wedge', 'Loose'] as const
 
@@ -37,18 +37,18 @@ export const MAX_FILE = 1_000_000
 const FORMAT = 1
 
 const SYSTEMS = ['stanton', 'pyro', 'nyx']
-const isNumber = (v: unknown, low: number, high: number): v is number => typeof v === 'number' && v >= low && v <= high
-const isBody = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
-const line = (v: unknown, most: number) => (typeof v === 'string' ? plain(v).slice(0, most) : null)
+export const isNumber = (v: unknown, low: number, high: number): v is number => typeof v === 'number' && v >= low && v <= high
+export const isBody = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
+export const line = (v: unknown, most: number) => (typeof v === 'string' ? plain(v).slice(0, most) : null)
 /** Plain text that keeps its lines. */
 const lines = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most * 2).split(/\r?\n/).map(plain).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, most) : null)
 
-function readSpot(v: Spot): Spot | null {
+export function readSpot(v: Spot): Spot | null {
   if (!SYSTEMS.includes(v.system) || (v.body !== null && !isBody(v.body))) return null
   if (!Array.isArray(v.km) || v.km.length !== 3 || !v.km.every((n) => isNumber(n, -1e9, 1e9))) return null
   return { system: v.system, body: v.body, km: [v.km[0], v.km[1], v.km[2]] }
 }
-function readPoint(v: Point): Point | null {
+export function readPoint(v: Point): Point | null {
   const spot = readSpot(v), name = line(v.name, MOST.name), note = line(v.note, MOST.text)
   return spot && isId(v.id) && Object.hasOwn(POINTS, v.kind) && name !== null && note !== null ? { id: v.id, kind: v.kind, name, note, ...spot } : null
 }

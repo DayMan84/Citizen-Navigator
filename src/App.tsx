@@ -42,6 +42,7 @@ import { FogLegend, JournalPanel } from '@/components/Journal'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
+import { startLive } from '@/store/liveStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
@@ -103,6 +104,7 @@ export default function App() {
   useEffect(startPlaces, [])
   useEffect(startOps, [])
   useEffect(startRouting, [])
+  useEffect(startLive, [])
   useEffect(startSharedMaps, [])
   useEffect(startJournal, [])
   useFollowShowLocation()

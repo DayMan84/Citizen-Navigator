@@ -25,7 +25,7 @@ import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { FogGround } from '@/map/fog'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
-import { OperationGround, OperationMarks } from '@/map/operation'
+import { Friends, OperationGround, OperationMarks } from '@/map/operation'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -2759,6 +2759,7 @@ function SceneContent() {
       {ready && <PersonalPins />}
       {ready && <DangerInSpace />}
       {ready && <OperationMarks />}
+      {ready && <Friends />}
       <RouteLine />
       <MeasureLine />
       <OrbitControls

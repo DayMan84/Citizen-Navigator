@@ -10,6 +10,7 @@
 - **Expeditions:** set your own objectives and see your progress and what you gained at the end.
 - Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
 - **Ship handling:** with telemetry on, the app learns how each of your ships brakes, speeds up, lands and uses fuel. Once it has seen enough, the flight card says when to start slowing down, with a range and how sure it is. This stays on your computer. See **Settings → Telemetry → Ship handling**.
+- **Live sessions:** host an operation from your own PC and invite your group with a code. Everything is encrypted, and your position stays private until you share it.
 
 ## 0.3.0 (2026-12-29)
 

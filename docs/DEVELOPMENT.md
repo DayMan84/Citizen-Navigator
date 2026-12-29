@@ -121,6 +121,13 @@ The script makes a new key, gives it to Cloudflare and leaves it for the app, wh
 
 `server/ops.ts` holds the shape of a plan and checks every file that is opened. It copies only the fields it knows, so nothing else gets into an exported file. `src/store/opsStore.ts` keeps the plans in `localStorage`, and works out the alerts on the player's own computer. No service is involved. `node scripts/test-operations.mjs` tests it.
 
+A live session runs between the players' own PCs. `node scripts/test-live-session.mjs` tests the connection and `node scripts/test-live-app.mjs` tests two copies of the app together, both on this PC only.
+
+- `server/live.ts` holds the messages, checks them on both ends, and reads and writes invite codes. A code is the host's IPv4 address, a port and 10 random bytes.
+- `electron/services/liveSession.ts` holds the host and the member. They talk over TLS 1.2 with `ECDHE-PSK-CHACHA20-POLY1305`. The shared key comes from the code's secret through scrypt, so there are no certificates, and each connection has its own keys.
+- `electron/services/router.ts` asks the router for a port over UPnP, and only talks to addresses on the home network. It writes each port to `router-ports.json` in the app's data folder before asking, and removes it once the port is closed, so that the next start can close what a crash left open.
+- `src/store/liveStore.ts` holds what the window shows. `shareable` decides which positions may leave the PC. It accepts `/showlocation` only.
+
 - **Sectors** are boxes of latitude and longitude. `divide` cuts a world into bands and each band into equal parts, so all have the same area.
 - **On the map**, points and sectors have ids that start with `pin:op:`. They are found through `registerPersonalLookup`, like personal markers, so routes and the camera work with them.
 - **Telemetry** must not go to other players: section 5 of the [Star Citizen Developer Terms](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps it on the player's device. Keep that in mind for anything that shares positions.

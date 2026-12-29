@@ -35,6 +35,9 @@ export type ScNavApi = {
   installUpdate: () => Promise<import('../electron/services/updater').UpdateState>
   openReleases: () => Promise<void>
   onUpdate: (cb: (state: import('../electron/services/updater').UpdateState) => void) => () => void
+  /** The live session with other players, hosted here or joined. */
+  live?: (order: import('../electron/services/live').Order) => Promise<import('../electron/services/live').Answer>
+  onLive?: (cb: (event: import('../electron/services/live').LiveEvent) => void) => () => void
   /** Whether this PC holds the key for approving players' places. */
   canReview: () => Promise<boolean>
   review: (step: import('../server/places').Review | import('../server/maps').MapReview, of?: 'places' | 'maps') => Promise<{ status: number; body: unknown }>

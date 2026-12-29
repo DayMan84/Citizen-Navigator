@@ -13,7 +13,7 @@ import type { Km, Spot } from '../../server/rules'
 /** Planned group operations. Everything here stays on this computer until the player exports a file. */
 
 type Saved = { plans: Plan[]; /** The plan on the map. */ openId: string | null; /** Who the player is in each plan. */ me: Record<string, string> }
-type State = Saved & { /** A file for a plan that is here already. */ incoming: Plan | null }
+type State = Saved & { /** A file for a plan that is here already. */ incoming: Plan | null; /** The host's plan, while in someone else's session. */ live: Plan | null }
 
 const KEY = 'sc-nav-operations-v1'
 /** Warn this close to a hazard. */
@@ -32,7 +32,7 @@ function load(): Saved {
     return { plans: [], openId: null, me: {} }
   }
 }
-export const useOps = create<State>(() => ({ ...load(), incoming: null }))
+export const useOps = create<State>(() => ({ ...load(), incoming: null, live: null }))
 const hint = (text: string) => useNavStore.getState().setHint(text)
 function save(patch: Partial<Saved>) {
   useOps.setState(patch)
@@ -40,7 +40,7 @@ function save(patch: Partial<Saved>) {
   try { localStorage.setItem(KEY, JSON.stringify({ plans, openId, me })) } catch { hint('Could not save the operation: storage is full') }
 }
 
-export const openPlan = (s: Saved = useOps.getState()) => s.plans.find((p) => p.id === s.openId) ?? null
+export const openPlan = (s: State = useOps.getState()) => s.live ?? s.plans.find((p) => p.id === s.openId) ?? null
 export const useOpenPlan = () => useOps(openPlan)
 export const meIn = (s: Saved, plan: Plan | null): Member | null => plan?.members.find((m) => m.id === s.me[plan.id]) ?? null
 export const useMe = () => useOps((s) => meIn(s, openPlan(s)))
@@ -57,11 +57,13 @@ export function deletePlan(id: string) {
   save({ plans: plans.filter((p) => p.id !== id), openId: openId === id ? null : openId, me: rest })
 }
 export function change(patch: Partial<Plan>) {
+  // Only the host changes the plan of a session.
+  if (useOps.getState().live) return
   const { plans, openId } = useOps.getState()
   save({ plans: plans.map((p) => (p.id === openId ? { ...p, ...patch, savedAt: Date.now() } : p)) })
 }
 export const iAm = (memberId: string | null) => {
-  const { me, openId } = useOps.getState()
+  const { me } = useOps.getState(), openId = openPlan()?.id
   if (!openId) return
   const { [openId]: _old, ...rest } = me
   save({ me: memberId ? { ...rest, [openId]: memberId } : rest })
@@ -85,12 +87,28 @@ export function spotAt(place: MapPlace, surface?: SurfacePick): Spot {
   if (host && place.localKm && isSurfaceOffset(place.localKm, host)) return { system, body: host.id, km: place.localKm }
   return { system, body: null, km: currentGlobalPosition(place).map((v) => v / 1000) as Km }
 }
+let sendFind: ((point: Point) => void) | undefined
+/** Where a member's finds go while they are in someone else's session. */
+export function onLiveFind(send: (point: Point) => void) { sendFind = send; return () => { sendFind = undefined } }
+/** Adds what a member found to the plan being hosted. */
+export function addFound(planId: string, point: Point) {
+  const { plans } = useOps.getState(), plan = plans.find((p) => p.id === planId)
+  if (!plan || plan.points.length >= MOST.points || plan.points.some((p) => p.id === point.id)) return false
+  save({ plans: plans.map((p) => (p === plan ? { ...p, points: [...p.points, point], savedAt: Date.now() } : p)) })
+  return true
+}
+/** Keeps the host's plan after a session. */
+export function keepPlan(plan: Plan) {
+  useOps.setState({ live: null })
+  importPlan(writeFile(plan))
+}
 export function addPoint(kind: PointKind, spot: Spot, name = '') {
   const plan = openPlan()
   if (!plan) return
   if (plan.points.length >= MOST.points) return hint(`An operation holds up to ${MOST.points} points`)
   const count = plan.points.filter((p) => p.kind === kind).length + 1
   const point: Point = { id: crypto.randomUUID(), kind, name: name || `${POINTS[kind]} ${count}`, note: '', ...spot }
+  if (useOps.getState().live) return sendFind?.(point)
   change({ points: [...plan.points, point] })
   hint(`${point.name} added to ${plan.name}`)
 }
@@ -138,7 +156,7 @@ export function shareOut() {
 
 // ---------------------------------------------------------------- on the map
 
-export const pointColor: Record<PointKind, string> = { rally: '#6ee7a0', destination: '#8aeaff', hazard: '#ff8f5a', note: '#e6d08a' }
+export const pointColor: Record<PointKind, string> = { rally: '#6ee7a0', destination: '#8aeaff', hazard: '#ff8f5a', deposit: '#c9a0ff', note: '#e6d08a' }
 export const SECTOR_COLOR = '#8aa8ff'
 export type Mark = MapPlace & { icon: PointKind | 'sector' }
 

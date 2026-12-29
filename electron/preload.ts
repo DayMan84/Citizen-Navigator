@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('update:state', handler)
     return () => { ipcRenderer.removeListener('update:state', handler) }
   },
+  live: (order: unknown) => ipcRenderer.invoke('live:order', order),
+  onLive: (cb: (event: unknown) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, event: unknown) => cb(event)
+    ipcRenderer.on('live:event', handler)
+    return () => { ipcRenderer.removeListener('live:event', handler) }
+  },
   canReview: (): Promise<boolean> => ipcRenderer.invoke('review:can'),
   review: (step: unknown, of: 'places' | 'maps' = 'places'): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step, of),
   getSettings: (): Promise<OverlaySettings> => ipcRenderer.invoke('settings:get'),
