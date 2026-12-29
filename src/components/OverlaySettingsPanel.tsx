@@ -1,5 +1,11 @@
 import { ShipMark } from '@/components/ShipMark'
 import { SHIP_ICONS, type ShipIconId } from '@/map/shipIcons'
+import { DashPanel } from '@/components/DashCard'
+import { loadShips } from '@/data/ships'
+import { LAYOUTS } from '@/nav/dash'
+import { MAKER_THEMES, ON_FOOT, SHIP_THEMES, cabins, pickTheme, themeById, type Flown } from '@/nav/themes'
+import { changeSetup, forgetSetup, placeFor, useCockpit, useSetups } from '@/store/cockpitStore'
+import type { CardStyle } from '@/store/overlayStore'
 import { CARD, RING, STRIP, type CardSettings } from '../../electron/services/cardPlacement'
 import { UpdateStatus } from './UpdatePrompt'
 import { panelPath } from '@/nav/cardFold'
@@ -362,6 +368,7 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
   const setInteractive = useNavStore((n) => n.setInteractive)
   const interactive = useNavStore((n) => n.interactive)
   const native = Boolean(window.scNav)
+  const spread = useOverlayStore((s) => s.cardStyle) === 'dash'
   const [card, setCard] = useState<CardSettings>({ corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card' })
   // Read again on the way back to the map, since the preview changes size and place.
   useEffect(() => {
@@ -396,31 +403,47 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
           className="ovl-chip"
           disabled={!native}
           title="Shows the card on screen. Drag it to move it, or drag a corner to resize it."
-          onClick={() => void window.scNav.setCardPlacing(true)}
+          onClick={() => placeFor(null)}
         >
-          Move and resize card
+          {spread ? 'Arrange pieces' : 'Move and resize card'}
         </button>
       </div>
-      <div className="ovl-row">
+      {!spread && <div className="ovl-row">
         <span>Corner</span>
         {chips('corner', [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']])}
-      </div>
+      </div>}
       <div className="ovl-row">
         <span>Screen</span>
         {chips('screen', [['main', 'Main screen'], ['current', 'Same as the map']])}
       </div>
-      <label className="ovl-slider">
+      {!spread && <label className="ovl-slider">
         <span>Card size</span>
         <input type="range" min={0.08} max={0.6} step={0.01} value={card.width} onChange={(e) => change({ width: Number(e.target.value) })} />
         <span className="ovl-value">{Math.round((card.width / 0.36) * 100)}%</span>
-      </label>
+      </label>}
       <Slider label="Background" k="gameCardOpacity" min={0.2} max={1} step={0.05} />
     </PanelSection>
   )
 }
 
+/** Pieces round the edge of a windscreen. */
+function DashPreview() {
+  const { map, main1, main2, ship } = LAYOUTS.fighter
+  const box = (p: typeof map) => ({ x: (p.x + 0.89) * 300, y: p.y * 300 - 96, width: p.width * 300, height: p.height * 300 })
+  const m = box(map)
+  return (
+    <svg viewBox="0 0 534 210" aria-hidden>
+      <path d="M8 200L70 60Q267 -10 464 60L526 200Z" fill="#0d2233" stroke="#33536b" strokeWidth={3} />
+      {[map, main1, main2, ship].map((p, i) => <rect key={i} {...box(p)} rx={4} fill="#080c11" stroke="#8d98a3" strokeWidth={2} />)}
+      <circle cx={m.x + m.width / 2} cy={m.y + m.height / 2} r={m.height * 0.38} fill="#2f6b8f" stroke="#c9d2da" strokeWidth={2} />
+      {[main1, main2].flatMap((p, i) => [0.2, 0.62].map((y) => <rect key={`${i}${y}`} x={box(p).x + 7} y={box(p).y + box(p).height * y} width={32} height={9} rx={3} fill="#fff" />))}
+    </svg>
+  )
+}
+
 /** A small drawing of each flight card style, made from the same outlines as the real ones. */
 function StylePreview({ id }: { id: OverlayDisplay['cardStyle'] }) {
+  if (id === 'dash') return <DashPreview />
   const ring = id === 'ring'
   const pose = ringPose(0, 0, 'top')
   const cuts = shares([1, 1, 1.45, 1.45, 1.45, 1.45, 1, 1])
@@ -458,6 +481,84 @@ function StylePreview({ id }: { id: OverlayDisplay['cardStyle'] }) {
       <circle cx={globe.x} cy={globe.y} r={172} fill="none" stroke="#c9d2da" strokeWidth={3} />
       <path d="M0 -26L18 19L0 10L-18 19Z" transform={`translate(${globe.x} ${globe.y})`} fill="#fff" stroke="#04141a" strokeWidth={3} />
     </svg>
+  )
+}
+
+const STYLE_NAMES: Record<CardStyle, string> = { card: 'Rectangle', ring: 'Circle', dash: 'Separate pieces' }
+
+function ThemeOptions({ first }: { first: [string, string] }) {
+  return (
+    <>
+      <option value={first[0]}>{first[1]}</option>
+      <option value="standard">Standard</option>
+      <optgroup label="Manufacturers">{MAKER_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+      <optgroup label="Ships">{SHIP_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+    </>
+  )
+}
+
+const SAMPLE = [{ key: 'a', label: 'HDG', value: '068°' }, { key: 'b', label: 'SPEED', value: '285', unit: 'm/s' }, { key: 'c', label: 'HEIGHT AGL', value: '830', unit: 'm' }]
+
+/** Look of the overlay in the game. */
+function ThemeSection() {
+  const choice = useOverlayStore((s) => s.theme)
+  const set = useOverlayStore((s) => s.set)
+  const flown = useCockpit((s) => s.flown)
+  const theme = pickTheme(choice, flown)
+  return (
+    <PanelSection title="Theme" hint="Colours and panel shapes of the overlay in the game. Warnings and your destination keep their colours in every theme.">
+      <label className="theme-row">
+        <span>Theme</span>
+        <select value={themeById(choice) ? choice : 'auto'} onChange={(e) => set({ theme: e.target.value })}><ThemeOptions first={['auto', 'Match my ship']} /></select>
+      </label>
+      <div className="theme-sample"><DashPanel cells={SAMPLE} piece={{ x: 0, y: 0, width: 0.52, height: 0.085, on: true }} theme={theme} fill={1} /></div>
+      <p className="ovl-note">{choice === 'auto'
+        ? flown && flown.key !== 'foot' ? `Now: ${flown.name}${theme.name === flown.name ? '' : `, in ${theme.name}`}` : 'Changes with the ship you fly. Needs game telemetry.'
+        : theme.name}</p>
+    </PanelSection>
+  )
+}
+
+/** Placement, style and theme for one ship at a time. */
+function ShipSetups() {
+  const setups = useSetups((s) => s.ships)
+  const flown = useCockpit((s) => s.flown)
+  const [ships, setShips] = useState<Flown[]>([])
+  useEffect(() => void loadShips().then((list) => setShips(cabins(list))).catch(() => undefined), [])
+  const listed = Object.values(setups).filter((s) => s.style || s.theme || s.pieces || s.moved || s.listed)
+  const free = [ON_FOOT, ...ships].filter((s) => !listed.some((l) => l.key === s.key))
+  const add = (key: string) => {
+    const ship = free.find((s) => s.key === key) ?? (flown?.key === key ? flown : undefined)
+    if (ship) changeSetup(ship, { listed: true })
+  }
+  const known = flown && !listed.some((l) => l.key === flown.key)
+  return (
+    <PanelSection title="Ship setups" hint="Give a ship its own overlay. It moves there by itself when you take the seat. Needs game telemetry.">
+      <label className="theme-row">
+        <span>Add a ship</span>
+        <select value="" onChange={(e) => add(e.target.value)}>
+          <option value="">Choose…</option>
+          {known && <option value={flown.key}>{flown.name} (now)</option>}
+          {free.filter((s) => s.key !== flown?.key).map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+        </select>
+      </label>
+      {listed.map((s) => (
+        <div key={s.key} className="ship-setup">
+          <header><strong>{s.name}</strong><span>{s.pieces || s.moved ? 'Own place' : 'Usual place'}</span></header>
+          <div>
+            <select aria-label={`Style in ${s.name}`} value={s.style ?? ''} onChange={(e) => changeSetup(s, { style: (e.target.value || undefined) as CardStyle | undefined })}>
+              <option value="">Usual style</option>
+              {(Object.keys(STYLE_NAMES) as CardStyle[]).map((id) => <option key={id} value={id}>{STYLE_NAMES[id]}</option>)}
+            </select>
+            <select aria-label={`Theme in ${s.name}`} value={s.theme ?? ''} onChange={(e) => changeSetup(s, { theme: e.target.value || undefined })}><ThemeOptions first={['', 'Usual theme']} /></select>
+          </div>
+          <footer>
+            <button type="button" className="ovl-chip" disabled={!window.scNav} onClick={() => placeFor(s)}>Place on screen</button>
+            <button type="button" className="ovl-chip" onClick={() => forgetSetup(s.key)}>Remove</button>
+          </footer>
+        </div>
+      ))}
+    </PanelSection>
   )
 }
 
@@ -712,20 +813,24 @@ export function OverlaySettingsPanel({ section, onSection }: {
     overlay: (
       <div className="set-columns">
         <div className="set-col">
-          <PanelSection title="Overlay style" hint="Both show the same information. The change is there the next time you enter game mode.">
+          <PanelSection title="Overlay style" hint="All show the same information. The change is there the next time you enter game mode.">
             <div className="style-pick" role="group" aria-label="Overlay style">
-              {(['card', 'ring'] as const).map((id) => (
+              {(['card', 'ring', 'dash'] as const).map((id) => (
                 <label key={id} className={s.cardStyle === id ? 'active' : ''}>
                   <StylePreview id={id} />
                   <span>
                     <input type="checkbox" checked={s.cardStyle === id} onChange={() => s.set({ cardStyle: id })} />
-                    {id === 'card' ? 'Rectangle' : 'Circle'}
+                    {STYLE_NAMES[id]}
                   </span>
-                  <small>{id === 'card' ? 'Map on the left, readouts beside it' : 'Readouts in a ring round the map, which opens into a line'}</small>
+                  <small>{id === 'card' ? 'Map on the left, readouts beside it' : id === 'ring' ? 'Readouts in a ring round the map, which opens into a line' : 'Separate pieces for the free parts of the dash'}</small>
                 </label>
               ))}
             </div>
           </PanelSection>
+
+          <ThemeSection />
+
+          <ShipSetups />
 
           <GameModeSection hotkey={hotkeys?.toggleInteractive} />
 
@@ -744,7 +849,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
         </div>
         <div className="set-col">
-          <PanelSection title="Card readouts" hint={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : 'beside the flight card'}. Needs game telemetry.`}>
+          <PanelSection title="Card readouts" hint={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : s.cardStyle === 'dash' ? 'in the Ship and air piece' : 'beside the flight card'}. Needs game telemetry.`}>
             {s.cardStyle === 'card' && (
               <div className="ovl-row">
                 <span title="Where the ship and air readouts sit beside the card">Telemetry location</span>

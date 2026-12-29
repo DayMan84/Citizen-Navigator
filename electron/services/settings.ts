@@ -51,7 +51,7 @@ export type SettingsPatch = Partial<Omit<OverlaySettings, 'gameCard'>> & { gameC
 const DEFAULTS: OverlaySettings = {
   bounds: null,
   hudBounds: null,
-  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card' },
+  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card', area: null, ships: {} },
   alwaysOnTop: false,
   gameLogPath: '',
   hotkeys: {

@@ -211,6 +211,14 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
 - **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach
 
+### Themes, separate pieces and ship setups
+
+- `src/nav/themes.ts` has every theme as plain data, the ship a frame belongs to (`flownShip`) and the panel outlines. Status colours and the destination's cyan are left out on purpose. `scripts/test-themes.mjs` checks the contrast of each theme. Only Drake's colours come from a cockpit picture
+- The key of a ship is its game code without paint and reward editions, because these share a cockpit. The code's exact form in telemetry has not been checked in the game, so the display name is the fallback
+- `src/nav/dash.ts` places the pieces. Units are screen heights, with x from the middle of the screen, so a layout holds on an ultrawide. The arrangements in `LAYOUTS` are estimates
+- `src/store/cockpitStore.ts` follows the ship and tells Electron (`overlay:fit-card`) the shape and whose place to use. The place of the rectangle and circle in each ship is in `settings.json` under `gameCard.ships`, and pieces, styles and themes are in local storage. A gap in telemetry changes nothing, and leaving the seat takes effect after three seconds
+- The window covers the box round the pieces, and the whole screen only while they are being arranged
+
 ### Navigating overlapping objects
 
 From the system overview, double-click a cluster over a planet to frame that planet and its moons. Once zoomed in, double-click a moon, station or surface location to focus it directly. Single-click and right-click still act on the object under the pointer.

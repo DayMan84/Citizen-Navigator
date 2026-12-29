@@ -71,7 +71,7 @@ import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
-import { stripSide } from '@/components/InfoStrip'
+import { startCockpit, useDress } from '@/store/cockpitStore'
 
 type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
 
@@ -162,12 +162,9 @@ export default function App() {
   // Both lie over the map, so its own controls have nothing to work on.
   const covered = surveying || caving
   const placing = useWindowStore((s) => s.placing) && inGame
-  // The window has to grow to fit the readouts beside the card.
-  const strip = useOverlayStore(stripSide)
-  const shape = useOverlayStore((s) => s.cardStyle)
-  useEffect(() => {
-    void window.scNav?.setSettings?.({ gameCard: { strip, shape } })
-  }, [strip, shape])
+  // Also sizes the window for the card's shape and the readouts beside it.
+  useEffect(startCockpit, [])
+  const spread = useDress().style === 'dash'
   const [mapHotkey, setMapHotkey] = useState('Ctrl+Shift+N')
   useEffect(() => {
     if (!inGame) return
@@ -192,7 +189,7 @@ export default function App() {
       style={shellStyle}
     >
       {inGame && <GameCard hotkey={placing ? '' : mapHotkey} placing={placing} />}
-      {placing && <CardPlacer />}
+      {placing && !spread && <CardPlacer />}
       <div className="panel ark" aria-hidden={inGame}>
         <div className="ark-head">
           {chrome && <TitleBar />}

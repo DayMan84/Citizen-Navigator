@@ -122,7 +122,17 @@ The disc is a small map of the world below you. The dotted line leads to your de
 
 ![The circular flight card in a cockpit](docs/images/circle-card.jpg)
 
-The circle shows the same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Overlay → Overlay style**.
+The circle shows the same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose the style under **Settings → Overlay → Overlay style**.
+
+### Separate pieces, themes and ship setups
+
+![The overlay's pieces in six ships, over a drawn cockpit](docs/images/ship-layouts.jpg)
+
+The third style, **Separate pieces**, splits the card into its map, two pairs of readouts and a panel for the ship and the air. Choose **Arrange pieces** to drag each one to a free part of the dash, resize it at a corner or turn it off. The starting arrangements are estimates and have not been tried in the game yet. The picture shows made-up flights.
+
+The overlay takes the colours of the ship you fly. Under **Settings → Overlay → Theme** you can choose a manufacturer or ship yourself, or go back to the standard look. Warnings and your destination keep their colours in every theme.
+
+**A place for each ship:** open **Move and resize card** or **Arrange pieces** while you fly, and choose whether the new place is for that ship only or for every ship. The overlay then moves by itself when you change ships. Under **Ship setups** you can do the same without flying, and give a ship its own style and theme. This needs game telemetry, and stays on your computer.
 
 ### Quantum travel
 

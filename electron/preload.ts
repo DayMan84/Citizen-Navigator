@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('scNav', {
   setInteractive: (value: boolean): Promise<boolean> =>
     ipcRenderer.invoke('overlay:set-interactive', value),
   setCardPlacing: (value: boolean): Promise<void> => ipcRenderer.invoke('overlay:set-card-placing', value),
+  fitCard: (fit: unknown) => ipcRenderer.send('overlay:fit-card', fit),
+  setCardOnly: (only: boolean) => ipcRenderer.send('overlay:card-only', only),
+  forgetShip: (ship: string) => ipcRenderer.send('overlay:forget-ship', ship),
   dragCard: (drag: CardDrag) => ipcRenderer.send('overlay:drag-card', drag),
   getInteractive: (): Promise<boolean> => ipcRenderer.invoke('overlay:get-interactive'),
   assertTop: (): Promise<boolean> => ipcRenderer.invoke('overlay:assert-top'),
