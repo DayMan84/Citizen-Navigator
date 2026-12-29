@@ -8,6 +8,7 @@
 - **Discovery journal:** the app keeps a record of the worlds and places you visit, first arrivals, distance, highest and lowest ground, longest flight, sunrises and sunsets, and places the map does not have yet. It stays on your PC and survives game wipes. Switch it off, back it up or delete it in the new **Journal** tab.
 - **Fog of exploration:** a map layer that shows ground you explored, ground other players mapped, and places waiting for approval.
 - **Expeditions:** set your own objectives and see your progress and what you gained at the end.
+- **Flight replay:** watch a kept flight again in 3D with chase, orbit, ground and cockpit cameras, a timeline with events, slow motion and speed and altitude graphs. The app can cut a short recap by itself, and save any part as a movie. Measured and estimated positions always look different. Find it at the bottom of the **Journal** tab, with a demonstration flight to try.
 - Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
 
 ## 0.3.0 (2026-12-29)

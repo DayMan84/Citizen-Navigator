@@ -180,7 +180,7 @@ type Surface = {
   map: THREE.Texture
   kind: string
   enabled: boolean
-  /** Shade hills like a printed map, whatever the map's lighting setting. */
+  /** Shade hills like a printed map, or by the star alone, whatever the map's lighting setting. */
   evenLight?: boolean
   /** The air over it, and where the light comes from. */
   air?: Air
@@ -208,13 +208,14 @@ function useSharpSurvey(ball: React.RefObject<THREE.Mesh>, radius: number, bodyI
   })
 }
 
-function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = false, air, star }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
+function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, air, star }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
   const survey = useMemo(() => ({ ...surveyUniforms(), uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() } }), [])
   const layer = useSurveyLayer(bodyId)
   setSurvey(survey, layer)
   useSharpSurvey(ball, radius, layer ? bodyId : undefined, survey)
   const strength = enabled ? (STRENGTH[kind] ?? 1) : 0
-  const flatLight = useOverlayStore((s) => s.lighting === 'survey') || evenLight
+  const mapLight = useOverlayStore((s) => s.lighting === 'survey')
+  const flatLight = evenLight ?? mapLight
   const uniform = useMemo(() => ({ value: 0 }), [])
   const hill = useMemo(() => ({ value: 0 }), [])
   uniform.value = strength

@@ -50,6 +50,8 @@ import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
+import { ReplayView, useReplaying } from '@/replay/ReplayView'
+import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
@@ -132,6 +134,7 @@ export default function App() {
   // Game mode swaps the whole map for the flight card.
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
+  const replaying = useReplaying()
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -181,9 +184,10 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying} />
+            <StantonMap paused={inGame || surveying || replaying} />
           </ErrorBoundary>
           {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
+          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame} /></ErrorBoundary>}
           {interactive && <SurveySwitch />}
           {showBackground && !surveying && <div className="map-vignette" />}
           {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
@@ -245,6 +249,7 @@ export default function App() {
           {chrome && tab === 'journal' && (
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
+              <ReplayLibrary />
             </FloatingPanel>
           )}
           {chrome && tab === 'display' && (
