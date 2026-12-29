@@ -22,7 +22,13 @@ await m.loadSystemDump('stanton')
 await m.loadFigures()
 
 const { ships } = read('ships.json'), { ores } = read('ores.json')
-const T = Date.now()
+// Worlds turn, so routes differ with the time of day. The clock only moves when a test moves it.
+const TIMES = ['2026-12-29T11:23:00Z', '2026-12-29T00:00:00Z', '2026-12-29T17:40:00Z', '2026-12-30T04:22:00Z'].map(Date.parse)
+const T = TIMES[0]
+let clock = T
+Date.now = () => clock
+/** The same test at several times of day. */
+const timed = (name, run) => { for (const t of TIMES) test(`${name}, ${new Date(t).toISOString().slice(0, 16)}`, () => { clock = t; return run() }) }
 const place = (name) => m.getAllPlaces().find((p) => p.name === name) ?? assert.fail(name)
 const at = (p, t = T) => m.currentGlobalPosition(p, t)
 const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
@@ -31,7 +37,7 @@ const TITAN = (fuel = 1) => m.driveFor(ships, 'AEGS_Avenger_Titan', fuel)
 const input = (from, stops, extra = {}) => ({ from: Array.isArray(from) ? from : at(from), stops: stops.map((s) => (s.position && s.place ? s : stop(s))), system: 'stanton', now: T, drive: TITAN(), areas: [], ores, ...extra })
 const plan = (i, mode, mix = m.DEFAULT_MIX) => m.planRoutes(i, mode, mix)[0]
 let n = 0
-const danger = (global, extra = {}) => ({ id: `a${++n}`, kind: 'pvp', system: 'stanton', body: null, km: global.map((v) => v / 1000), at: T, lastAt: T, gone: 0, ...extra })
+const danger = (global, extra = {}) => ({ id: `a${++n}`, kind: 'pvp', system: 'stanton', body: null, km: global.map((v) => v / 1000), at: clock, lastAt: clock, gone: 0, ...extra })
 const everus = place('Everus Harbor'), babbage = place('New Babbage'), hurston = place('Hurston')
 
 /** A point on the longest leg. */
@@ -155,8 +161,8 @@ test('a place in open space far from any marker is passed by a jump that is left
 })
 
 const nav = () => m.useNavStore.getState()
-const fly = (p, label = 'TRACKING', source = 'telemetry') => { const [x, y, z] = Array.isArray(p) ? p : at(p, Date.now()); nav().setPlayer({ x, y, z, at: Date.now() + (n += 5) * 1000, source, label }) }
-test('the route picked is followed hop by hop, past the player\'s stops, and dropped when the goal changes', () => {
+const fly = (p, label = 'TRACKING', source = 'telemetry') => { clock += 5000; const [x, y, z] = Array.isArray(p) ? p : at(p, clock); nav().setPlayer({ x, y, z, at: clock, source, label }) }
+timed('the route picked is followed hop by hop, past the player\'s stops, and dropped when the goal changes', () => {
   nav().clearRoute()
   fly(everus)
   nav().setRouteFromPlaces([place('Yela'), babbage])
@@ -188,7 +194,41 @@ test('the space view steers for the picked route and not for a drop-out of its o
 
 const report = (...areas) => m.useDanger.setState({ areas })
 const middle = (a, b, f = 0.5) => at(a, Date.now()).map((v, k) => v + (at(b, Date.now())[k] - v) * f)
-test('new danger on the way brings a safer route, once, and only if it is on the way', () => {
+timed('a route that uses one marker twice keeps the stop in between', () => {
+  nav().clearRoute()
+  fly(everus)
+  nav().setDestinationFromPlace(place('Shubin Mining Facility SAL-2'))
+  const om = m.getBody('daymar__om-1'), sight = m.getBody('daymar__attritus-olp'), goal = nav().destination
+  const hop = (p, extra) => ({ id: p.id, name: p.name, position: at(p, clock), role: 'qt', distanceFromPrev: 0, qtMarker: true, ...extra })
+  const route = (...hops) => nav().chooseRoute({ ...nav().qtPlan, chosen: true, hops: [{ ...hop(everus), id: 'you', role: 'start' }, ...hops, hop(m.getBody(goal.id))] })
+  const left = () => nav().qtPlan.hops.slice(1, -1).map((h) => h.id)
+  route(hop(om), hop(sight, { stop: 'sight', role: 'waypoint' }), hop(om))
+  fly(om)
+  assert.deepEqual(left(), [sight.id, om.id])
+  fly(om)
+  assert.deepEqual(left(), [sight.id, om.id], 'still at the marker')
+  fly(sight)
+  assert.deepEqual(left(), [om.id])
+  // Coming near a world does not tick off a stop on it.
+  const daymar = place('Daymar')
+  fly(om)
+  route(hop(sight, { stop: 'sight', role: 'waypoint' }), hop(daymar))
+  assert.deepEqual(left(), [sight.id, daymar.id])
+})
+timed('without auto-advance, the player ticks off their own stops', () => {
+  nav().clearRoute()
+  fly(everus)
+  nav().setRouteFromPlaces([place('Yela'), babbage])
+  const i = m.planInput()
+  m.follow(plan(i, 'fastest'), i)
+  m.useNavStore.setState({ autoAdvance: false })
+  try {
+    fly(place('Yela'))
+    assert.equal(nav().waypoints.length, 1)
+    assert(nav().qtPlan.chosen && nav().qtPlan.hops.some((h) => h.id === place('Yela').id))
+  } finally { m.useNavStore.setState({ autoAdvance: true }) }
+})
+timed('new danger on the way brings a safer route, once, and only if it is on the way', () => {
   report()
   nav().clearRoute()
   const stopRouting = m.startRouting()
@@ -239,7 +279,7 @@ test('new danger on the way brings a safer route, once, and only if it is on the
     assert.equal(offer(), null)
   } finally { stopRouting() }
 })
-test('in the middle of a jump, the new way starts where the jump ends', () => {
+timed('in the middle of a jump, the new way starts where the jump ends', () => {
   report()
   nav().clearRoute()
   const stopRouting = m.startRouting(), yela = place('Yela')
@@ -260,7 +300,7 @@ test('in the middle of a jump, the new way starts where the jump ends', () => {
     assert(!news.route && /jump leads there/.test(news.lines.join()))
   } finally { stopRouting(); m.useTelemetry.setState({ frame: undefined }) }
 })
-test('with the switch on, a new destination gets the preferred route at once', () => {
+timed('with the switch on, a new destination gets the preferred route at once', () => {
   report()
   nav().clearRoute()
   m.useRoutes.setState({ always: true, prefer: 'explorer' })

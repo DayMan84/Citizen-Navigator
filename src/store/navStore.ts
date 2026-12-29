@@ -109,11 +109,16 @@ function remaining(plan: QtRoutePlan, { player, destination, waypoints, autoAdva
   const at = (h: QtHop) => { const place = getBody(h.id); return place ? currentGlobalPosition(place, player.at) : h.position }
   let reached = 0
   if (player.label !== 'QUANTUM' && player.label !== 'LAST KNOWN') {
-    for (const [i, h] of hops.slice(0, -1).entries()) {
-      if (distanceMeters(here, at(h)) <= arrivalRadiusM(getBody(h.id))) reached = i + 1
-      if (h.stop === 'waypoint' && !autoAdvance) break
+    // Without auto-advance the player ticks off their own waypoints, so nothing past the next one counts.
+    const own = autoAdvance ? -1 : hops.findIndex((h) => h.stop === 'waypoint')
+    for (const [i, h] of hops.slice(0, own < 0 ? -1 : own).entries()) {
+      const radius = arrivalRadiusM(getBody(h.id))
+      if (distanceMeters(here, at(h)) > radius) continue
+      // Passing a later place does not count while a stop before it is still to come, as a route can use one marker twice.
+      // Only the player's own waypoint goes before extra stops, unless one of those is right there.
+      const early = hops.slice(reached, i).some((e) => e.stop === 'waypoint' || (e.stop && (h.stop !== 'waypoint' || distanceMeters(at(e), at(h)) <= radius)))
+      if (!early) reached = i + 1
     }
-    if (!autoAdvance && hops[reached - 1]?.stop === 'waypoint') reached--
   }
   const done = new Set(own(hops.slice(0, reached)))
   let prev = here
