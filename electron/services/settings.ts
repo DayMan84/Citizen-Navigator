@@ -36,6 +36,8 @@ export type OverlaySettings = {
     reportGriefing: string
     areaActive: string
     areaQuiet: string
+    caveCrumb: string
+    caveBack: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -68,6 +70,8 @@ const DEFAULTS: OverlaySettings = {
     reportGriefing: 'CommandOrControl+Alt+G',
     areaActive: 'CommandOrControl+Alt+Y',
     areaQuiet: 'CommandOrControl+Alt+N',
+    caveCrumb: 'CommandOrControl+Alt+B',
+    caveBack: 'CommandOrControl+Alt+V',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

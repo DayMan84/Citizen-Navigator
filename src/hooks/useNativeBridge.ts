@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
@@ -148,6 +149,8 @@ export function useNativeBridge() {
         else if (command === 'next-ore') void nextOre()
         else if (command === 'report-pvp') void reportHere('pvp')
         else if (command === 'report-griefing') void reportHere('griefing')
+        else if (command === 'cave-crumb') crumbKey('drop')
+        else if (command === 'cave-back') crumbKey('back')
         else if (command === 'area-active') {
           if (!(offerShows() && answerOffer(true))) void answer(true)
         }

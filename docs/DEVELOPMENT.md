@@ -339,6 +339,18 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - Community ground in the fog comes from the shared survey maps, never from other players' journals.
 - The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
 
+### Caves and interiors
+
+`src/nav/cave.ts` is the model without any state: points, links, the solver, breadcrumbs, the way back, the diagram and the file format. `src/store/caveStore.ts` holds the maps, undo and the shortcuts, `src/store/caveDb.ts` keeps them in IndexedDB `sc-nav-caves`, and `src/components/CaveView.tsx`, `CavePanel.tsx` and `CaveWay.tsx` are the workspace.
+
+- **Only `/showlocation` (`measuredBetween`) or the map's own data confirms a point.** Telemetry must not get in, because cave maps can be saved to files that players share. The way in is `toFix` and `confirmPlace`.
+- A point is *measured* only when a chain of links with a distance and a direction leads to it from the first point or a confirmed one. A straight shaft needs no direction. Everything else is *sketched*, also when it is drawn neatly.
+- Where measured ways round do not meet, the error is spread by least squares and also reported. The error shown for a measured point is a rule of thumb, 10% of the distance from the nearest start, and not a measurement.
+- Map axes are x to the right, y to the top and z up, in metres. `north` is the direction of north on the map, known with a compass or from two confirmed points.
+- Files leave out `here`, the point the player is at, and any picture the player did not choose. `parseFile` checks everything, since files come from strangers.
+
+Run **node --test scripts/test-caves.mjs** for the tests.
+
 ### Flight replay
 
 `src/replay/` plays saved flights. It stores nothing: flights come from `flightDb.ts` (kept by the journal or by hand), `currentFlight()` or a file. Open one from anywhere with `openReplay(flight, 'recap')`.

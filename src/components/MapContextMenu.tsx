@@ -4,6 +4,7 @@ import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
 import { OperationItems } from '@/components/OperationItems'
+import { canMapInside, mapInside } from '@/store/caveStore'
 import { submitSurface } from '@/store/placeStore'
 import { SERVICE } from '@/store/dangerStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
@@ -100,6 +101,11 @@ export function MapContextMenu() {
       {menu.surface && SERVICE && (
         <button type="button" title="Sends this spot in for approval, so that it can be added to everyone's map." onClick={run(() => submitSurface(menu.surface!))}>
           Submit a missing location here
+        </button>
+      )}
+      {canMapInside(place) && (
+        <button type="button" title="Opens your own map of the inside, or starts one." onClick={run(() => mapInside(place))}>
+          Map the inside
         </button>
       )}
       {isSystemId(place.linkSystem) && (
