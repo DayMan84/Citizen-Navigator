@@ -59,6 +59,9 @@ const sideRoom = (left: number) => Math.min(500, Math.max(30, left * 0.05))
 const heightRoom = (left: number) => Math.min(250, Math.max(12, left * 0.03))
 const SHOW_M = 10_000
 const PAD_M = 30
+/** After a missed approach: this long without getting this much higher means that the pilot has levelled off. */
+const LEVEL_MS = 10_000
+const HIGHER_M = 10
 const rad = Math.PI / 180
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -74,6 +77,8 @@ export class ApproachGuide {
   private leg: number | null = null
   private lowest = Infinity
   private missed = false
+  /** Highest since the missed approach began, and when. */
+  private peak = { u: 0, at: 0 }
   private offSince?: number
   private lostSince?: number
 
@@ -125,9 +130,14 @@ export class ApproachGuide {
       if (!flat && left < this.left[0] * 0.6 && (ship.climb ?? 0) > 3 && p.u > this.lowest + Math.max(60, this.lowest * 0.15)) {
         this.reset()
         this.missed = true
+        this.peak = { u: p.u, at: ship.at }
       }
     }
-    if (this.missed && p.u >= climbTo * 0.95) this.reset()
+    // Levelling off early ends it too, or a pilot who comes round again lower would get no gates.
+    if (this.missed) {
+      if (p.u >= this.peak.u + HIGHER_M) this.peak = { u: p.u, at: ship.at }
+      if (p.u >= climbTo * 0.95 || ship.at - this.peak.at >= LEVEL_MS) this.reset()
+    }
 
     const leg = this.leg
     const on = this.along(leg ?? 0, p)

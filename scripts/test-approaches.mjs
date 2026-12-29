@@ -25,7 +25,7 @@ const straight = (plan = {}, more = {}) => m.straightApproach({ name: 'Test pad'
 const craft = (o, i, more = {}) => ({ at: START + i * 200, global: m.localKmToGlobal(m.positionAt(site, o), world, START + i * 200), drift: 0, ...more })
 
 /** A landing as the game would report it: down a slope on heading 60, a stop over the pad, then straight down. */
-function landing({ fixes = [0, 'parked'], slip = 0, circle = false } = {}) {
+function landing({ fixes = [0, 'parked'], slip = 0, circle = false, radar = (o) => o.u + 25 } = {}) {
   const samples = []
   let fix, t = START
   const step = (o, speed, climb, landed = false, mark) => {
@@ -33,7 +33,7 @@ function landing({ fixes = [0, 'parked'], slip = 0, circle = false } = {}) {
     if (mark) fix = { x: global[0], y: global[1], z: global[2], source: 'clipboard', at: t }
     const slid = slip * Math.min(1, samples.length / 500)
     samples.push({ fix, frame: { at: t, gameAt: t - START, sequence: t, actor: true, ship: 'Secret Ship', hull: 1, locations: [{ id: '', name: world.name }],
-      flight: { speed, climb, heading: 60 + slid, altitude: 900 + o.u, radar: Math.max(0, o.u + 25), landed, coupled: true, hydrogen: 1, quantum: 1, density: 0, g: 0 } } })
+      flight: { speed, climb, heading: 60 + slid, altitude: 900 + o.u, radar: Math.max(0, radar(o)), landed, coupled: true, hydrogen: 1, quantum: 1, density: 0, g: 0 } } })
     t += 100
   }
   const along = (d, u) => ({ e: -Math.sin(Math.PI / 3) * d, n: -Math.cos(Math.PI / 3) * d, u })
@@ -118,6 +118,38 @@ test('too far off close in means going around, and climbing away starts the miss
   for (let u = 300; u < 520; u += 10) s = guide.update(craft(at(700, 60, u), i++, { speed: 50, heading: 60, climb: 20 }))
   assert.equal(s.phase, 'join')
 })
+test('levelling off early after a missed approach brings the gates back', () => {
+  const guide = new m.ApproachGuide(straight()), at = (d, u, side = 0) => ({ e: -Math.sin(Math.PI / 3) * d + Math.cos(Math.PI / 3) * side, n: -Math.cos(Math.PI / 3) * d - Math.sin(Math.PI / 3) * side, u })
+  let i = 0, s
+  const fly = (o, climb) => (s = guide.update(craft(o, i++, { speed: 50, heading: 60, climb })))
+  for (let d = 1500; d > 900; d -= 50) fly(at(d, 40 + d * 0.14), -7)
+  for (let u = 170; u < 260; u += 2) fly(at(800, u), 10)
+  assert.equal(s.phase, 'missed')
+  // Five updates a second. A short pause in the climb changes nothing.
+  for (let n = 0; n < 40; n++) fly(at(800, 258, 600), 0)
+  for (let u = 260; u < 290; u += 2) fly(at(800, u, 600), 10)
+  for (let n = 0; n < 40; n++) fly(at(800, 288, 600), 0)
+  assert.equal(s.phase, 'missed')
+  // Level, but bumpy.
+  for (let n = 0; n < 20; n++) fly(at(800, 288 + (n % 2) * 3, 600), n % 2 ? 4 : -4)
+  assert.equal(s.phase, 'join'); assert.equal(s.gate, 1); assert.equal(s.ahead.length, 5)
+  for (let d = 6500; d > 4000; d -= 10) fly(at(d, 40 + d * Math.tan((8 * Math.PI) / 180)), -7)
+  assert.equal(s.phase, 'final', 'and the next try is guided again')
+})
+test('the touchdown is no low clearance, but a ridge before the pad is', () => {
+  const plain = m.approachFromFlight(landing({ radar: (o) => o.u + 2 }), { name: 'Plain' })
+  assert(plain.own.clear.some((n) => n != null))
+  assert(plain.own.clear.every((n) => n == null || n >= 40), plain.own.clear.join())
+  const shown = (a) => { const guide = new m.ApproachGuide(a), out = []; for (let d = 5900, i = 0; d > 0; d -= 10) { const s = guide.update(craft({ e: -Math.sin(Math.PI / 3) * d, n: -Math.cos(Math.PI / 3) * d, u: 40 + d * Math.tan((8 * Math.PI) / 180) }, i++, { altitude: 940 + d * Math.tan((8 * Math.PI) / 180) })); if (s.clear != null) out.push(s.clear) } return Math.min(...out) }
+  assert(shown(plain) >= 30, 'no warning on the card')
+  const ridge = (o) => { const d = Math.hypot(o.e, o.n); return d > 150 && d < 400 ? 12 : o.u + 2 }
+  const high = m.approachFromFlight(landing({ radar: ridge }), { name: 'Ridge' })
+  assert.equal(Math.min(...high.own.clear.filter((n) => n != null)), 12)
+  assert(shown(high) < 30, 'the card warns')
+  // Down over the pad, but with something taller than it right beside.
+  const wall = m.approachFromFlight(landing({ radar: (o) => (o.u > 20 && o.u < 30 ? 5 : o.u + 2) }), { name: 'Wall' })
+  assert.equal(Math.min(...wall.own.clear.filter((n) => n != null)), 5)
+})
 test('a recorded landing gives the way that was flown', () => {
   const f = landing()
   const a = m.approachFromFlight(f, { name: 'Mine' })
@@ -130,7 +162,7 @@ test('a recorded landing gives the way that was flown', () => {
   const ideal = new m.ApproachGuide(straight())
   a.gates.forEach((g, i) => { const s = ideal.update(craft(g, i)); if (s.right != null) near(s.right, 0, 30, `gate ${i + 1}`); if (s.above != null) near(s.above, 0, 20, `gate ${i + 1} height`) })
   assert.equal(a.own.ship, 'Secret Ship'); assert.equal(a.own.altitude, 900)
-  assert(a.own.clear.every((n) => n >= 25), a.own.clear.join())
+  assert(a.own.clear.every((n) => n == null || n >= 40), a.own.clear.join())
   assert(m.speedsOf(a)[0] > 100)
   assert.deepEqual(m.parseApproach(JSON.parse(JSON.stringify(a))), a)
 })

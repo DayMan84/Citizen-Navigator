@@ -304,10 +304,10 @@ Run **node --test scripts/test-saved-flights.mjs** for the tests.
 - Saving a landing needs one /showlocation while parked. The way in is bent to end there, which takes out most of the drift near the pad.
 - Height comes from the game's altitude when the landing was recorded, which does not drift. For a point clicked on the globe the height of the ground is unknown, so the radar height is used.
 - The gates on the card are drawn with the horizon level and the ship's heading in the middle. Telemetry has no pitch or roll, so it is not the view from the cockpit.
-- Clearance is the lowest radar height measured along that stretch on the player's own recorded landing. Straight approaches always say that the terrain is unknown.
+- Clearance is the lowest radar height measured along that stretch on the player's own recorded landing. Readings below 40 m over the pad only count where the ground is higher than the pad, because every landing ends near the ground. Straight approaches always say that the terrain is unknown.
 - **To my position** uses the last /showlocation while the ship has hardly moved since, so the spot counts as measured. A place from telemetry has `siteFrom: 'estimate'`: it can't be shared, and `fromTelemetry` keeps it out of reports.
 - The slow-down cue, danger warnings and the offer of a safer route use small boxes (`CardSlot.tsx`) while an approach is on the card, so that they never cover its advice. The card also stays open at stations then.
-- Provisional, not checked in the game: how wide the needles are (5% of the distance left to the side, 3% in height), the speeds of a straight approach, and when to go around.
+- Provisional, not checked in the game: how wide the needles are (5% of the distance left to the side, 3% in height), the speeds of a straight approach, when to go around, and that 10 seconds without climbing 10 m ends a missed approach.
 
 Run **node --test scripts/test-approaches.mjs** for the tests.
 

@@ -2,7 +2,7 @@ import { getBody } from '@/data/stanton'
 import { isSystemId, type SystemId } from '@/data/systems'
 import { LIMITS, MAX_GATES, SIZES, type LiveApproach, type Plan, type SharedApproach, type Size } from '../../server/approaches'
 import { globalToLocalKm } from './frames'
-import { isSpot, routeOf, spotGlobal, type SavedFlight, type Spot, type Vec } from './flight'
+import { isSpot, routeOf, spotGlobal, type Sample, type SavedFlight, type Spot, type Vec } from './flight'
 
 /**
  * A way down to one landing spot: gates in the order they are flown, and the touchdown.
@@ -196,6 +196,9 @@ export function lastLanding(f: SavedFlight): { t: number; until: number } | null
 const LOOK_BACK_MS = 15 * 60_000
 const FURTHEST_M = 20_000
 const HIGHEST_M = 8000
+/** Lower than this over the pad, the ship is landing. It is above the 30 m at which the card warns. */
+const LANDING_M = 40
+const PAD_SLOPE_M = 8
 /** The touchdown has to be known this well. */
 const SITE_DRIFT_M = 50
 
@@ -264,8 +267,14 @@ export function approachFromFlight(f: SavedFlight, words: Pick<Approach, 'name'>
 
   const times = [...kept.map((p) => p.t), landing.t]
   const speedAt = (t: number) => f.samples.filter((s) => s.speed != null && Math.abs(s.t - t) <= 1500).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0]?.speed ?? null
+  // Every landing ends close to the ground, which says nothing about obstacles. Low down, only ground higher than the pad counts.
+  const heights = new Map(all.map((p) => [p.t, p.u]))
+  const isPad = (s: Sample) => {
+    const u = altitude != null && s.altitude != null ? s.altitude - altitude : heights.get(s.t)
+    return u != null && u < LANDING_M && s.radar! >= u - PAD_SLOPE_M
+  }
   const clear = kept.map((_, i) => {
-    const under = f.samples.flatMap((s) => (s.radar != null && !s.landed && s.t >= times[i] && s.t <= times[i + 1] ? [s.radar] : []))
+    const under = f.samples.flatMap((s) => (s.radar != null && !s.landed && s.t >= times[i] && s.t <= times[i + 1] && !isPad(s) ? [s.radar] : []))
     return under.length ? Math.min(...under) : null
   })
   const gates: Gate[] = kept.map(({ e, n, u, by }) => ({ e: Math.round(e), n: Math.round(n), u: Math.round(u), from: by }))
