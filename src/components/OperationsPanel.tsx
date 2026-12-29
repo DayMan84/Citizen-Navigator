@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { JoinSession, LiveSession } from '@/components/LiveSession'
 import { PanelSection } from '@/components/PanelSection'
 import { formatDistance, getBodies, getBody } from '@/data/stanton'
 import { systemName, type SystemId } from '@/data/systems'
@@ -19,6 +20,7 @@ const where = (p: { system: string; body: string | null }) => `${systemName(p.sy
 export function OperationsPanel() {
   const plan = useOpenPlan()
   const incoming = useOps((s) => s.incoming)
+  const guest = useOps((s) => s.live !== null)
   return (
     <>
       {incoming && (
@@ -33,7 +35,7 @@ export function OperationsPanel() {
           </div>
         </PanelSection>
       )}
-      {plan ? <OpenPlan key={plan.id} plan={plan} /> : <PlanList />}
+      {guest && plan ? <><LiveSession /><GuestPlan plan={plan} /></> : plan ? <OpenPlan key={plan.id} plan={plan} /> : <><PlanList /><JoinSession /></>}
     </>
   )
 }
@@ -87,14 +89,46 @@ function OpenPlan({ plan }: { plan: Plan }) {
             <button type="button" className="op-delete" onClick={() => (sure ? deletePlan(plan.id) : setSure(true))}>{sure ? 'Confirm delete' : 'Delete'}</button>
             {copied && <small role="status">{copied}</small>}
           </div>
-          <small>Send the file to your group. They open it here and choose who they are. It holds no player positions, and nothing is sent to a server.</small>
+          <small>Send the file to your group. They open it here and choose who they are. It holds no player positions.</small>
         </div>
       </PanelSection>
+      <LiveSession />
       <MyPart plan={plan} />
       <People plan={plan} />
       <Points plan={plan} />
       <Sectors plan={plan} />
       <Area plan={plan} />
+    </>
+  )
+}
+
+/** The host's plan, as members of a session see it. */
+function GuestPlan({ plan }: { plan: Plan }) {
+  return (
+    <>
+      <PanelSection title={plan.name}>
+        <div className="pins">
+          {plan.startsAt && <small>Starts {new Date(plan.startsAt).toLocaleString()}</small>}
+          {plan.briefing && <p className="op-briefing">{plan.briefing}</p>}
+          {plan.formation && <small>Formation: {plan.formation.shape}, {formatDistance(plan.formation.spacingM)} apart</small>}
+          <small>The host changes the plan. Right-click the map to send a hazard, deposit or note to everyone.</small>
+        </div>
+      </PanelSection>
+      <MyPart plan={plan} />
+      {plan.points.length > 0 && (
+        <PanelSection title="Points on the map">
+          <div className="pins">
+            {plan.points.map((p) => (
+              <article key={p.id}>
+                <small style={{ color: pointColor[p.kind] }}>{POINTS[p.kind]} · {where(p)}</small>
+                <strong>{p.name}</strong>
+                {p.note && <small>{p.note}</small>}
+                <div className="pin-actions"><button type="button" onClick={() => goTo(p)}>Show</button><button type="button" onClick={() => routeTo(p)}>Route to</button></div>
+              </article>
+            ))}
+          </div>
+        </PanelSection>
+      )}
     </>
   )
 }

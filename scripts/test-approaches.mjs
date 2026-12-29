@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { outputFiles } = await build({
-  stdin: { contents: [...['data/stanton', 'nav/flight', 'nav/flightLab', 'nav/telemetry', 'nav/frames', 'nav/approach', 'nav/approachGuide'].map((n) => `export * from './src/${n}'`), "export { adviceFor, ApproachView } from './src/components/ApproachView'", "export { renderToStaticMarkup } from 'react-dom/server'", "export { createElement } from 'react'"].join('\n'), resolveDir: root },
+  stdin: { contents: [...['data/stanton', 'nav/flight', 'nav/flightLab', 'nav/telemetry', 'nav/frames', 'nav/approach', 'nav/approachGuide', 'store/approachStore', 'store/measuredStore', 'store/markerStore', 'store/navStore', 'components/CardSlot', 'components/BrakeCue', 'nav/globeView'].map((n) => `export * from './src/${n}'`), "export { adviceFor, ApproachView } from './src/components/ApproachView'", "export { renderToStaticMarkup } from 'react-dom/server'", "export { createElement } from 'react'"].join('\n'), resolveDir: root },
   packages: 'external', jsx: 'automatic', bundle: true, platform: 'node', format: 'cjs', write: false, loader: { '.css': 'empty' },
 })
 const mod = { exports: {} }
@@ -197,4 +197,40 @@ test('the card draws every phase without broken numbers', () => {
     const html = m.renderToStaticMarkup(m.createElement(m.ApproachView, { g: guide.update(c), speed: 60 }))
     assert(!/NaN|Infinity|undefined/.test(html), html.match(/.{40}(NaN|Infinity|undefined).{20}/)?.[0])
   }
+})
+
+test('only measured spots and map points can be shared, also from markers and from where the ship stands', () => {
+  const now = Date.now(), at = (km, t = now) => { const [x, y, z] = m.localKmToGlobal(km, world, t); return { x, y, z, at: t } }
+  const near10 = siteKm.map((v, i) => v + (i ? 0 : 0.01)), far = siteKm.map((v, i) => v + (i ? 0 : 0.2))
+  const stand = (km, source, label) => m.useNavStore.setState({ ready: true, player: { ...at(km), source, label } })
+  stand(siteKm, 'telemetry', 'TRACKING')
+  assert.equal(m.siteHere().siteFrom, 'estimate')
+  stand(siteKm, 'clipboard', 'FIXED')
+  assert.equal(m.siteHere().siteFrom, 'fix')
+  stand(near10, 'telemetry', 'TRACKING')
+  const still = m.siteHere()
+  assert.equal(still.siteFrom, 'fix', 'the reading still stands')
+  near(Math.hypot(...still.site.km.map((v, i) => v - siteKm[i])), 0, 0.001, 'and it is the reading that is used')
+  stand(far, 'telemetry', 'TRACKING')
+  assert.equal(m.siteHere().siteFrom, 'estimate', 'moved on')
+
+  const marker = (source, more) => ({ ...m.makePin(m.localKmToGlobal(siteKm, world, now), now, source, 'X', world), ...more })
+  assert.equal(m.siteOfPlace(marker('/showlocation')).siteFrom, 'fix')
+  assert.equal(m.siteOfPlace(marker('Estimated · TRACKING')).siteFrom, 'estimate')
+  assert.equal(m.siteOfPlace(marker('Map location', { anchorId: 'pin:approach:1' })).siteFrom, 'estimate')
+  assert.equal(m.siteOfPlace(marker('', { id: 'pin:crew:1' })), null, 'never where another player is')
+  assert(m.fromTelemetry(m.approachPlace(straight({}, { siteFrom: 'estimate' }))), 'so it can not be the place of a report')
+  assert(!m.fromTelemetry(m.approachPlace(straight())))
+})
+test('warnings leave the advice, needles and distance of an approach in sight', () => {
+  const box = (el) => { const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(m.renderToStaticMarkup(el).match(new RegExp(`<rect[^>]* ${k}="([^"]+)"`))[1])); return { left: x, top: y, right: x + width, bottom: y + height } }
+  const cue = box(m.createElement(m.BrakeCueView, { small: true, cue: { stage: 'late', away: 900, ground: false, stop: { metres: 1234, most: 1890, level: 'fair', runs: 4 } } }))
+  const offer = box(m.createElement(m.CardSlot, { at: 'bottom', colour: 'red', title: 'SAFER ROUTE', lines: ['one', 'two', 'three'] }))
+  const { x, y } = m.DISC
+  for (const b of [cue, offer]) {
+    assert(b.top >= y - 86 + 5, 'under the heading and speed')
+    assert(b.bottom <= y + 95, 'over the side needle')
+    assert(b.right <= x + 113, 'beside the height needle')
+  }
+  assert(cue.bottom < y - 20 && offer.top > y + 20, 'the middle stays free, and they never touch')
 })

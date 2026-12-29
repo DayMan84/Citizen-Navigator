@@ -9,10 +9,12 @@ export type QtHop = {
   id: string
   name: string
   position: Vec3
-  role: 'start' | 'qt' | 'approach' | 'detour' | 'final'
+  role: 'start' | 'qt' | 'approach' | 'detour' | 'final' | 'waypoint'
   distanceFromPrev: number
   qtMarker: boolean
   note?: string
+  /** Why a chosen route stops here. */
+  stop?: 'waypoint' | 'sight' | 'ore' | 'fuel'
 }
 
 export type QtObstruction = {
@@ -30,6 +32,8 @@ export type QtRoutePlan = {
   summary: string
   obstructions: QtObstruction[]
   computedAt: number
+  /** Picked by the player in the route planner. It goes through their own waypoints too, and is kept until it is done. */
+  chosen?: boolean
 }
 
 function asPos(p: { x: number; y: number; z: number } | Vec3): Vec3 {
@@ -65,8 +69,8 @@ function segmentHitsSphere(a: Vec3, b: Vec3, c: Vec3, r: number): boolean {
   const s = Math.sqrt(disc)
   const t1 = (-B - s) / (2 * A)
   const t2 = (-B + s) / (2 * A)
-  const eps = 1e-4
-  return (t1 > eps && t1 < 1 - eps) || (t2 > eps && t2 < 1 - eps)
+  // Both ends are outside. A margin here, as a share of a jump across the system, would be wider than a whole planet.
+  return (t1 > 0 && t1 < 1) || (t2 > 0 && t2 < 1)
 }
 
 function blockingBodies(): MapPlace[] {

@@ -2,25 +2,9 @@ import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import type { PlayerFix } from '@/store/navStore'
 import type { SystemId } from '@/data/systems'
-import { HOVER_MPS, Tracker, resolve, type Confidence } from './telemetry'
+import { Tracker, resolve } from './telemetry'
 import type { Grid } from './terrainMatch'
 import { FlightWriter, type SavedFlight } from './flight'
-
-export function requestInterval(minimum: number, now: number, f: Frame | undefined,
-  confidence: Confidence, drift: number | undefined, close: boolean) {
-  if (!f || now-f.at > 1500) return minimum
-  if (!f.actor || f.qt?.state === 4) return Infinity
-  const i = f.flight
-  if (!i || confidence === 'LOST' || confidence === 'APPROXIMATE') return minimum
-  if (i.landed && i.speed < 0.5 && Math.abs(i.climb)<0.5 && i.radar>=0 && i.radar<100 &&
-      (confidence === 'TRACKING' || confidence === 'FIXED')) return Infinity
-  // Hovering in place, as when mining, a fix stays good.
-  if (!i.landed && i.speed < HOVER_MPS && confidence === 'TRACKING' && (drift ?? 0) < 250) return Math.max(minimum, 90000)
-  // In space nothing shows a turn, so only new fixes keep the course right.
-  if (i.altitude == null) return minimum
-  if (close || !i.coupled || i.landed || (drift ?? 0) >= 250) return minimum
-  return Math.max(minimum, 90000)
-}
 
 export type Sample = { frame: Frame; fix?: PlayerFix }
 const samples: Sample[] = []

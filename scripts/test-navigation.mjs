@@ -5,7 +5,7 @@ import {buildSync} from 'esbuild'
 const mod={}
 const bundle=buildSync({stdin:{contents:['data/stanton','nav/liveNav','nav/telemetry','nav/flightLab','nav/terrainMatch','nav/frames'].map(n=>"export * from './src/"+n+"'").join('\n'),resolveDir:process.cwd()},jsx:'automatic',packages:'external',bundle:true,platform:'node',write:false})
 new Function('module','require',bundle.outputFiles[0].text)(mod,createRequire(import.meta.url))
-const {getBodies,fixReadout,Tracker,parseGrid,groundHeight,requestInterval,replay,globalToLocalKm}=mod.exports
+const {getBodies,fixReadout,Tracker,parseGrid,groundHeight,replay,globalToLocalKm}=mod.exports
 const world={id:'test',kind:'moon',radiusKm:1000,position:[0,0,0]}
 getBodies().push(world)
 const fix={at:1000,source:'clipboard',x:0,y:1000500,z:0}
@@ -39,16 +39,6 @@ test('parked ship stays fixed on a spinning moon and asks for a new fix at launc
     assert.equal(last.confidence,'TRACKING')
     assert(!tr.update(frame(181000),null).pos)
   } finally {delete world.rotationSpeedHours}
-})
-test('scheduler respects minimum, approach, stationary and quantum states',()=>{
-  const decide=(f,close=false)=>requestInterval(20000,1000,f,'TRACKING',5,close)
-  assert.equal(decide(frame(0)),90000)
-  assert.equal(decide(frame(0),true),20000)
-  assert.equal(decide(frame(0,{speed:0,landed:true,radar:2})),Infinity)
-  assert.equal(decide({...frame(0),qt:{state:4}}),Infinity)
-  assert.equal(decide(undefined),20000)
-  assert.equal(decide(frame(0,{altitude:undefined})),20000)
-  assert.equal(decide(frame(0,{coupled:false})),20000)
 })
 const degree=180/Math.PI/1000500
 function grid(height){
@@ -90,7 +80,7 @@ test('estimates keep the age of the original coordinate, including long parking 
   assert.equal(fixReadout(76000,null,'LOST',1000).text,'LOST')
   assert.equal(fixReadout(76000,{...player,label:'APPROXIMATE'},'APPROXIMATE',1000).text,'APPROXIMATE')
 })
-test('large recent corrections shorten adaptive timing, clean segments can stay longer',()=>{
+test('large recent corrections raise the uncertainty, clean segments keep it low',()=>{
   function segment(miss){
     const tracker=new Tracker()
     tracker.update(frame(0),fix)
@@ -101,14 +91,14 @@ test('large recent corrections shorten adaptive timing, clean segments can stay 
     assert.equal(tracker.measuredAt,11000)
     let r
     for(let t=10100;t<=30000;t+=100)r=tracker.update(frame(t),null)
-    const interval=requestInterval(20000,31000,frame(30000),r.confidence,r.drift,false)
+    const {drift}=r
     tracker.reset(32000)
     assert.equal(tracker.lastCorrection,undefined)
     assert.equal(tracker.measuredAt,undefined)
-    return interval
+    return drift
   }
-  assert.equal(segment(0),90000)
-  assert.equal(segment(300),20000)
+  assert(segment(0)<250)
+  assert(segment(300)>=250)
 })
 test('manual corrections and large discontinuities do not teach the drift model',()=>{
   for(const correction of [{x:4000},{source:'manual',x:200}]){
@@ -235,10 +225,4 @@ test('coupled flight carries on after a long hover, for two minutes of moving',(
   let lost
   for(let t=610200;t<=900000&&!lost;t+=200)if(!tr.update(frame(t),null).pos)lost=t
   assert(Math.abs(lost-720000)<1000,String(lost))
-})
-test('a hovering ship needs few fixes, and one that has crept away needs one soon',()=>{
-  const f=frame(0,{speed:0.2,coupled:false})
-  assert.equal(requestInterval(20000,1000,f,'TRACKING',5,false),90000)
-  assert.equal(requestInterval(20000,1000,{...f,flight:{...f.flight,altitude:undefined}},'TRACKING',5,true),90000)
-  assert.equal(requestInterval(20000,1000,f,'ESTIMATED',400,false),20000)
 })

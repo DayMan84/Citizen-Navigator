@@ -1,7 +1,7 @@
 import type { Frame } from '../../electron/services/telemetry'
 import type { MapPlace } from '@/data/stanton'
 import { containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
-import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
+import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
 import type { Mode } from './mode'
 import { dropOutPlan } from './dropOut'
 import { finder, sightsFrom, type Finder, type Sight } from './landmarks'
@@ -135,26 +135,26 @@ export type Steer = {
  * What to steer for. Quantum stops lead the way, until the destination is at the world you are at and nothing
  * is in between. Then it can be flown to directly.
  */
-export function steerLeg(legs: NavLeg[], here: Vec3, now: number): Steer | null {
+export function steerLeg(legs: NavLeg[], here: Vec3, now: number, chosen = false): Steer | null {
   const first = legs[0]
   if (!first) return null
   const point = (leg: NavLeg) => (leg.place ? currentGlobalPosition(leg.place, now) : leg.position)
-  const last = legs[legs.length - 1]
-  const goal = first.role === 'waypoint' ? first : last
+  const goal = goalOf(legs)!
   // Far from every marker, the best way may be to leave a jump on its way past.
-  const plan = goal.place?.qtMarker ? null : dropOutPlan(here, point(goal))
+  // A route picked by the player already says where to go first.
+  const plan = goal.place?.qtMarker || (chosen && first !== goal) ? null : dropOutPlan(here, point(goal))
   if (plan) {
     const { to } = plan
     const distanceM = toSurfaceM(to, distanceToPlace(trackPointFor(here, now), to, to.position))
     const leg: NavLeg = { id: to.id, name: to.name, place: to, position: to.position, role: 'qt', distanceM }
     return { leg, goal, blocker: null, jump: jumpText(to.name, plan.beforeM, plan.leftM, plan.beforeM == null) }
   }
-  if (last !== first && first.role !== 'waypoint') {
+  if (goal !== first) {
     const world = containerForPoint(here)
-    const there = last.place && (last.place.id === world?.id || last.place.containerId === world?.id)
-    if (world && there && !firstObstruction(here, point(last))) {
-      const metres = distanceToPlace(trackPointFor(here, now), last.place, last.position)
-      return { leg: { ...last, distanceM: toSurfaceM(last.place, metres) }, goal, blocker: null, jump: [] }
+    const there = goal.place && (goal.place.id === world?.id || goal.place.containerId === world?.id)
+    if (world && there && !firstObstruction(here, point(goal))) {
+      const metres = distanceToPlace(trackPointFor(here, now), goal.place, goal.position)
+      return { leg: { ...goal, distanceM: toSurfaceM(goal.place, metres) }, goal, blocker: null, jump: [] }
     }
   }
   const far = first.distanceM > JUMP_M

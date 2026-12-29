@@ -34,6 +34,8 @@ function stand(id, lon, lat, { up = 0.1, age = 0, source = 'clipboard', label } 
   const [x, y, z] = m.localKmToGlobal([r * Math.cos(l) * Math.cos(o), r * Math.cos(l) * Math.sin(o), r * Math.sin(l)], body, at)
   m.useNavStore.getState().setPlayer({ x, y, z, at, source, label })
 }
+/** Travelling ends what the last /showlocation was good for. */
+const jump = () => stand('aberdeen', 0, 0, { up: 5000, source: 'telemetry', label: 'QUANTUM' })
 const settle = () => new Promise((r) => setTimeout(r, 10))
 
 test('the first press shows which ore, the next logs it where you stand', async () => {
@@ -56,7 +58,8 @@ test('nothing is logged from a bad place or position', async () => {
   stand('aberdeen', 50, 0, { up: 200 })
   await m.logOre()
   assert.match(note(), /close to the ground/)
-  for (const bad of [{ age: 25_000 }, { source: 'telemetry', label: 'APPROXIMATE' }, { source: 'telemetry', label: 'LAST KNOWN', age: 25_000 }, { source: 'telemetry', label: 'QUANTUM' }, { source: 'log' }]) {
+  jump()
+  for (const bad of [{ age: 25_000 }, { source: 'telemetry', label: 'APPROXIMATE' }, { source: 'telemetry', label: 'TRACKING' }, { source: 'telemetry', label: 'LAST KNOWN', age: 25_000 }, { source: 'telemetry', label: 'QUANTUM' }, { source: 'log' }]) {
     stand('aberdeen', 50, 0, bad)
     await m.logOre()
     assert.match(note(), /Waiting/, JSON.stringify(bad))
@@ -70,6 +73,7 @@ test('nothing is logged from a bad place or position', async () => {
 test('a press without a position is finished by the next /showlocation', async () => {
   const stop = m.startOreFinds()
   m.useOverlayStore.getState().set({ ore: 'Quantainium' })
+  jump()
   stand('aberdeen', -60, 30, { age: 60_000 })
   await m.logOre()
   const before = finds().length
@@ -81,6 +85,18 @@ test('a press without a position is finished by the next /showlocation', async (
   await settle()
   assert.equal(finds().length, before + 1, 'one press, one find')
   stop()
+})
+test('a find is where /showlocation was, and one that 0.3.0 left unsent stays here', async () => {
+  stand('aberdeen', -100, 5, { age: 5_000 })
+  stand('aberdeen', -99, 5, { source: 'telemetry', label: 'TRACKING' })
+  await m.logOre()
+  const { localKm, from } = finds().at(-1)
+  assert(Math.abs(Math.atan2(localKm[1], localKm[0]) * 180 / Math.PI + 100) < 0.001)
+  assert.equal(from, 'showlocation')
+  const key = 'sc-nav-ore-finds-v1', kept = store.get(key)
+  store.set(key, JSON.stringify([{ ...finds().at(-1), sent: false }, { ...finds().at(-1), sent: false, from: undefined }]))
+  assert.deepEqual(load().useOreFinds.getState().finds.map((f) => f.sent), [false, undefined])
+  store.set(key, kept)
 })
 test('stepping through ores stays on this world and mining type', async () => {
   const ores = JSON.parse(fs.readFileSync(path.join(root, 'public/data/ores.json'), 'utf8')).ores

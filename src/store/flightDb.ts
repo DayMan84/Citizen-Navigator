@@ -24,3 +24,16 @@ export const readFlight = async (id: string) => { const f = await run<unknown>('
 export const deleteFlight = (id: string) => run('readwrite', (flights, summaries) => { summaries.delete(id); return flights.delete(id) })
 /** Newest first. */
 export const listFlights = async () => (await run<FlightSummary[]>('readonly', (_, summaries) => summaries.getAll())).sort((a, b) => b.startedAt - a.startedAt)
+
+/** How many flights the app keeps by itself. */
+export const AUTO_FLIGHTS = 20
+/** Keeps a flight without being asked, and drops the oldest ones kept that way. One the player saved stays theirs. */
+export async function keepAuto(f: SavedFlight) {
+  const own = (await listFlights()).find((s) => s.id === f.id && !s.auto)
+  await saveFlight(own ? { ...f, ...(own.name ? { name: own.name } : {}) } : { ...f, auto: true })
+  for (const old of (await listFlights()).filter((s) => s.auto).slice(AUTO_FLIGHTS)) await deleteFlight(old.id)
+}
+/** Drops every flight the app kept by itself. */
+export async function dropAuto() {
+  for (const s of await listFlights()) if (s.auto) await deleteFlight(s.id)
+}

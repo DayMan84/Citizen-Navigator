@@ -96,6 +96,9 @@ export function fromFix(p: PlayerFix) {
   return makePin([p.x,p.y,p.z],p.at,source)
 }
 
+/** Whether a marker was set from telemetry, also one made for a death. Such a place may not be sent to other players. */
+export const fromTelemetry = (place: MapPlace) => String((place as Partial<Pin>).source ?? '').startsWith('Estimated')
+
 export function editMarker(draft: Pin | null) { useMarkers.setState({ draft }) }
 export function markHere() {
   const nav = useNavStore.getState()

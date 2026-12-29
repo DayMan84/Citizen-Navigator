@@ -8,6 +8,7 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S, estimateMotion, extrapolate } from '@/nav/liveNav'
 import { currentFlight } from './flightLog'
 import type { Pin } from './markerStore'
+import { measuredBetween } from './measuredStore'
 import { useNavStore } from './navStore'
 import { useSystemStore } from './systemStore'
 
@@ -43,6 +44,8 @@ export function approachPlace(a: Approach, point: Offset = TOUCHDOWN, id = place
   return {
     id, name: a.name, kind: 'poi', color: '#7dffb2', visualRadius: 0.00001, qtMarker: false, position,
     ...(body ? { containerId: body.id, containerName: body.name, localKm: spot.km } : {}),
+    // Tells `fromTelemetry` that this may not be the place of a report or of anything else for other players.
+    ...(a.siteFrom === 'estimate' ? { source: 'Estimated approach' } : {}),
   }
 }
 registerPersonalLookup('pin:approach:', (id) => {
@@ -83,13 +86,15 @@ const FROM_PIN: [RegExp, Origin][] = [[/^\/showlocation/, 'fix'], [/^Estimated/,
 
 /** A place of the map or a personal marker as a landing site. Null for worlds, stars and the like. */
 export function siteOfPlace(p: MapPlace): LandingSite | null {
-  if (!['station', 'poi', 'qt'].includes(p.kind)) return null
+  // Another player in a live session is not a place to land, and where they are is not ours to keep.
+  if (!['station', 'poi', 'qt'].includes(p.kind) || p.id.startsWith('pin:crew:')) return null
   const pin = p.id.startsWith('pin:') ? (p as Pin) : undefined
   const now = Date.now()
   const spot = spotOf(currentGlobalPosition(p, now), now)
   return {
     name: p.name, site: spot, placeName: pin ? pin.containerName : p.name,
-    siteFrom: pin ? FROM_PIN.find(([is]) => is.test(pin.source ?? ''))?.[1] ?? 'map' : 'map',
+    // A marker on another marker or approach may have its place from telemetry.
+    siteFrom: pin?.anchorId?.startsWith('pin:') ? 'estimate' : pin ? FROM_PIN.find(([is]) => is.test(pin.source ?? ''))?.[1] ?? 'map' : 'map',
     // A click on the globe lands on a smooth ball, not on the ground.
     siteHeight: !pin || !['Map surface', 'Survey map'].includes(pin.source),
   }
@@ -108,8 +113,16 @@ export function placeNear(site: Spot, within = 5000): string | undefined {
   return best ?? (site.body ? getBody(site.body)?.name : undefined)
 }
 
+/** With telemetry on, the last /showlocation still stands for this spot while the ship has hardly moved from it. */
+const STILL_M = 25
+
 export function siteHere(): LandingSite | null {
-  const { player } = useNavStore.getState()
+  let { player } = useNavStore.getState()
+  if (player?.source === 'telemetry') {
+    const m = measuredBetween(Date.now() - 10 * 60_000), now = player.at
+    const there = m && spotGlobal(spotOf([m.x, m.y, m.z], m.at), now)
+    if (m && there && distanceMeters(there, [player.x, player.y, player.z]) < STILL_M) player = m
+  }
   if (!player || player.source === 'log' || ['APPROXIMATE', 'LAST KNOWN', 'QUANTUM'].includes(player.label ?? '')) return null
   const site = spotOf([player.x, player.y, player.z], player.at)
   const near = placeNear(site)
@@ -173,9 +186,6 @@ export function guideNow(now = Date.now()): Guidance | null {
     altitude: f?.altitude, radar: f?.radar, landed: f?.landed, way: isFlat(guide.approach.site) ? way?.dir : undefined,
   })
 }
-
-/** Close enough that fixes should come as often as they may. */
-export const approachIsNear = () => { const g = useApproaches.getState().guidance; return !!g?.near && g.phase !== 'landed' }
 
 export function startApproaches() {
   // Looking at something else puts a preview away.

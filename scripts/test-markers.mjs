@@ -7,7 +7,7 @@ import { Ray,Vector2,Vector3,Group,PerspectiveCamera } from 'three'
 const require = createRequire(import.meta.url)
 const { outputFiles } = await build({
   stdin:{contents:['store/markerStore','store/systemStore','store/navStore','data/stanton','nav/frames',
-    'nav/liveNav','map/PersonalPins','map/localView','map/detailRange','map/sceneOrigin','store/overlayStore','components/PersonalMarkers'].map(n=>"export * from './src/"+n+"'").join('\n'),resolveDir:process.cwd()},
+    'nav/liveNav','map/PersonalPins','map/localView','map/detailRange','map/sceneOrigin','store/overlayStore','components/PersonalMarkers','components/ReportItems'].map(n=>"export * from './src/"+n+"'").join('\n'),resolveDir:process.cwd()},
   jsx:'automatic', loader:{'.css':'empty'}, packages:'external', bundle:true, platform:'node',format:'cjs',write:false,
 })
 const db = new Map()
@@ -29,6 +29,17 @@ const sceneAt = (km,body,when) => {
   const g = m.localKmToGlobal(km,body,when)
   return new Vector3((g[0]-body.position[0])/1000,(g[2]-body.position[2])/1000,-(g[1]-body.position[1])/1000)
 }
+test('a marker set from telemetry can not be reported to other players, one from /showlocation can',()=>{
+  const { renderToStaticMarkup } = require('react-dom/server'), { createElement } = require('react')
+  const fix = {x:xyz[0],y:xyz[1],z:xyz[2],at}
+  const menu = (place,surface) => renderToStaticMarkup(createElement(m.ReportItems,{place,surface,onPickOre(){},run:f=>f}))
+  const guess = {...m.fromFix({...fix,source:'telemetry',label:'TRACKING'}),name:'Recovery'}
+  const real = {...m.fromFix({...fix,source:'clipboard',label:'/showlocation'}),name:'Cave'}
+  assert.equal(menu(guess).match(/disabled/g).length,2)
+  assert.match(menu(guess),/from telemetry/)
+  assert.doesNotMatch(menu(real),/disabled/)
+  assert.match(menu(guess,{bodyId:'hurston',localKm:[1000,0,0],at,accuracyM:10}),/Report PvP here/)
+})
 test('surface pick uses the drawn sphere and ignores the oversized click target',()=>{
   const center = new Vector3(5,0,0)
   const ray = new Ray(new Vector3(5,20,0),new Vector3(0,-1,0))

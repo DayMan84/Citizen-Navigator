@@ -4,16 +4,17 @@ import { globalToLocalKm } from '@/nav/frames'
 import { SERVICE } from '@/store/dangerStore'
 import type { SurfacePick } from '@/store/mapToolsStore'
 import { makePin } from '@/store/markerStore'
+import { measuredBetween } from '@/store/measuredStore'
 import { useNavStore } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 import { PLACE_TYPES, readPlace, readWords, type PlaceReport, type PlaceState, type PlaceToReview, type Review } from '../../server/places'
 import { isId, type Km } from '../../server/rules'
 
-/** One of this player's own places, and what became of it. */
-export type MyPlace = PlaceReport & { state: PlaceState | 'unsent' }
+/** One of this player's own places, and what became of it. `kept` is one made with 0.3.0 that was worked out from telemetry, so it is not sent. */
+export type MyPlace = PlaceReport & { state: PlaceState | 'unsent' | 'kept' }
 type Saved = { reporter: string; mine: MyPlace[]; live: PlaceReport[] }
 /** `how` is offered as the first words of the note. */
-type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'> & { how?: string }
+type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'> & { how?: string; /** Measured at the place earlier, so its age does not matter. */ kept?: true }
 type State = Saved & {
   /** Goes up when the places on the map change. */
   rev: number
@@ -29,6 +30,8 @@ const KEY = 'sc-nav-places-v1'
 const TICK_MS = 5 * 60_000
 /** New places are rare, and the free service has a daily limit. */
 const FETCH_MS = 6 * 3600_000
+/** How long a /showlocation still says where the player is. */
+const HERE_MS = 5 * 60_000
 /** Closer than this to a mapped place, it is probably the same one. */
 const SAME_KM = 1
 
@@ -37,7 +40,7 @@ function load(): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '') as Saved
     const states = new Map(v.mine.map((p) => [p.id, p.state]))
-    return { reporter: isId(v.reporter) ? v.reporter : crypto.randomUUID(), mine: checked(v.mine).map((p) => ({ ...p, state: states.get(p.id) ?? 'waiting' })), live: checked(v.live) }
+    return { reporter: isId(v.reporter) ? v.reporter : crypto.randomUUID(), mine: checked(v.mine).map((p) => { const state = states.get(p.id) ?? 'waiting'; return { ...p, state: state === 'unsent' && p.source === 'estimated' ? 'kept' : state } }), live: checked(v.live) }
   } catch {
     return { reporter: crypto.randomUUID(), mine: [], live: [] }
   }
@@ -98,16 +101,21 @@ export function submitSurface(pick: SurfacePick, how?: string) {
   usePlaces.setState({ draft: draftOf({ body: pick.bodyId, frame: 'ground', km: pick.localKm, source: 'map', at: pick.at, how }) })
 }
 
+/** Starts a place that was measured with /showlocation on an earlier visit. */
+export function submitKept(system: string, { at, spot }: { at: number; spot: Pick<PlaceReport, 'body' | 'frame' | 'km'> }) {
+  usePlaces.setState({ draft: { id: crypto.randomUUID(), system, ...spot, source: 'measured', at, kept: true } })
+}
+
 /** Starts a place where the player is. */
 export function submitHere() {
-  const { player: fix, ready } = useNavStore.getState()
-  if (!ready || !fix || fix.source === 'log' || fix.source === 'manual' || ['APPROXIMATE', 'QUANTUM', 'LOST'].includes(fix.label ?? '')) return hint('Stand at the place and use /showlocation first')
+  const fix = measuredBetween(Date.now() - HERE_MS)
+  if (!useNavStore.getState().ready || !fix) return hint('Stand at the place and use /showlocation, then choose this again')
   const { containerId, localKm, position } = makePin([fix.x, fix.y, fix.z], fix.at, '')
   const body = containerId ? getBody(containerId) : undefined
   const km = position.map((v) => v / 1000) as Km
   usePlaces.setState({
     draft: draftOf({
-      source: fix.source === 'clipboard' ? 'measured' : 'estimated', at: fix.at,
+      source: 'measured', at: fix.at,
       ...(!body || !localKm ? { body: null, frame: 'space', km }
         : body.rotationSpeedHours || body.shape === 'asteroid' ? { body: body.id, frame: 'ground', km: localKm } : { body: body.id, frame: 'unturned', km }),
     }),
