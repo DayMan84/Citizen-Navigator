@@ -241,8 +241,8 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   nextOre: 'Choose the next ore',
   reportPvp: 'Report PvP here',
   reportGriefing: 'Report griefing here',
-  areaActive: 'Reported area: still there',
-  areaQuiet: 'Reported area: not there / cancel a report',
+  areaActive: 'Reported area: still there / take the safer route',
+  areaQuiet: 'Reported area: not there / cancel a report / keep the route',
   showLocation: 'Paste /showlocation in chat',
 }
 

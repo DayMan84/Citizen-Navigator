@@ -1,4 +1,5 @@
 import { PanelSection } from '@/components/PanelSection'
+import { RoutePlanner } from '@/components/RoutePlanner'
 import { currentGlobalPosition } from '@/nav/frames'
 import { toSurfaceM } from '@/nav/liveNav'
 import { getBody, distanceMeters, formatDistance } from '@/data/stanton'
@@ -122,8 +123,10 @@ export function WaypointPanel() {
         </ol>
       </PanelSection>
 
+      {destination && <RoutePlanner />}
+
       {qtPlan && (
-        <PanelSection title="QT plan" hint="Suggested quantum hops and obstruction detours.">
+        <PanelSection title="QT plan" hint="What is left of the route you follow, or the app's own suggestion.">
           <p className="qt-summary">{qtPlan.summary}</p>
           {qtPlan.obstructions.map((o) => (
             <p key={`obs-${o.bodyId}-${o.toName}`} className="qt-obstruction">

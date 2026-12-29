@@ -37,6 +37,7 @@ export const useSystemStore = create<SystemState>()(
           destination: null,
           waypoints: [],
           qtPlan: null,
+          chosen: null,
           infoOpen: false,
           arrivedId: null,
         })
