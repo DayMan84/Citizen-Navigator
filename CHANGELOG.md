@@ -1,0 +1,33 @@
+# Changes
+
+## 0.3.0 (2026-12-29)
+
+**New**
+
+- **Finding your way in space:** the flight card shows the waypoint ahead of your ship, which way to jump, and when to drop out.
+- **PvP and griefing reports:** report an attack with `Ctrl+Alt+P` or `Ctrl+Alt+G`. Reported areas show in red for everyone who uses the app, with a warning as you get close.
+- **Shared ore finds:** ores you log are shared, and the ore map shades where players found them.
+- **Nyx I:** more than 1,000 places, and its land and sea.
+- **Missing locations:** submit a place that is not on the map. It appears for everyone once it is approved.
+- **Survey mode:** unroll a planet or moon into a flat map to measure, place locations, paint biomes, shape terrain and put down objects. You can share your map with all players after approval.
+- **Cancel:** take back a report or ore find within 10 seconds with `Ctrl+Alt+N`.
+- **Settings and filters:** settings are regrouped into seven tabs, and the filters panel can be moved and resized.
+
+**Good to know**
+
+- Reports and ore finds are shared unless you turn that off under **Settings → Reports**. Your name is never sent.
+- Not tried in the game yet: this version passed its automatic tests and was started as a desktop app, but nobody has flown with it. Please [report problems](https://github.com/DayMan84/Citizen-Navigator/issues).
+- Directions from `/showlocation` to places on the surface of Nyx I are wrong for now, because its rotation has not been measured.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
+
+## 0.2.1 (2026-12-23)
+
+- Larger zone icons at the top right of the minimap. This version had no download of its own.
+
+## 0.2.0 (2026-12-23)
+
+- New circular flight card
+- Wormhole travel shown on the flight card
+- Armistice and system control icons
+- The app checks for updates and can install them
+- Ore logging with `Ctrl+Alt+O`

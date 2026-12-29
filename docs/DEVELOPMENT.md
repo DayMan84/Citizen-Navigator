@@ -38,11 +38,13 @@ Versions are `major.minor.patch`: a new feature raises the middle number, and a 
 
 ## Package a release
 
-```bash
-npm run package
-```
+1. Set the version in `package.json` (`npm version 0.4.0 --no-git-tag-version`) and describe it in `CHANGELOG.md`.
+2. Merge `develop` into `main`.
+3. Tag that commit and push the tag: `git tag v0.4.0`, then `git push origin v0.4.0`.
 
-This builds the app and writes `release/Citizen-Navigator-v<version>-win-x64.zip`. Set the version in `package.json` first. The zip holds a folder with `Citizen-Navigator.exe` in it, and users don't need Node.js. Attach the zip to a [new release](https://github.com/DayMan84/Citizen-Navigator/releases/new). The `release` folder is not committed.
+GitHub then runs the tests, builds the app and publishes the release with the zip and the notes from `CHANGELOG.md` (`.github/workflows/release.yml`). It stops if the tag and `package.json` differ.
+
+To build the same zip on your own computer, for example to try it first, run `npm run package`. It writes `release/Citizen-Navigator-v<version>-win-x64.zip`, which holds a folder with `Citizen-Navigator.exe` in it. Users don't need Node.js. The `release` folder is not committed.
 
 - Installed copies look at the latest release and offer to update when its tag, such as `v0.2.0`, is higher than their own version. They only install a file with the exact name that `npm run package` gives it, and check it against the SHA-256 that GitHub lists. Drafts and pre-releases are ignored.
 - An app run from source is never replaced. It links to the releases page instead.
