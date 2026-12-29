@@ -91,7 +91,8 @@ if (uCell > 0.0) {
 }
 `
 const FRAGMENT_BODY = /* glsl */ `
-if (uRelief > 0.0) {
+// On a surveyed world the made-up hills would drown the ones that were set.
+if (uRelief > 0.0 && (uBumps > 0.0 || uCell <= 0.0)) {
   vec3 up = normalize(vBall);
   vec3 ball = up;
   float ring = sqrt(max(1.0 - ball.y * ball.y, 1e-6));
@@ -154,9 +155,9 @@ if (uCell > 0.0) {
   vec3 up = normalize(vBall);
   float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
   vec2 rise = raised + crags.xy * 0.8 + painted.slope * painted.cover;
-  float lit = dot(rise, vec2(0.75, -0.66));
   diffuseColor.rgb = mix(diffuseColor.rgb, painted.color, painted.cover);
-  diffuseColor.rgb *= mix(1.0, surveyTone(raisedBy, raised), uHeightAlpha) * (1.0 + 0.22 * crags.z) * clamp(1.0 + clamp(uHill, 0.5, 0.95) * lit / (1.0 + abs(lit)), 0.3, 1.75);
+  diffuseColor.rgb *= mix(1.0, surveyTone(raisedBy, raised), uHeightAlpha) * (1.0 + 0.22 * crags.z);
+  diffuseColor.rgb = surveyLit(diffuseColor.rgb, rise, clamp(uHill, 0.5, 0.95));
   vec4 things = surveyThings(surveyAt(up));
   diffuseColor.rgb = diffuseColor.rgb * (1.0 - things.a) + (things.a > 0.004 ? pow(things.rgb / things.a, vec3(2.2)) * things.a : vec3(0.0));
   vec3 tilt = (vec3(up.z, 0.0, -up.x) * rise.x + vec3(-up.y * up.x, ring * ring, -up.y * up.z) * rise.y) / ring;
@@ -221,7 +222,7 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-10'
+    m.customProgramCacheKey = () => 'surface-relief-11'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps

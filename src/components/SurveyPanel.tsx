@@ -12,7 +12,7 @@ import type { SurfacePick } from '@/store/mapToolsStore'
 import { markSurface, movePin, useMarkers } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
 import { submitSurface } from '@/store/placeStore'
-import { weight, changeLayer, editable, surveyNow, clearSurvey, closeSurvey, editObject, exportSurvey, importSurvey, openSurvey, redoStroke, removeObject, setShown, surveyCamera, undoStroke, useSurvey, type HeightMode, type SurveyTool } from '@/store/surveyStore'
+import { weight, changeLayer, editable, surveyNow, clearSurvey, closeSurvey, editObject, exportSurvey, importSurvey, openSurvey, redoStroke, removeObject, setBumps, setShown, surveyCamera, undoStroke, useSurvey, type HeightMode, type SurveyTool } from '@/store/surveyStore'
 import { useSystemStore } from '@/store/systemStore'
 
 const TOOLS: [SurveyTool, string, string][] = [
@@ -168,12 +168,12 @@ function AtlasExport() {
         setTimeout(() => URL.revokeObjectURL(url), 30000)
         stop()
       }
-      task.postMessage({ strokes: survey.strokes, biome: weight(survey.controls.biome), height: weight(survey.controls.height), strength })
+      task.postMessage({ strokes: survey.strokes, biome: weight(survey.controls.biome), height: weight(survey.controls.height), strength, bumps: useSurvey.getState().bumps })
     } catch { failed() }
   }
   return <details className="survey-layers">
     <summary>Atlas export</summary>
-    <small>Illustrated terrain with visible biome and height edits. Generated ridges are approximate. Labels and objects are omitted.</small>
+    <small>Illustrated terrain with visible biome and height edits. With Generated bumps on, it also shades made-up ridges. Labels and objects are omitted.</small>
     <label>Relief shading {Math.round(strength * 100)}%
       <input type="range" min="0" max="1.25" step="0.05" disabled={busy} value={strength} onChange={e => setStrength(Number(e.target.value))} />
     </label>
@@ -413,7 +413,7 @@ function Objects({ bodyId }: { bodyId: string }) {
 
 /** What can be done with all edits of a world. */
 function Edits() {
-  const { shown, bodyId, redo, past: steps, strokes, objects } = useSurvey()
+  const { shown, bumps, bodyId, redo, past: steps, strokes, objects } = useSurvey()
   const own = bodyId ? strokes[bodyId] ?? [] : []
   const last = steps.at(-1), next = redo.at(-1)
   const canUndo = last ? editable('stroke' in last ? last.stroke.kind : 'object') : editable(own.at(-1)?.kind ?? 'height')
@@ -441,6 +441,8 @@ function Edits() {
         }} />
       </div>
       <label className="survey-check"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show on the globe and flight card</label>
+      <label className="survey-check"><input type="checkbox" checked={bumps} onChange={(e) => setBumps(e.target.checked)} /> Generated bumps</label>
+      <small>{bumps ? 'Also shades hills and roughness that the app makes up. They are not measured.' : 'Light and shadow come only from the heights set on this map.'}</small>
       {bodyId && <SendMap bodyId={bodyId} />}
     </>
   )

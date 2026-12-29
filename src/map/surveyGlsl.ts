@@ -47,6 +47,8 @@ vec4 noiseSlope(vec3 p) {
 export const SURVEY_GLSL = /* glsl */ `
 uniform float uHeightAlpha;
 uniform float uBiomeAlpha;
+/** 1 for bumps that the app makes up, 0 to shade only the heights that were set. */
+uniform float uBumps;
 uniform sampler2D uPaint;
 uniform sampler2D uShift;
 uniform sampler2D uHeights;
@@ -78,7 +80,7 @@ vec2 surveyLie(vec3 dir, vec3 slope) {
   float ring = max(length(dir.xy), 1e-4);
   return vec2(dot(slope, vec3(-dir.y, dir.x, 0.0)), dot(slope, vec3(-dir.x * dir.z, -dir.y * dir.z, ring * ring))) / ring;
 }
-float surveyRough(float rise) { return smoothstep(15.0, 900.0, abs(rise)) * uHeightAlpha; }
+float surveyRough(float rise) { return smoothstep(15.0, 900.0, abs(rise)) * uHeightAlpha * uBumps; }
 /** What the player painted here: the ground itself, how much of it there is, and its relief to the east and north. */
 struct Painted { vec3 color; float cover; vec2 slope; float shallow; };
 /** bare is the untouched ground, as light. dir is the direction of the place, in the frame of groundKm in nav/survey.ts. */
@@ -106,7 +108,7 @@ Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2
   Ground g = groundMade(plain.rgb / plain.a, clamp((soft.rg * 2.0 - soft.a) / soft.a, -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
   p.color = g.color;
   p.cover = paint.a * uBiomeAlpha;
-  p.slope = surveyLie(dir, g.slope);
+  p.slope = surveyLie(dir, g.slope) * uBumps;
   return p;
 }
 /** Untouched water gets shallows where land was painted into it. */
@@ -152,6 +154,16 @@ vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
     slope = mix(slope, surveySteep(terrainGradient(uFineHeights, mid, vec2(d)), step * uFine.y), fine);
   }
   return slope;
+}
+/**
+ * Ground in light from the north-west. rise is its slope to the east and north, and most how strong the light is.
+ * Alone, the heights that were set get more of it, and bright ground keeps some room so that snow shows its slopes.
+ */
+vec3 surveyLit(vec3 color, vec2 rise, float most) {
+  float lit = dot(rise, vec2(0.75, -0.66)) * mix(2.0, 1.0, uBumps);
+  color *= clamp(1.0 + most * lit / (1.0 + abs(lit)), 0.3, 1.8);
+  float top = max(max(color.r, color.g), max(color.b, 1e-4)), over = max(top - 0.6, 0.0);
+  return color * mix((min(top, 0.6) + 0.4 * (1.0 - exp(-over / 0.4))) / top, 1.0, uBumps);
 }
 /** Raised ground is lighter, lowered ground and steep sides darker, as a ridge along the light would not show at all. */
 float surveyTone(float rise, vec2 slope) {

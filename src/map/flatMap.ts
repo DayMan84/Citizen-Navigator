@@ -3,7 +3,7 @@ import { setSurvey, surveyUniforms } from '@/map/surveyShown'
 import { NOISE_GLSL, SURVEY_GLSL } from '@/map/surveyGlsl'
 import { MAX_REACH, SurveyDetail, type Wanted } from '@/map/surveyDetail'
 import { groundKm, onPatch, patchAt } from '@/nav/survey'
-import type { surveyNow } from '@/store/surveyStore'
+import { useSurvey, type surveyNow } from '@/store/surveyStore'
 import type { SurveyRaster } from '@/nav/survey'
 
 /** Middle of the flat map, and its size in screen pixels for each degree. Longitudes are the ones the app shows. */
@@ -116,9 +116,8 @@ void main() {
     Painted painted = surveyPaint(color, dir, place, at, footprint, slope + crags.xy * 0.3, stone);
     // Painted ground takes the place of the old one, with its hills and grain.
     color = mix(surveyShallow(color, painted.shallow) * grit, painted.color, painted.cover);
-    vec2 all = slope + crags.xy * 0.8 + painted.slope * painted.cover;
-    float lit = dot(all, vec2(0.75, -0.66));
-    color *= mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z) * clamp(1.0 + 0.95 * lit / (1.0 + abs(lit)), 0.3, 1.8);
+    color *= mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z);
+    color = surveyLit(color, slope + crags.xy * 0.8 + painted.slope * painted.cover, 0.95);
     vec4 things = surveyThings(at);
     if (things.a > 0.004) color = color * (1.0 - things.a) + pow(things.rgb / things.a, vec3(2.2)) * things.a;
     vec3 baseColor = color;
@@ -185,12 +184,13 @@ export class FlatMap {
   }
 
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, hills: boolean, contours: number, heightOnly = false) {
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false) {
+    const { bumps } = useSurvey.getState(), hills = relief && bumps
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
     this.detail?.update(survey, want)
     // Painted worlds fill in bit by bit, which only shows in the version of their texture.
-    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.shift.version, layer?.relief.version, this.detail?.version, hills, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
+    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.shift.version, layer?.relief.version, this.detail?.version, hills, bumps, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
     if (now === this.drawn) return
     this.drawn = now
     const u = this.uniforms

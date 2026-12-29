@@ -89,4 +89,9 @@ test('atlas keeps the survey orientation and respects layer visibility', () => {
   assert.equal(painted[pixel(64, 42)], base[pixel(64, 42)])
   const heightMap = (height) => mod.exports.atlas({ ...common, strength: 1, strokes: [raised], biome: 0, height }, w)
   assert.notDeepEqual(heightMap(1), heightMap(0))
+  // Without generated bumps, only the raised ground has light and shadow.
+  const only = (strokes, strength) => mod.exports.atlas({ ...common, strength, strokes, bumps: false, biome: 0, height: 1 }, w)
+  assert.deepEqual(only([], 1), only([], 0))
+  const lit = only([raised], 1), flat = only([raised], 0), changed = [...lit.keys()].filter((k) => lit[k] !== flat[k]).map((k) => (k >> 2) % w)
+  assert.ok(changed.length > 20 && changed.every((x) => Math.abs(x - 192) < 30))
 })

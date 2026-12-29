@@ -62,6 +62,8 @@ type State = {
   chosen: string | null
   /** Draw the edits on the globe and the flight card. */
   shown: boolean
+  /** Shade hills and roughness that the app makes up. Without it, light and shadow come only from the heights that were set. */
+  bumps: boolean
   strokes: Strokes
   objects: Record<string, SurveyObject[]>
   /** The approved maps of other players, drawn under this player's own edits. */
@@ -83,14 +85,14 @@ const QUICK_UNDO = 500
 const QUICK_WORK = 2_000_000
 
 const readAll = (list: unknown) => (Array.isArray(list) ? list.flatMap((s) => readStroke(s) ?? []) : [])
-const readOld = (): { shown?: boolean; strokes?: Record<string, unknown> } => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {} } catch { return {} } }
+const readOld = (): { shown?: boolean; bumps?: boolean; strokes?: Record<string, unknown> } => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {} } catch { return {} } }
 const old = readOld()
 
 export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
   bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
   objectKind: 'building',
-  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, drawing: {}, shown: old.shown !== false, strokes: {}, objects: {}, shared: {},
+  sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, drawing: {}, shown: old.shown !== false, bumps: old.bumps === true, strokes: {}, objects: {}, shared: {},
 }))
 const set = useSurvey.setState
 const get = useSurvey.getState
@@ -104,7 +106,7 @@ async function load() {
   // The first version kept strokes in localStorage. They are only removed there once the database has them.
   const moved = Object.entries(old.strokes ?? {}).flatMap(([body, list]) => readAll(list).map((stroke) => ({ id: stroke.id, body, stroke })))
   if (moved.length) await writeSurvey({ put: moved })
-  if (old.strokes) localStorage.setItem(KEY, JSON.stringify({ shown: get().shown }))
+  if (old.strokes) localStorage.setItem(KEY, JSON.stringify({ shown: get().shown, bumps: get().bumps }))
   const strokes: Strokes = {}, objects: State['objects'] = {}
   for (const row of await readSurveys()) {
     const stroke = row.stroke && readStroke(row.stroke), object = row.object && readObject(row.object)
@@ -578,11 +580,12 @@ export function clearSurvey() {
   set({ strokes: { ...strokes, [bodyId]: [] }, objects: { ...objects, [bodyId]: [] }, past: [], redo: [], chosen: null, rev: get().rev + 1 })
   surveyLayer(bodyId, true)
 }
-export const setShown = (shown: boolean) => {
+const keep = (choice: { shown?: boolean; bumps?: boolean }) => {
   // Old strokes stay in the same place until they have been moved.
-  try { localStorage.setItem(KEY, JSON.stringify({ ...readOld(), shown })) } catch { /* only a preference */ }
-  set({ shown })
+  try { localStorage.setItem(KEY, JSON.stringify({ ...readOld(), ...choice })) } catch { /* only a preference */ }
 }
+export const setShown = (shown: boolean) => { keep({ shown }); set({ shown }) }
+export const setBumps = (bumps: boolean) => { keep({ bumps }); set({ bumps, rev: get().rev + 1 }) }
 
 // ---------------------------------------------------------------- files
 

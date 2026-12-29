@@ -19,18 +19,17 @@ void main() {
   vec4 stone = surveyStone(dir, uFootprint);
   vec4 crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(rise);
   Painted painted = surveyPaint(color, dir, vAt, away, uFootprint, slope + crags.xy * 0.3, stone);
-  float lit = dot(slope + crags.xy * 0.8 + painted.slope, vec2(0.75, -0.66)) * uStrength;
   // The atlas has softer colours than the app.
   vec3 ink = pow(painted.color, vec3(1.0 / 2.2));
   ink = pow(mix(vec3(dot(ink, vec3(0.3, 0.59, 0.11))), ink, 0.62) * 0.76 + 0.15, vec3(2.2));
-  vec3 ground = ink * mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z) * clamp(1.0 + 0.95 * lit / (1.0 + abs(lit)), 0.3, 1.8);
+  vec3 ground = surveyLit(ink * mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z), (slope + crags.xy * 0.8 + painted.slope) * uStrength, 0.95);
   gl_FragColor = vec4(mix(surveyShallow(color, painted.shallow), ground, painted.cover), 1.0);
   #include <colorspace_fragment>
 }
 `
 
 /** Lays painted ground over a finished atlas, with the same look as in the app. Works in a worker. Throws without a graphics card. */
-export function paintAtlas(canvas: OffscreenCanvas, pixels: Uint8ClampedArray, edits: SurveyRaster, biome: number, height: number, strength: number) {
+export function paintAtlas(canvas: OffscreenCanvas, pixels: Uint8ClampedArray, edits: SurveyRaster, biome: number, height: number, strength: number, bumps: boolean) {
   const { width, height: rows } = canvas
   const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true })
   if (renderer.capabilities.maxTextureSize < width) throw Error('The atlas is too large for this graphics card')
@@ -51,7 +50,7 @@ export function paintAtlas(canvas: OffscreenCanvas, pixels: Uint8ClampedArray, e
   const layers = (['rgba', 'shift'] as const).map((k) => picture(edits[k], edits.width, edits.height, THREE.RGBAFormat, THREE.UnsignedByteType, true))
   const relief = picture(edits.half, edits.width, edits.height, THREE.RedFormat, THREE.HalfFloatType, false)
   const survey = surveyUniforms()
-  setSurveyLook(survey, { raster: edits, paint: layers[0], shift: layers[1], relief }, biome, height)
+  setSurveyLook(survey, { raster: edits, paint: layers[0], shift: layers[1], relief }, biome, height, bumps)
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FRAGMENT, depthTest: false,
     uniforms: { ...survey, uBase: { value: base }, uStrength: { value: strength }, uFootprint: { value: Math.PI / rows } },

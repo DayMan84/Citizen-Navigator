@@ -25,7 +25,7 @@ self.onmessage = async ({ data }: MessageEvent<Omit<AtlasInput, 'file' | 'sites'
     const input = { ...data, file, sites, edits }, canvas = new OffscreenCanvas(WIDE, WIDE / 2)
     if (edits && data.biome > 0 && data.strokes.some((s) => s.kind === 'biome')) {
       try {
-        paintAtlas(canvas, atlas({ ...input, biome: 0 }), edits, data.biome, data.height, data.strength ?? 1)
+        paintAtlas(canvas, atlas({ ...input, biome: 0 }), edits, data.biome, data.height, data.strength ?? 1, data.bumps ?? true)
         self.postMessage(await canvas.convertToBlob({ type: 'image/png' }))
         return
       } catch (err) { console.warn('Atlas drawn with plain colours', err) }

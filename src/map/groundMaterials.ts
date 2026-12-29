@@ -49,7 +49,7 @@ const SETTLES: Record<Look, Settle> = {
 }
 export const settleOf = (id: BiomeId | null) => (id === null ? SETTLES.rock : SETTLES[MATERIALS[id].look])
 
-/** Needs NOISE_GLSL. */
+/** Needs NOISE_GLSL, and uBumps of SURVEY_GLSL. */
 export const GROUND_GLSL = /* glsl */ `
 const mat3 GROUND_TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 /**
@@ -166,7 +166,7 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
   } else if (look == ${LOOKS.indexOf('snow')}) {
     h = land.w * 0.5 + leaf.w * 0.35;
     g.slope = land.xyz * way.x * 1.5 + leaf.xyz * way.x * 0.3;
-    steep += max(0.0, length(land.xyz) * 0.38 - 0.1);
+    steep += max(0.0, length(land.xyz) * 0.38 - 0.1) * uBumps;
   } else if (look == ${LOOKS.indexOf('ice')}) {
     float cells = exp2(floor(log2(clamp(0.02 / footprint, 40.0, 60000.0))));
     float crack = 1.0 - smoothstep(0.0, 0.09, groundCells(dir * cells + land.xyz * 0.5).y);

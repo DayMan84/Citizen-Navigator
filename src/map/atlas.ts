@@ -6,6 +6,8 @@ import { BIOME_IDS, BIOMES } from '../data/biomes'
 export type AtlasInput = {
   file: SurfaceFile; strokes: Stroke[]; biome: number; height: number
   sites: number[][]; strength?: number
+  /** Shade the generated landforms too, and not only the heights that were set. On unless told otherwise. */
+  bumps?: boolean
   /** The strokes as layers, when they are painted already. */
   edits?: SurveyRaster | null
 }
@@ -19,7 +21,7 @@ const palette = BIOME_IDS.map(id => [1,3,5].map(k => parseInt((tint[id] ?? BIOME
 
 // North up, OM-5 at the centre. The generated landforms are for illustration
 // only and never enter the measurement, navigation or shared survey stores.
-export function atlas({ file, strokes, biome, height, sites, strength = 1, edits: painted }: AtlasInput, w = 4096) {
+export function atlas({ file, strokes, biome, height, sites, strength = 1, bumps = true, edits: painted }: AtlasInput, w = 4096) {
   const h = w / 2, n = w * h, size = Math.min(2048, w), rows = size / 2
   const grid = biomeGrid(file.layers, size, rows)
   const local = nearLand(grid, size, rows, 2)
@@ -92,7 +94,7 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1, edits
           amplitude *= .55
         }
         const rise = land * edge * (150 + continent*780 + (420+2050*belt)*ridge + grain*170)
-        relief[p] = rise + offset
+        relief[p] = (bumps ? rise : 0) + offset
         const spread = size/245 * (1.3+grain)
         const id = grid[cell(sx,sy)] || 5
         const one = palette[grid[cell(sx-spread,sy-spread)] || id]

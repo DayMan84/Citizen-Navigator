@@ -685,7 +685,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle
                 label="Surface relief"
                 k="showRelief"
-                hint="Shades hills and ridges from the surface maps and adds invented fine detail up close. Not measured heights."
+                hint="Shades hills and ridges from the surface maps and adds invented fine detail up close. Not measured heights. Surveyed worlds follow Generated bumps in survey mode instead."
               />
               <Toggle
                 label="Clouds"

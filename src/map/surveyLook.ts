@@ -14,11 +14,12 @@ export type DetailUniforms = ReturnType<typeof detailUniforms>
 /** Stands in where there is no survey. */
 const NO_PAINT = new THREE.DataTexture(new Uint8Array(4), 1, 1)
 NO_PAINT.needsUpdate = true
-export const surveyUniforms = () => ({ uHeightAlpha: { value: 1 }, uBiomeAlpha: { value: 1 }, uPaint: { value: NO_PAINT as THREE.Texture }, uShift: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
+export const surveyUniforms = () => ({ uHeightAlpha: { value: 1 }, uBiomeAlpha: { value: 1 }, uBumps: { value: 0 }, uPaint: { value: NO_PAINT as THREE.Texture }, uShift: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
 export type SurveyLayers = { raster: SurveyRaster; paint: THREE.Texture; shift: THREE.Texture; relief: THREE.Texture }
-export function setSurveyLook(u: ReturnType<typeof surveyUniforms>, layer: SurveyLayers | null, biome: number, height: number) {
+export function setSurveyLook(u: ReturnType<typeof surveyUniforms>, layer: SurveyLayers | null, biome: number, height: number, bumps: boolean) {
   u.uHeightAlpha.value = height
   u.uBiomeAlpha.value = biome
+  u.uBumps.value = bumps ? 1 : 0
   u.uPaint.value = layer?.paint ?? NO_PAINT
   u.uShift.value = layer?.shift ?? NO_PAINT
   u.uHeights.value = layer?.relief ?? NO_PAINT
