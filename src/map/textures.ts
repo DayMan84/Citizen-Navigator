@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { lushSurfaceTexture } from './lushWorld'
 import { drawnSurface } from './surfaceLayers'
+import { paintVuur } from './vuurSurface'
 
 const cache = new Map<string, THREE.CanvasTexture>()
 
@@ -206,14 +207,6 @@ const BODY_PAINT: Record<string, BodyPaint> = {
     landHigh: '#ffffff',
     ice: '#ffffff',
   },
-  /** Nobody has a map of it. The colours follow screenshots from the game, and are lighter here as painting darkens them. The shapes are made up. */
-  vuur: {
-    kind: 'rocky',
-    landDeep: '#938b82',
-    landMid: '#aba49a',
-    landHigh: '#bfb8ad',
-    cratered: true,
-  },
   wala: {
     kind: 'rocky',
     landDeep: '#303030',
@@ -299,6 +292,7 @@ let lastPaint: Promise<unknown> = Promise.resolve()
 /** Painted surface for a world without a picture. Painted one at a time, as a whole system of them takes seconds. */
 export function getBodyTexture(kind: string, seedKey: string): Promise<THREE.CanvasTexture> {
   if (kind === 'lush') return drawnSurface(seedKey).catch(() => lushSurfaceTexture())
+  if (seedKey === 'vuur') return paintVuur()
   const key = `${kind}:${seedKey}:v3`
   const hit = cache.get(key)
   if (hit) return Promise.resolve(hit)

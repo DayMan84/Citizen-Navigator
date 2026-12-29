@@ -57,7 +57,7 @@ export type MapPlace = {
   atmosphere?: string
   /** How much the air hides the ground from orbit, 0 to 1, in the atmosphere's colour. */
   haze?: number
-  /** How high thin air glows over the edge, as a share of the radius. It fades out upwards. Others get an even ring. */
+  /** How high the air still shows over the edge, as a share of the radius. It fades out upwards. */
   glow?: number
   texture?: string
   qtMarker?: boolean

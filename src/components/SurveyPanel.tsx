@@ -312,7 +312,7 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
             </select>
           </label>
           <Why ground={ground} />
-          {WORLD_TONES[bodyId] && <small>{TONES_ESTIMATED.has(bodyId) ? `Colors are estimates from screenshots, as there is no surface map of ${world} yet.` : `Colors come from the surface map of ${world}.`}{guessed.length > 0 && ` These are not on it, so their colors are guesses: ${guessed.join(', ')}.`}</small>}
+          {WORLD_TONES[bodyId] && <small>{TONES_ESTIMATED.has(bodyId) ? `Colors are estimates from screenshots, as there is no surface map of ${world} yet. The shapes on it are made up.` : `Colors come from the surface map of ${world}.`}{guessed.length > 0 && ` These are not on it, so their colors are guesses: ${guessed.join(', ')}.`}</small>}
           <small>Selected: {biome ? labelOn(bodyId, biome) : 'Eraser'}. Alt-click to sample a painted biome.</small>
           <div className="survey-biomes" role="group" aria-label="Biome">
             {palette.map((id) => (

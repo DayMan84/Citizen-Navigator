@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useOverlayStore } from '@/store/overlayStore'
+import { airUniforms, GROUND_AIR_BODY, GROUND_AIR_HEAD, GROUND_AIR_VERTEX, setAir, type Air } from '@/map/air'
 import { SurveyDetail } from '@/map/surveyDetail'
 import { setSurvey, surveyUniforms } from '@/map/surveyShown'
 import { groundInView } from '@/map/surveyWant'
@@ -181,6 +182,9 @@ type Surface = {
   enabled: boolean
   /** Shade hills like a printed map, whatever the map's lighting setting. */
   evenLight?: boolean
+  /** The air over it, and where the light comes from. */
+  air?: Air
+  star?: THREE.Vector3
 }
 
 type SharpUniforms = ReturnType<typeof surveyUniforms> & Record<'uFineUp' | 'uFineEast' | 'uFineNorth', { value: THREE.Vector3 }>
@@ -204,7 +208,7 @@ function useSharpSurvey(ball: React.RefObject<THREE.Mesh>, radius: number, bodyI
   })
 }
 
-function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = false }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
+function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = false, air, star }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
   const survey = useMemo(() => ({ ...surveyUniforms(), uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() } }), [])
   const layer = useSurveyLayer(bodyId)
   setSurvey(survey, layer)
@@ -215,26 +219,30 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
   const hill = useMemo(() => ({ value: 0 }), [])
   uniform.value = strength
   hill.value = flatLight ? 1.5 : 0.35
+  const veil = useMemo(() => ({ ...airUniforms(), uAirRadius: { value: 1 } }), [])
+  setAir(veil, air, star, flatLight)
+  veil.uAirRadius.value = radius
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0.06 })
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uRelief = uniform
       shader.uniforms.uHill = hill
-      Object.assign(shader.uniforms, survey)
+      Object.assign(shader.uniforms, survey, veil)
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>' + VERTEX_HEAD)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>' + VERTEX_BODY)
+        .replace('#include <common>', '#include <common>' + VERTEX_HEAD + 'varying vec3 vAirAt;\n')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>' + VERTEX_BODY + GROUND_AIR_VERTEX)
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>' + FRAGMENT_HEAD)
+        .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>' + FRAGMENT_HEAD + GROUND_AIR_HEAD)
         .replace('#include <map_fragment>', '#include <map_fragment>' + FRAGMENT_PAINT)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
+        .replace('#include <opaque_fragment>', GROUND_AIR_BODY + '#include <opaque_fragment>')
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-20'
+    m.customProgramCacheKey = () => 'surface-relief-21'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uniform, hill, survey])
+  }, [uniform, hill, survey, veil])
   useEffect(() => () => material.dispose(), [material])
   // Relief-shaded ground reads as rock and dust, so it should not shine like a polished ball.
   material.roughness = strength > 0 ? 0.92 : 0.62
@@ -245,19 +253,25 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
 
 const _at = new THREE.Vector3()
 
-/** The ground itself. Close views get a rounder ball, because the coarse one shows flat facets there. */
-export function ReliefBall({ radius, ...material }: { radius: number } & Surface) {
-  const mesh = useRef<THREE.Mesh>(null)
-  const sculpted = useSurvey(s => {
-    const id = material.bodyId
-    return !!(id && s.shown && weight(s.controls.height) && (s.strokes[id]?.some(t => t.kind === 'height') || s.shared[id]?.strokes.some(t => t.kind === 'height')))
-  })
+/** Whether the camera is close to a ball. Close views need rounder balls, because coarse ones show flat facets there. */
+export function useNear(mesh: React.RefObject<THREE.Object3D>, radius: number) {
   const [near, setNear] = useState(false)
   useFrame(({ camera }) => {
     if (!mesh.current) return
     const distance = camera.position.distanceTo(mesh.current.getWorldPosition(_at)) / radius
     if (near ? distance > 3.4 : distance < 3) setNear(!near)
   })
+  return near
+}
+
+/** The ground itself. */
+export function ReliefBall({ radius, ...material }: { radius: number } & Surface) {
+  const mesh = useRef<THREE.Mesh>(null)
+  const sculpted = useSurvey(s => {
+    const id = material.bodyId
+    return !!(id && s.shown && weight(s.controls.height) && (s.strokes[id]?.some(t => t.kind === 'height') || s.shared[id]?.strokes.some(t => t.kind === 'height')))
+  })
+  const near = useNear(mesh, radius)
   return (
     <mesh ref={mesh} raycast={() => undefined}>
       <sphereGeometry args={near && sculpted ? [radius, 768, 384] : near ? [radius, 384, 192] : [radius, 64, 64]} />

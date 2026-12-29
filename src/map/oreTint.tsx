@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import * as THREE from 'three'
 import { NO_ORE } from '@/data/ores'
 import { HEAT_SIZE, OTHERS, heatPixels } from '@/nav/findHeat'
+import { useNear } from '@/map/surfaceRelief'
 import { toGlobe } from '@/nav/globeView'
 import type { OreSpot } from '@/store/sharedOreStore'
 
@@ -58,9 +59,11 @@ export function OreTint({ bodyId, radius, color }: { bodyId: string; radius: num
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate(), [mask, color, invalidate])
 
+  const mesh = useRef<THREE.Mesh>(null)
+  const near = useNear(mesh, radius)
   return mask && (
-    <mesh raycast={() => undefined} renderOrder={2}>
-      <sphereGeometry args={[radius * 1.002, 96, 64]} />
+    <mesh ref={mesh} raycast={() => undefined} renderOrder={2}>
+      <sphereGeometry args={[radius * 1.002, near ? 384 : 96, near ? 192 : 64]} />
       <meshBasicMaterial color={color} alphaMap={mask} onBeforeCompile={greyZones} transparent opacity={0.34} depthWrite={false} toneMapped={false} />
     </mesh>
   )
@@ -95,11 +98,13 @@ export function FoundOre({ finds, radius, opacity = 0.6, dots = false }: { finds
   const shades = useMemo(() => new Float32Array(finds.flatMap((f) => (f.mine ? [1, 1, 1] : others))), [finds])
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => invalidate(), [map, opacity, invalidate])
+  const mesh = useRef<THREE.Mesh>(null)
+  const near = useNear(mesh, radius)
   return (
     <>
       {/* Above the night side's shading, which would hide the colours. */}
-      <mesh raycast={() => undefined} renderOrder={6}>
-        <sphereGeometry args={[radius * 1.003, 96, 64]} />
+      <mesh ref={mesh} raycast={() => undefined} renderOrder={6}>
+        <sphereGeometry args={[radius * 1.003, near ? 384 : 96, near ? 192 : 64]} />
         <meshBasicMaterial map={map} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
       </mesh>
       {dots && (
