@@ -23,7 +23,8 @@ import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
 import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
-import { FogGround } from '@/map/fog'
+import { FogShell, Waiting, useFogMap } from '@/map/fog'
+import { useShown } from '@/map/known'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { Friends, OperationGround, OperationMarks } from '@/map/operation'
 import { groundUnder, RouteDraw, type Pick } from '@/map/routeDraw'
@@ -263,6 +264,7 @@ function BodySurface({
   bodyId,
   air,
   sun,
+  fog,
   star = false,
   starColor = '#ffb347',
   starGlow = '#ff9a3c',
@@ -278,6 +280,7 @@ function BodySurface({
   /** The air over it, and where its light comes from. */
   air?: Air
   sun?: THREE.Vector3
+  fog?: THREE.Texture | null
   star?: boolean
   starColor?: string
   starGlow?: string
@@ -344,7 +347,7 @@ function BodySurface({
     )
   }
   return (
-    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} air={air} star={sun} />
+    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} air={air} star={sun} fog={fog} />
   )
 }
 
@@ -830,6 +833,7 @@ function PlanetBody({
   const heat = useOreHeat(body.id)
   const mine = useMyFinds(body.id)
   const finds = useOreSpots(body.id)
+  const fog = useFogMap(body)
   const nameColor = heat === undefined ? undefined : heat?.color ?? '#8a949d'
   const name = heat ? `${body.name}  ·  ${shareLabel(heat)}` : body.name
   const liveName = live ? `${name}  ·  LIVE ${live}` : name
@@ -897,16 +901,19 @@ function PlanetBody({
             bodyId={body.id}
             air={air}
             sun={lightDir}
+            fog={fog}
           />
         )}
         {heat?.zones && (
-          <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
+          <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} fog={fog} />
         )}
-        <FogGround body={body} radius={Math.max(r, 0.00005)} dots />
+        {fog && style !== 'textured' && <FogShell map={fog} radius={Math.max(r, 0.00005)} />}
+        {fog && <Waiting bodyId={body.id} radius={Math.max(r, 0.00005)} />}
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}
-        {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
+        {/* Clouds would only float over the dark. */}
+        {showClouds && !fog && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
       </group>
@@ -2510,6 +2517,7 @@ function SceneContent() {
   const jumpPoints = useMemo(() => (ready ? getJumpPoints() : []), [ready])
 
   const placesRev = usePlaces((s) => s.rev)
+  const shown = useShown()
   // System overview: landing-zone stations around planets/moons + deep-space stations.
   const systemMarkers = useMemo(() => {
     if (!ready) return []
@@ -2520,9 +2528,9 @@ function SceneContent() {
       return Math.hypot(...poiLocalKm(p, c)) < (c.radiusKm ?? 1) * 3
     })
     return [...stations, ...getSpacePois().filter((p) => p.qtMarker || p.fromPlayers)].filter((p) =>
-      placePassesFilters(p, poiFilters),
+      placePassesFilters(p, poiFilters) && shown(p),
     )
-  }, [ready, poiFilters, placesRev])
+  }, [ready, poiFilters, placesRev, shown])
 
   // Places appear as their planet or moon grows on screen, then caves once it fills the view.
   const locationHosts = useLocationHosts()
@@ -2534,7 +2542,7 @@ function SceneContent() {
     const take = (id: string) => {
       const full = surface.has(id)
       const all = getBodyPois(id)
-      const wanted = all.filter((p) => p.kind !== 'orbital-marker' && placePassesFilters(p, poiFilters))
+      const wanted = all.filter((p) => p.kind !== 'orbital-marker' && placePassesFilters(p, poiFilters) && shown(p))
       for (const p of thinPlaces(wanted, all.length, locationHosts.close.includes(id))) {
         if (seen.has(p.id)) continue
         if (!full && !isLandmarkPoi(p)) continue
@@ -2553,7 +2561,7 @@ function SceneContent() {
     for (const id of locationHosts.landmarks) take(id)
     for (const id of locationHosts.surface) take(id)
     return out
-  }, [ready, locationHosts, poiFilters, placesRev])
+  }, [ready, locationHosts, poiFilters, placesRev, shown])
 
   const bmGroups = useBookmarkStore((s) => s.groups)
   const bmList = useSystemBookmarks()
@@ -2577,7 +2585,7 @@ function SceneContent() {
     const gate = focusRequest ? getBody(focusRequest.id) : undefined
     if (gate?.kind === 'jumppoint') {
       for (const p of getBodyPois(gate.id)) {
-        if (classifyPoi(p) === 'station' && placePassesFilters(p, poiFilters)) push(p)
+        if (classifyPoi(p) === 'station' && placePassesFilters(p, poiFilters) && shown(p)) push(p)
       }
     }
     if (selectedBodyId) {
@@ -2590,7 +2598,7 @@ function SceneContent() {
       push(p)
     }
     return base
-  }, [focusRequest, systemMarkers, rangedPois, bookmarkColors, selectedBodyId, poiFilters])
+  }, [focusRequest, systemMarkers, rangedPois, bookmarkColors, selectedBodyId, poiFilters, shown])
 
   /** Orbital stations / comms — each ring uses that POI's own container. */
   const siteOrbits = useMemo(() => {
@@ -2692,7 +2700,7 @@ function SceneContent() {
       })}
 
       {lagrange
-          .filter((lp) => placePassesFilters(lp, poiFilters))
+          .filter((lp) => placePassesFilters(lp, poiFilters) && shown(lp))
           .map((lp) => (
             <SurfaceMarker
               key={lp.id}
@@ -2711,7 +2719,7 @@ function SceneContent() {
           ))}
 
       {poiFilters.lagrange &&
-        jumpPoints.map((g) => (
+        jumpPoints.filter(shown).map((g) => (
           <JumpGateMarker
             key={g.id}
             place={g}

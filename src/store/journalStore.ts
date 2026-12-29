@@ -17,6 +17,8 @@ type Choices = {
   flights: boolean
   /** Show the fog of exploration. */
   fog: boolean
+  /** With the fog, also show places on the map that the player has not discovered. */
+  known: boolean
 }
 type State = Choices & {
   state: 'loading' | 'ready' | 'failed'
@@ -36,8 +38,8 @@ const FLIGHT_MS = 5 * 60_000
 function load(): Choices {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Choices>
-    return { on: v.on !== false, flights: v.flights === true, fog: v.fog === true }
-  } catch { return { on: true, flights: false, fog: false } }
+    return { on: v.on !== false, flights: v.flights === true, fog: v.fog === true, known: v.known === true }
+  } catch { return { on: true, flights: false, fog: false, known: false } }
 }
 export const useJournal = create<State>(() => ({ ...load(), state: 'loading', journal: newJournal(Date.now()), expeditions: [], rev: 0, unsaved: false }))
 const get = useJournal.getState
@@ -52,8 +54,8 @@ const gone = new Set<string>()
 export function choose(patch: Partial<Choices>) {
   if (patch.on === false && get().on) recorder.pause()
   set(patch)
-  const { on, flights, fog } = get()
-  try { localStorage.setItem(KEY, JSON.stringify({ on, flights, fog })) } catch { hint('Could not save: storage is full') }
+  const { on, flights, fog, known } = get()
+  try { localStorage.setItem(KEY, JSON.stringify({ on, flights, fog, known })) } catch { hint('Could not save: storage is full') }
 }
 
 function rowOf(id: string): JournalRow | null {

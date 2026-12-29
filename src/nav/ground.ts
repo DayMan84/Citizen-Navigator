@@ -90,8 +90,9 @@ export function reachKm(heightKm: number): number | null {
   return Math.min(20, Math.max(3, heightKm * 2))
 }
 
-const DARK = [5, 10, 20, 168], SHARED = [38, 128, 146, 104]
-/** The fog as a picture for the globe: dark where nobody has been, teal where only other players mapped, clear where you were. */
+/** Nothing of the ground may show through either of them. */
+export const DARK = [24, 31, 44, 255], SHARED = [20, 62, 76, 255]
+/** The fog as a picture for the globe: dark where nobody has been, dark teal where only other players mapped, clear where you were. */
 export function fogPixels(mine: Uint8Array | undefined, shared: Uint8Array | undefined) {
   const n = GRID.width * GRID.height, out = new Uint8Array(n * 4)
   for (let i = 0; i < n; i++) {

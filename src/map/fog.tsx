@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { MapPlace } from '@/data/stanton'
-import { useNear } from '@/map/surfaceRelief'
 import { toGlobe } from '@/nav/globeView'
 import { GRID, MOST_RADIUS_KM, fogPixels, strokeCells } from '@/nav/ground'
 import type { Stroke } from '@/nav/survey'
@@ -22,13 +21,9 @@ function sharedCells(strokes: Stroke[], radiusKm: number) {
   return cells
 }
 
-/** The fog of exploration over one world. Goes inside the group that turns with it. */
-export function FogGround({ body, radius, dots = false }: { body: MapPlace; radius: number; dots?: boolean }) {
-  const on = useJournal((s) => s.fog && s.state === 'ready')
-  return on && body.shape !== 'asteroid' && body.radiusKm && body.radiusKm <= MOST_RADIUS_KM ? <Fog body={body} radius={radius} dots={dots} /> : null
-}
-
-function Fog({ body, radius, dots }: { body: MapPlace; radius: number; dots: boolean }) {
+/** The fog of exploration over one world, laid out like the globe's own picture. Null when there is none to show. */
+export function useFogMap(body: MapPlace): THREE.Texture | null {
+  const on = useJournal((s) => s.fog && s.state === 'ready') && body.shape !== 'asteroid' && !!body.radiusKm && body.radiusKm <= MOST_RADIUS_KM
   const system = useSystemStore((s) => s.systemId)
   const key = `${system}/${body.id}`
   // The cells are changed in place, so their area tells when to draw them again.
@@ -36,6 +31,7 @@ function Fog({ body, radius, dots }: { body: MapPlace; radius: number; dots: boo
   const cells = useJournal((s) => s.journal.worlds[key]?.cells)
   const strokes = useSurvey((s) => s.shared[body.id]?.strokes)
   const map = useMemo(() => {
+    if (!on) return null
     const tex = new THREE.DataTexture(fogPixels(cells, strokes && sharedCells(strokes, body.radiusKm!)), GRID.width, GRID.height)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.wrapS = THREE.RepeatWrapping
@@ -43,21 +39,21 @@ function Fog({ body, radius, dots }: { body: MapPlace; radius: number; dots: boo
     tex.needsUpdate = true
     return tex
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cells, km2, strokes, body])
-  useEffect(() => () => map.dispose(), [map])
+  }, [on, cells, km2, strokes, body])
+  useEffect(() => () => map?.dispose(), [map])
   // The flight card only draws when asked.
   const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => { invalidate(); return () => invalidate() }, [map, invalidate])
-  const mesh = useRef<THREE.Mesh>(null)
-  const near = useNear(mesh, radius)
+  useEffect(() => invalidate(), [map, invalidate])
+  return map
+}
+
+/** The fog over a globe that is not drawn with its surface map. Drawn before the marks on the ground. */
+export function FogShell({ map, radius }: { map: THREE.Texture; radius: number }) {
   return (
-    <>
-      <mesh ref={mesh} raycast={() => undefined} renderOrder={5.5}>
-        <sphereGeometry args={[radius * 1.0025, near ? 384 : 96, near ? 192 : 64]} />
-        <meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      {dots && <Waiting bodyId={body.id} system={system} radius={radius} />}
-    </>
+    <mesh raycast={() => undefined} renderOrder={-0.9}>
+      <sphereGeometry args={[radius * 1.002, 96, 64]} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
   )
 }
 
@@ -94,14 +90,17 @@ const DOT = {
       #include <colorspace_fragment>
     }`,
 }
-function Waiting({ bodyId, system, radius }: { bodyId: string; system: string; radius: number }) {
+/** Places waiting for approval. Those of other players are known places, which the player can keep hidden. */
+export function Waiting({ bodyId, radius }: { bodyId: string; radius: number }) {
+  const system = useSystemStore((s) => s.systemId)
+  const known = useJournal((s) => s.known)
   const mine = usePlaces((s) => s.mine)
   const review = usePlaces((s) => s.toReview)
   const points = useMemo(() => {
-    const own = mine.filter((p) => p.state === 'waiting' || p.state === 'unsent'), known = new Set(own.map((p) => p.id))
-    const all = [...own, ...review.filter((p) => p.state === 'waiting' && !known.has(p.id))].filter((p) => p.system === system && p.body === bodyId && p.frame === 'ground')
+    const own = mine.filter((p) => p.state === 'waiting' || p.state === 'unsent'), ids = new Set(own.map((p) => p.id))
+    const all = [...own, ...(known ? review : []).filter((p) => p.state === 'waiting' && !ids.has(p.id))].filter((p) => p.system === system && p.body === bodyId && p.frame === 'ground')
     return new Float32Array(all.flatMap((p) => toGlobe(p.km).multiplyScalar(radius).toArray()))
-  }, [mine, review, bodyId, system, radius])
+  }, [mine, review, known, bodyId, system, radius])
   const dpr = useThree((s) => s.viewport.dpr)
   const dot = useMemo(() => ({ ...DOT, uniforms: THREE.UniformsUtils.clone(DOT.uniforms) }), [])
   if (!points.length) return null

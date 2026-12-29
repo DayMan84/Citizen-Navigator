@@ -31,15 +31,19 @@ function loadMask(bodyId: string) {
   return mask
 }
 
+const CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+CLEAR.needsUpdate = true
 const grey = new THREE.Color(NO_ORE)
 const others = new THREE.Color(OTHERS).toArray()
 
 /** Paint the marked ground grey instead of the ore's colour. */
-function greyZones(shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }) {
+const greyZones = (fog: { value: THREE.Texture | null }) => (shader: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }) => {
   shader.uniforms.noOre = { value: grey }
-  shader.fragmentShader = `uniform vec3 noOre;\n${shader.fragmentShader}`.replace(
+  shader.uniforms.fogMap = fog
+  // The zone maps are a quarter turn off the globe's own layout, which the fog has.
+  shader.fragmentShader = `uniform vec3 noOre;\nuniform sampler2D fogMap;\n${shader.fragmentShader}`.replace(
     '#include <alphamap_fragment>',
-    'diffuseColor = mix(diffuseColor, vec4(noOre, 0.8), texture2D(alphaMap, vAlphaMapUv).g);',
+    'diffuseColor = mix(diffuseColor, vec4(noOre, 0.8), texture2D(alphaMap, vAlphaMapUv).g);\ndiffuseColor.a *= 1.0 - texture2D(fogMap, vAlphaMapUv + vec2(0.25, 0.0)).a;',
   )
 }
 
@@ -47,7 +51,10 @@ function greyZones(shader: { uniforms: Record<string, THREE.IUniform>; fragmentS
  * Ore colour over the ground known to have it, and grey over the ground known not to.
  * Only for worlds with a zone map: anywhere else a tint would claim the ore is everywhere.
  */
-export function OreTint({ bodyId, radius, color }: { bodyId: string; radius: number; color: string }) {
+export function OreTint({ bodyId, radius, color, fog }: { bodyId: string; radius: number; color: string; /** Zones follow the land, so the fog covers them too. */ fog: THREE.Texture | null }) {
+  const cover = useMemo(() => ({ value: null as THREE.Texture | null }), [])
+  cover.value = fog ?? CLEAR
+  const shade = useMemo(() => greyZones(cover), [cover])
   const [mask, setMask] = useState<THREE.Texture | null>(null)
   useEffect(() => {
     setMask(null)
@@ -57,14 +64,14 @@ export function OreTint({ bodyId, radius, color }: { bodyId: string; radius: num
   }, [bodyId])
   // The flight card only draws when asked.
   const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => invalidate(), [mask, color, invalidate])
+  useEffect(() => invalidate(), [mask, color, fog, invalidate])
 
   const mesh = useRef<THREE.Mesh>(null)
   const near = useNear(mesh, radius)
   return mask && (
     <mesh ref={mesh} raycast={() => undefined} renderOrder={2}>
       <sphereGeometry args={[radius * 1.002, near ? 384 : 96, near ? 192 : 64]} />
-      <meshBasicMaterial color={color} alphaMap={mask} onBeforeCompile={greyZones} transparent opacity={0.34} depthWrite={false} toneMapped={false} />
+      <meshBasicMaterial color={color} alphaMap={mask} onBeforeCompile={shade} transparent opacity={0.34} depthWrite={false} toneMapped={false} />
     </mesh>
   )
 }

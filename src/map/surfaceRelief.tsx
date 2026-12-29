@@ -26,17 +26,21 @@ const VERTEX_HEAD = /* glsl */ `
 uniform sampler2D uHeights;
 uniform float uCell;
 uniform float uHeightAlpha;
+uniform sampler2D uFog;
+varying vec2 vFogUv;
 varying vec3 vBall;
 varying vec4 vMapAxes;
 `
 const VERTEX_BODY = /* glsl */ `
 vBall = normalize(position);
+vFogUv = uv;
 if (uCell > 0.0 && uHeightAlpha > 0.0) {
   float worldM = uCell * float(textureSize(uHeights, 0).x) / 6.2831853;
   vec2 coord = uv;
   if (abs(vBall.y) > 0.9999999) coord.x = 0.5;
   float offsetM = textureLod(uHeights, coord, 0.0).r;
-  transformed += position * uHeightAlpha * clamp(offsetM / worldM, -0.05, 0.05);
+  // Under the fog the ground is flat, or hills would show along the edge of the globe.
+  transformed += position * uHeightAlpha * clamp(offsetM / worldM, -0.05, 0.05) * (1.0 - textureLod(uFog, uv, 0.0).a);
 }
 vMapAxes = vec4((mapTransform * vec3(1.0, 0.0, 0.0)).xy, (mapTransform * vec3(0.0, 1.0, 0.0)).xy);
 `
@@ -44,6 +48,8 @@ const FRAGMENT_HEAD = /* glsl */ `
 uniform mat3 normalMatrix;
 uniform float uRelief;
 uniform float uHill;
+uniform sampler2D uFog;
+varying vec2 vFogUv;
 varying vec3 vBall;
 varying vec4 vMapAxes;
 
@@ -174,6 +180,16 @@ if (uCell > 0.0) {
 }
 `
 
+/** The fog takes the place of the lit ground, so that no colour, light or shadow of it is left. It lies over the haze near the ground too, which would make it pale. */
+const FRAGMENT_FOG = /* glsl */ `
+vec4 fogHere = textureLod(uFog, vFogUv, 0.0);
+// A little lighter towards the edge, so that it still looks like a globe and not like a hole. That follows the ball, not the land.
+float fogEdge = 1.0 - clamp(dot(normalize(normalMatrix * normalize(vBall)), normalize(vViewPosition)), 0.0, 1.0);
+outgoingLight = mix(outgoingLight, fogHere.rgb * (1.0 + 1.5 * fogEdge * fogEdge * fogEdge), fogHere.a);
+`
+const CLEAR = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+CLEAR.needsUpdate = true
+
 type Surface = {
   /** Whose survey to draw over it. */
   bodyId?: string
@@ -185,6 +201,8 @@ type Surface = {
   /** The air over it, and where the light comes from. */
   air?: Air
   star?: THREE.Vector3
+  /** The fog of exploration. It hides the ground where it is opaque. */
+  fog?: THREE.Texture | null
 }
 
 type SharpUniforms = ReturnType<typeof surveyUniforms> & Record<'uFineUp' | 'uFineEast' | 'uFineNorth', { value: THREE.Vector3 }>
@@ -208,7 +226,7 @@ function useSharpSurvey(ball: React.RefObject<THREE.Mesh>, radius: number, bodyI
   })
 }
 
-function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, air, star }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
+function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, air, star, fog }: Surface & { ball: React.RefObject<THREE.Mesh>; radius: number }) {
   const survey = useMemo(() => ({ ...surveyUniforms(), uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() } }), [])
   const layer = useSurveyLayer(bodyId)
   setSurvey(survey, layer)
@@ -218,6 +236,8 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, a
   const flatLight = evenLight ?? mapLight
   const uniform = useMemo(() => ({ value: 0 }), [])
   const hill = useMemo(() => ({ value: 0 }), [])
+  const cover = useMemo(() => ({ value: CLEAR as THREE.Texture }), [])
+  cover.value = fog ?? CLEAR
   uniform.value = strength
   hill.value = flatLight ? 1.5 : 0.35
   const veil = useMemo(() => ({ ...airUniforms(), uAirRadius: { value: 1 } }), [])
@@ -228,6 +248,7 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, a
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uRelief = uniform
       shader.uniforms.uHill = hill
+      shader.uniforms.uFog = cover
       Object.assign(shader.uniforms, survey, veil)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>' + VERTEX_HEAD + 'varying vec3 vAirAt;\n')
@@ -236,14 +257,14 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight, a
         .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>' + FRAGMENT_HEAD + GROUND_AIR_HEAD)
         .replace('#include <map_fragment>', '#include <map_fragment>' + FRAGMENT_PAINT)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
-        .replace('#include <opaque_fragment>', GROUND_AIR_BODY + '#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', GROUND_AIR_BODY + FRAGMENT_FOG + '#include <opaque_fragment>')
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-21'
+    m.customProgramCacheKey = () => 'surface-relief-22'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uniform, hill, survey, veil])
+  }, [uniform, hill, cover, survey, veil])
   useEffect(() => () => material.dispose(), [material])
   // Relief-shaded ground reads as rock and dust, so it should not shine like a polished ball.
   material.roughness = strength > 0 ? 0.92 : 0.62

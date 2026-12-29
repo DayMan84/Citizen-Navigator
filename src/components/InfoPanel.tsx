@@ -11,6 +11,7 @@ import { useSystemStore } from '@/store/systemStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 import { currentGlobalPosition, isSurfaceOffset, latLonOf } from '@/nav/frames'
 import { formatClock, formatWait, sunAt } from '@/nav/sun'
+import { useShown } from '@/map/known'
 import { POI_FILTER_LABELS, poiFilterKey, type PoiFilterKey } from '@/map/poiFilters'
 
 function placeBlurb(place: MapPlace, wiki: WikiInfo | null): string {
@@ -156,17 +157,18 @@ function PlaceFacts({ place }: { place: MapPlace }) {
 /** Every mapped location on a body, grouped by category; click to fly the camera there. */
 function BodySummary({ body }: { body: MapPlace }) {
   const [open, setOpen] = useState<PoiFilterKey | null>(null)
+  const shown = useShown()
   const groups = useMemo(() => {
     const map = new Map<PoiFilterKey, MapPlace[]>()
     for (const p of getBodyPois(body.id)) {
-      if (p.kind === 'orbital-marker') continue
+      if (p.kind === 'orbital-marker' || !shown(p)) continue
       const k = poiFilterKey(p)
       if (!map.has(k)) map.set(k, [])
       map.get(k)!.push(p)
     }
     for (const list of map.values()) list.sort((a, b) => a.name.localeCompare(b.name))
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length)
-  }, [body.id])
+  }, [body.id, shown])
   const total = groups.reduce((n, [, l]) => n + l.length, 0)
   if (!total) return null
 
