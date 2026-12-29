@@ -45,8 +45,7 @@ export function approachPlace(a: Approach, point: Offset = TOUCHDOWN, id = place
     ...(body ? { containerId: body.id, containerName: body.name, localKm: spot.km } : {}),
   }
 }
-registerPersonalLookup((id) => {
-  if (!id.startsWith('pin:approach:')) return
+registerPersonalLookup('pin:approach:', (id) => {
   const a = useApproaches.getState().list.find((v) => placeIdOf(v.id) === id && v.system === system())
   return (a && approachPlace(a)) ?? undefined
 })

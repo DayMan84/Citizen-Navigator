@@ -38,6 +38,8 @@ import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
 import { startApproaches } from '@/store/approachStore'
 import { PlaceEditor } from '@/components/MissingPlaces'
+import { OperationsPanel } from '@/components/OperationsPanel'
+import { startOps } from '@/store/opsStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
@@ -52,7 +54,7 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -97,6 +99,7 @@ export default function App() {
   useEffect(startSharedOres, [])
   useEffect(startDanger, [])
   useEffect(startPlaces, [])
+  useEffect(startOps, [])
   useEffect(startSharedMaps, [])
   useEffect(startApproaches, [])
   useFollowShowLocation()
@@ -232,6 +235,11 @@ export default function App() {
               </div>
             </div>
           )}
+          {chrome && tab === 'ops' && (
+            <FloatingPanel title="Operations" storageKey="sc-nav-ops-panel" onClose={() => setTab('search')}>
+              <OperationsPanel />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'display' && (
             <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
               <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
@@ -267,6 +275,7 @@ export default function App() {
                     ['bookmarks', 'BOOKMARKS'],
                     ['notes', 'NOTES'],
                     ['routes', 'ROUTES'],
+                    ['ops', 'OPERATIONS'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const

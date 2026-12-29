@@ -244,6 +244,19 @@ What you paint also shows on the globe and the flight card. It stays on your com
 
 **Share with all players** sends your edits in. They are checked first, and then become part of the map everyone sees. No name is sent. Under **Look → Shared map** you can hide the players' map or pick an older version of it.
 
+### Operations
+
+Plan something with a group under **Operations → New operation**. Give it a name, a start time and a briefing, then:
+
+- **People:** add callsigns, roles (commander, scout, escort, miner, hauler, medic, surveyor) and tasks.
+- **Points:** right-click the map and choose **Add to** your operation for a rally point, destination, hazard or note.
+- **Survey sectors:** split a planet or moon into parts of exactly the same size, and give each to someone.
+- **Area and formation:** draw the area of the operation around a point on the map, and note how far apart ships should fly.
+
+**Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. The map marks their own sectors in green, and the app says when they come close to a point, enter their sector or leave the area.
+
+The file holds only what you see in the plan. Players do not see each other on the map, and nothing is sent to a server.
+
 ### App updates
 
 ![The app asking whether to update](docs/images/update.png)

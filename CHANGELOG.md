@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
+- **Landing approaches:** make or record an approach to a landing place, and follow its gates, glide slope and go-around on the flight card. Flights can be saved and played back. Both stay on your PC.
+
 ## 0.3.0 (2026-12-29)
 
 **New**

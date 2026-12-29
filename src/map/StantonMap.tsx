@@ -24,6 +24,7 @@ import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
+import { OperationGround, OperationMarks } from '@/map/operation'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -914,6 +915,7 @@ function PlanetBody({
         )}
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
+        {body.shape !== 'asteroid' && <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}
         {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
@@ -2756,6 +2758,7 @@ function SceneContent() {
       {ready && <PersonalPins />}
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
+      {ready && <OperationMarks />}
       <RouteLine />
       <MeasureLine />
       <OrbitControls

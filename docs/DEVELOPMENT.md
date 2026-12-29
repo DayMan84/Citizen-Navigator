@@ -117,6 +117,14 @@ The script makes a new key, gives it to Cloudflare and leaves it for the app, wh
 - Approved places are kept out of `getAllPlaces`, so a name from the game never matches a player's place by mistake.
 - The app keeps the approved list on the computer and asks for a new one every six hours.
 
+## Operations
+
+`server/ops.ts` holds the shape of a plan and checks every file that is opened. It copies only the fields it knows, so nothing else gets into an exported file. `src/store/opsStore.ts` keeps the plans in `localStorage`, and works out the alerts on the player's own computer. No service is involved. `node scripts/test-operations.mjs` tests it.
+
+- **Sectors** are boxes of latitude and longitude. `divide` cuts a world into bands and each band into equal parts, so all have the same area.
+- **On the map**, points and sectors have ids that start with `pin:op:`. They are found through `registerPersonalLookup`, like personal markers, so routes and the camera work with them.
+- **Telemetry** must not go to other players: section 5 of the [Star Citizen Developer Terms](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps it on the player's device. Keep that in mind for anything that shares positions.
+
 ## Map data
 
 Live `starmap.space` API returned HTTP 500 during setup, so the app ships a converted dump from
