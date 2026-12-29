@@ -297,11 +297,11 @@ The file holds only what you see in the plan.
 
 ### Discovery journal
 
-![Daymar with explored ground in color and the rest under fog, beside the totals of the journal](docs/images/journal.jpg)
+![Daymar with only the explored ground showing and the rest covered by dark fog, beside the totals of the journal](docs/images/journal.jpg)
 
 The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
 
-- **Fog of exploration** darkens ground you have not explored. Ground that other players put on a shared map is blue, and places waiting for approval are yellow dots. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
+- **Fog of exploration** covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. The map then shows only places you have discovered, bookmarked, selected or put on your route. Turn on **Known places** to show the rest. Worlds whose rotation is not known yet, such as Nyx I, stay in fog. **Not in 0.4.0:** there the fog is thinner and all places show. This version comes with the next release.
 - **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
 - **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
