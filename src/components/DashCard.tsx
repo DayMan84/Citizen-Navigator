@@ -18,7 +18,7 @@ type Cell = { key: string; label: string; value: string; unit?: string; colour?:
 const UNIT = 1000
 
 /** A few readouts on a panel of any shape. They line up in whichever rows and columns leave the text largest. */
-export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 64 by 40, and the readouts make room for it. */ icons?: ReactNode }) {
+export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 72 by 40, and the readouts make room for it. */ icons?: ReactNode }) {
   const W = piece.width * UNIT, H = piece.height * UNIT
   const cut = Math.min(12, H * 0.2)
   const aside = icons ? Math.min(W * 0.26, H * 1.1) : 0
@@ -29,7 +29,7 @@ export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[];
     <svg viewBox={`0 0 ${W} ${H}`} className="dash-panel" aria-hidden>
       <path d={themedPath(theme.shape, { x: 0, y: 0, width: W, height: H, cut })} fill={theme.plate} fillOpacity={fill} stroke={theme.edge} strokeOpacity={0.6} strokeWidth={1.3} />
       <PanelTrim theme={theme} width={W} height={H} cut={cut} />
-      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside * 0.625} viewBox="-60 -20 64 40">{icons}</svg>}
+      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside / 1.8} viewBox="-70 -20 72 40">{icons}</svg>}
       {cells.map((c, i) => {
         const x = (i % columns) * w, y = Math.floor(i / columns) * h
         const pad = Math.min(14, w * 0.09)

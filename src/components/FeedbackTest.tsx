@@ -46,7 +46,8 @@ export function FeedbackTest({ frame }: { frame?: Frame }) {
   const { recording, count } = useFeedbackTest()
   // The readings stay in one list, so a finished test is copied once to be drawn.
   const data = useMemo(() => (recording || !count ? [] : [...feedbackReadings()]), [recording, count])
-  return <details open={recording || undefined}>
+  // Stays open after Stop, where the result is.
+  return <details open={recording || count > 0 || undefined}>
     <summary>Force feedback test {recording && ' · REC'} {count || ''}</summary>
     <div className="sc-feed">
       <small>Finds out whether force feedback can tell pitch and roll. Kept in memory on this computer only.</small>
