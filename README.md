@@ -289,6 +289,20 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
 
+### Flight replay
+
+![The recap of a flight arriving at Hurston](docs/images/replay-recap.jpg)
+
+Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
+
+- **Flights to watch:** the flight you are on, flights you saved under **Settings → Telemetry**, and your last 20 flights if you turn on **Keep whole flights for replay**. Flights need the game's telemetry.
+- **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
+- **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
+- **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles.
+- **Save movie** makes a WebM video of the recap or of your view. It is made on your computer and goes to your downloads. Nothing is sent.
+
+Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where nothing was recorded, the replay says so and moves on. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
+
 ### App updates
 
 ![The app asking whether to update](docs/images/update.png)

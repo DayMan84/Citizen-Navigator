@@ -315,6 +315,22 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - Community ground in the fog comes from the shared survey maps, never from other players' journals.
 - The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
 
+### Flight replay
+
+`src/replay/` plays saved flights. It stores nothing: flights come from `flightDb.ts` (kept by the journal or by hand), `currentFlight()` or a file. Open one from anywhere with `openReplay(flight, 'recap')`.
+
+- **Everything follows from the flight and a time.** `poseAt(track, t)` (`track.ts`), `shotOf` (`cameras.ts`) and `filmAt` (`recap.ts`) never use the frame before, so scrubbing, slow motion and movies show the same. Keep it that way.
+- **Measured and estimated stay apart.** `Pose.certainty` is `measured` only within 0.7 s of a fix. Everything else is `tracking`, `estimated`, `quantum` or `unknown`, with colours and names in `SURE` (`picture.ts`). The path is always dashed, fixes are solid diamonds, and the label is part of the picture, so it is in movies too.
+- **Pitch and bank are made up** from the climb rate and the turn rate, because the game sends neither.
+- **One unit is a kilometre and the ship is at the middle** (`ReplayScene.tsx`), unlike the map. World rotation uses the recorded time, never `Date.now()`.
+- **The ground** under the ship comes from the radar. The whole ball of the world is stretched a little so that its flat triangles pass there (`groundOf`, `facets.ts`). It follows the vertices of `THREE.SphereGeometry` at the size `ReliefBall` uses up close, so change both together.
+- **Titles and readouts** are drawn on a canvas (`picture.ts`), so a movie shows what the player saw. The title timing copies `src/styles/title.css`.
+- **Movies** are made picture by picture with WebCodecs (`exportFilm.ts`) and written by `webm.ts`, so no picture is dropped on a slow computer. A movie shows telemetry, so it is only ever saved as a file. Never upload one from the app.
+- A flight from another system switches the map there. The system and route from before come back on closing.
+- `demo.ts` makes the demonstration flight. It is labelled as made up wherever its name shows.
+
+Run **node --test scripts/test-replay.mjs** for the tests.
+
 ### Experimental decoupled flight
 
 Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.
