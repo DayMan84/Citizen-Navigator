@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 
 const require = createRequire(import.meta.url)
 const { outputFiles } = await build({
-  stdin: { contents: "export * from './src/map/surfaceLayers'; export { thinPlaces } from './src/map/detailRange'", resolveDir: process.cwd() },
+  stdin: { contents: "export { atlas } from './src/map/atlas'; export * from './src/map/surfaceLayers'; export { thinPlaces } from './src/map/detailRange'", resolveDir: process.cwd() },
   packages: 'external', bundle: true, platform: 'node', format: 'cjs', write: false, jsx: 'automatic', loader: { '.css': 'empty' },
 })
 const mod = {}
@@ -72,4 +72,26 @@ test('other worlds keep all their places', () => {
     const byWorld = Map.groupBy(read(`systems/${system}.json`).pois, (p) => p.containerId)
     for (const [id, list] of byWorld) if (id) assert.equal(thinPlaces(list, list.length, false).length, list.length, id)
   }
+})
+
+test('atlas keeps the survey orientation and respects layer visibility', () => {
+  const w = 256, sites = places.map(p => p.localKm)
+  const common = { file: surface, sites, strength: 0 }
+  const base = mod.exports.atlas({ ...common, strokes: [], biome: 1, height: 1 }, w)
+  const stroke = { kind: 'biome', biome: 'lavaFlow', radiusKm: 180, blend: 0.3, path: [30, 0] }
+  const raised = { kind: 'height', op: 'raise', metres: 3000, radiusKm: 200, path: [30, 0] }
+  const hidden = mod.exports.atlas({ ...common, strokes: [stroke, raised], biome: 0, height: 0 }, w)
+  assert.deepEqual(hidden, base)
+  const painted = mod.exports.atlas({ ...common, strokes: [stroke], biome: 1, height: 1 }, w)
+  const pixel = (x, y) => 4 * (y*w + x)
+  const target = pixel(192, 42)
+  assert.deepEqual([...painted.slice(target, target+4)], [230, 81, 33, 255])
+  assert.equal(painted[pixel(64, 42)], base[pixel(64, 42)])
+  const heightMap = (height) => mod.exports.atlas({ ...common, strength: 1, strokes: [raised], biome: 0, height }, w)
+  assert.notDeepEqual(heightMap(1), heightMap(0))
+  // Without generated bumps, only the raised ground has light and shadow.
+  const only = (strokes, strength) => mod.exports.atlas({ ...common, strength, strokes, bumps: false, biome: 0, height: 1 }, w)
+  assert.deepEqual(only([], 1), only([], 0))
+  const lit = only([raised], 1), flat = only([raised], 0), changed = [...lit.keys()].filter((k) => lit[k] !== flat[k]).map((k) => (k >> 2) % w)
+  assert.ok(changed.length > 20 && changed.every((x) => Math.abs(x - 192) < 30))
 })

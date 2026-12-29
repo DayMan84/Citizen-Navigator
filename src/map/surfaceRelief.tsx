@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { useOverlayStore } from '@/store/overlayStore'
-import { detailUniforms, SurveyDetail } from '@/map/surveyDetail'
+import { SurveyDetail } from '@/map/surveyDetail'
+import { setSurvey, surveyUniforms } from '@/map/surveyShown'
 import { groundInView } from '@/map/surveyWant'
 import { toGlobe } from '@/nav/globeView'
-import { surveyNow, useSurveyLayer } from '@/store/surveyStore'
+import { NOISE_GLSL, SURVEY_GLSL } from '@/map/surveyGlsl'
+import { useSurvey, weight, surveyNow, useSurveyLayer } from '@/store/surveyStore'
 
 /**
  * Relief shading for planets and moons, worked out on the graphics card in two layers:
@@ -19,132 +21,22 @@ import { surveyNow, useSurveyLayer } from '@/store/surveyStore'
  */
 const STRENGTH: Record<string, number> = { gas: 0, city: 0.45, ice: 0.8 }
 
-/** Smooth 3D noise with its slope, shared with the clouds. */
-export const NOISE_GLSL = /* glsl */ `
-float cellValue(ivec3 c) {
-  uvec3 q = uvec3(c) * uvec3(1597334673u, 3812015801u, 2798796415u);
-  uint n = (q.x ^ q.y ^ q.z) * 1597334673u;
-  n ^= n >> 15;
-  return float((n * 2246822519u) >> 8) / 16777215.0;
-}
-/** Value noise. x is the value, yzw its slope. */
-vec4 noiseSlope(vec3 p) {
-  vec3 f = floor(p);
-  ivec3 i = ivec3(f);
-  vec3 w = p - f;
-  vec3 u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-  vec3 du = 30.0 * w * w * (w * (w - 2.0) + 1.0);
-  float a = cellValue(i);
-  float b = cellValue(i + ivec3(1, 0, 0));
-  float c = cellValue(i + ivec3(0, 1, 0));
-  float d = cellValue(i + ivec3(1, 1, 0));
-  float e = cellValue(i + ivec3(0, 0, 1));
-  float g = cellValue(i + ivec3(1, 0, 1));
-  float h = cellValue(i + ivec3(0, 1, 1));
-  float k = cellValue(i + ivec3(1, 1, 1));
-  float kx = b - a, ky = c - a, kz = e - a;
-  float kxy = a - b - c + d, kyz = a - c - e + h, kzx = a - b - e + g;
-  float kxyz = -a + b + c - d + e - g - h + k;
-  return vec4(
-    a + kx * u.x + ky * u.y + kz * u.z + kxy * u.x * u.y + kyz * u.y * u.z + kzx * u.z * u.x + kxyz * u.x * u.y * u.z,
-    du * vec3(
-      kx + kxy * u.y + kzx * u.z + kxyz * u.y * u.z,
-      ky + kyz * u.z + kxy * u.x + kxyz * u.z * u.x,
-      kz + kzx * u.x + kyz * u.y + kxyz * u.x * u.y
-    )
-  );
-}
-`
-
-/**
- * A player's survey over the ground. `uv` has longitude 0 at OM-5 in the middle, which is also how three.js lays a
- * plain texture on a sphere. `at` is the place in the sharp square round the view (see surveyDetail.ts), from -1 to 1.
- * Shared by the globe and the flat map.
- */
-export const SURVEY_GLSL = /* glsl */ `
-uniform sampler2D uPaint;
-uniform sampler2D uHeights;
-/** Ground covered by one cell of the layers, in metres. 0 without a survey. */
-uniform float uCell;
-uniform sampler2D uFinePaint;
-uniform sampler2D uFineHeights;
-uniform vec2 uFine;
-/** How much of the sharp square to use. It fades into the coarse layers at its rim. */
-float surveyFine(vec2 at) {
-  return uFine.x > 0.0 ? 1.0 - smoothstep(0.92, 0.99, max(abs(at.x), abs(at.y))) : 0.0;
-}
-/** Paint over the ground, keeping its fine light and dark so that it still looks like land. */
-vec3 surveyPaint(vec3 ground, float detail, vec2 uv, vec2 at, float footprint) {
-  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(uPaint, 0).x) / 6.2831853), 0.0);
-  float fine = surveyFine(at);
-  vec4 paint = textureLod(uPaint, uv, lod);
-  if (fine > 0.0) paint = mix(paint, textureLod(uFinePaint, at * 0.5 + 0.5, 0.0), fine);
-  if (paint.a < 0.004) return ground;
-  return mix(ground, pow(paint.rgb / paint.a, vec3(2.2)) * detail, paint.a);
-}
-float surveyRise(vec2 uv, vec2 at) {
-  float rise = textureLod(uHeights, uv, 0.0).r, fine = surveyFine(at);
-  return fine > 0.0 ? mix(rise, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).r, fine) : rise;
-}
-/** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
-vec2 surveySteep(vec2 rise, float metres) {
-  rise *= clamp(40.0 * sqrt(metres / 3000.0), 1.5, 40.0) / (2.0 * metres);
-  return rise / (1.0 + length(rise) * 0.7);
-}
-/** Rise to the east and north made by the survey. */
-vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
-  float fine = surveyFine(at);
-  vec2 slope = vec2(0.0);
-  if (fine < 1.0) {
-    float cells = float(textureSize(uHeights, 0).x);
-    float step = max(1.0, footprint * cells / 6.2831853);
-    vec2 d = vec2(step / cells / max(ring, 0.05), step * 2.0 / cells);
-    slope = surveySteep(vec2(
-      textureLod(uHeights, uv + vec2(d.x, 0.0), 0.0).r - textureLod(uHeights, uv - vec2(d.x, 0.0), 0.0).r,
-      textureLod(uHeights, uv + vec2(0.0, d.y), 0.0).r - textureLod(uHeights, uv - vec2(0.0, d.y), 0.0).r
-    ), step * uCell);
-  }
-  if (fine > 0.0) {
-    float cells = float(textureSize(uFineHeights, 0).x);
-    float step = max(1.0, footprint * cells / (2.0 * uFine.x));
-    vec2 mid = at * 0.5 + 0.5;
-    float d = step / cells;
-    slope = mix(slope, surveySteep(vec2(
-      textureLod(uFineHeights, mid + vec2(d, 0.0), 0.0).r - textureLod(uFineHeights, mid - vec2(d, 0.0), 0.0).r,
-      textureLod(uFineHeights, mid + vec2(0.0, d), 0.0).r - textureLod(uFineHeights, mid - vec2(0.0, d), 0.0).r
-    ), step * uFine.y), fine);
-  }
-  return slope;
-}
-/** Raised ground is lighter, lowered ground and steep sides darker, as a ridge along the light would not show at all. */
-float surveyTone(float rise, vec2 slope) {
-  return (1.0 + 0.9 * rise / (abs(rise) + 1200.0)) * (1.0 - 0.5 * min(length(slope), 1.0));
-}
-/** Light and dark that is finer than the brush, from the ground's own picture. */
-float surveyDetail(sampler2D ground, vec2 uv, float footprint) {
-  float lod = max(log2(max(footprint, 1e-9) * float(textureSize(ground, 0).x) / 6.2831853), 0.0);
-  float fine = dot(textureLod(ground, uv, lod).rgb, vec3(0.3, 0.59, 0.11));
-  float wide = dot(textureLod(ground, uv, lod + 4.0).rgb, vec3(0.3, 0.59, 0.11));
-  return clamp((fine + 0.02) / (wide + 0.02), 0.6, 1.5);
-}
-`
-
-/** Stands in where there is no survey. */
-const NO_PAINT = new THREE.DataTexture(new Uint8Array(4), 1, 1)
-NO_PAINT.needsUpdate = true
-export const surveyUniforms = () => ({ uPaint: { value: NO_PAINT as THREE.Texture }, uHeights: { value: NO_PAINT as THREE.Texture }, uCell: { value: 0 }, ...detailUniforms() })
-export function setSurvey(u: ReturnType<typeof surveyUniforms>, layer: Pick<NonNullable<ReturnType<typeof useSurveyLayer>>, 'raster' | 'paint' | 'relief'> | null) {
-  u.uPaint.value = layer?.paint ?? NO_PAINT
-  u.uHeights.value = layer?.relief ?? NO_PAINT
-  u.uCell.value = layer ? layer.raster.cellKm * 1000 : 0
-}
-
 const VERTEX_HEAD = /* glsl */ `
+uniform sampler2D uHeights;
+uniform float uCell;
+uniform float uHeightAlpha;
 varying vec3 vBall;
 varying vec4 vMapAxes;
 `
 const VERTEX_BODY = /* glsl */ `
 vBall = normalize(position);
+if (uCell > 0.0 && uHeightAlpha > 0.0) {
+  float worldM = uCell * float(textureSize(uHeights, 0).x) / 6.2831853;
+  vec2 coord = uv;
+  if (abs(vBall.y) > 0.9999999) coord.x = 0.5;
+  float offsetM = textureLod(uHeights, coord, 0.0).r;
+  transformed += position * uHeightAlpha * clamp(offsetM / worldM, -0.05, 0.05);
+}
 vMapAxes = vec4((mapTransform * vec3(1.0, 0.0, 0.0)).xy, (mapTransform * vec3(0.0, 1.0, 0.0)).xy);
 `
 const FRAGMENT_HEAD = /* glsl */ `
@@ -180,6 +72,31 @@ vec2 landSlope(vec2 uv, vec2 east, vec2 north, float lod) {
   );
 }
 `
+const FRAGMENT_PAINT = /* glsl */ `
+Painted painted = Painted(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+vec3 climb = vec3(0.0);
+vec2 own = vec2(0.0);
+float kept = 1.0, stands = 0.0;
+vec4 crags = vec4(0.0);
+float raisedBy = 0.0;
+if (uCell > 0.0) {
+  vec3 up = normalize(vBall);
+  vec3 dir = vec3(up.x, -up.z, up.y);
+  vec2 at = surveyAt(up), uv = surveyUv(up);
+  float footprint = length(fwidth(up));
+  float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
+  climb = surveyClimb(uv, at, ring, footprint) * vec3(vec2(uHeightAlpha), 1.0);
+  stands = surveyStands(uv, at, ring, footprint) * uHeightAlpha;
+  kept = surveyKept(uv, at);
+  // The picture has light and shadow of its own relief in it. Where that is worn down, they have to go too.
+  if (kept < 0.995) diffuseColor.rgb = mix(textureLod(map, vMapUv, max(log2(footprint * float(textureSize(map, 0).x) / 6.2831853), 0.0) + 4.5).rgb, diffuseColor.rgb, kept);
+  raisedBy = surveyRise(uv, at);
+  vec4 stone = surveyStone(dir, footprint);
+  crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(raisedBy);
+  painted = surveyPaint(diffuseColor.rgb, dir, uv, at, footprint, surveySteep(climb) + crags.xy * 0.3, stone);
+  diffuseColor.rgb = surveyShallow(diffuseColor.rgb, painted.shallow);
+}
+`
 const FRAGMENT_BODY = /* glsl */ `
 if (uRelief > 0.0) {
   vec3 up = normalize(vBall);
@@ -202,7 +119,9 @@ if (uRelief > 0.0) {
       vec2 north = vMapAxes.zw * (reach / 3.1415927);
       vec2 s = landSlope(vMapUv, east, north, lod) * (i == 0 ? 3.4 : 2.4);
       s /= 1.0 + length(s) * 1.1;
-      tilt += (eastDir * s.x + northDir * s.y) * polar;
+      // On a surveyed world the survey can change it, so it is lit together with that.
+      if (uCell > 0.0) own += s * polar * uRelief * 0.4;
+      else tilt += (eastDir * s.x + northDir * s.y) * polar;
     }
     // Detail starts where the map runs out and gets finer all the way down.
     float cells = mapWidth / 34.0;
@@ -212,7 +131,7 @@ if (uRelief > 0.0) {
     float grain = 0.0;
     // Each octave is turned, or the noise grid shows up as square blocks.
     mat3 turn = TURN;
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 9 && (uBumps > 0.0 || uCell <= 0.0); i++) {
       float shown = 1.0 - smoothstep(0.16, 0.42, footprint * cells);
       if (shown <= 0.0) break;
       vec4 n = noiseSlope(turn * ball * cells + float(i) * 17.3);
@@ -232,6 +151,8 @@ if (uRelief > 0.0) {
     diffuseColor.rgb *= clamp(1.0 + grain * 0.42, 0.6, 1.4);
   }
   tilt -= up * dot(tilt, up);
+  // Painted ground takes the place of the old one, with its hills and all.
+  tilt *= 1.0 - painted.cover;
   // Map-style hill shading, lit from the north-west. It keeps relief readable when the light is flat.
   float lit = dot(tilt, eastDir * 0.75 - northDir * 0.66) * uRelief;
   diffuseColor.rgb *= clamp(1.0 + uHill * lit / (1.0 + abs(lit)), 0.35, 1.7);
@@ -241,12 +162,14 @@ if (uRelief > 0.0) {
 if (uCell > 0.0) {
   vec3 up = normalize(vBall);
   float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
-  vec2 at = surveyAt(up);
-  vec2 rise = surveySlope(surveyUv(up), at, ring, length(fwidth(up)));
-  float lit = dot(rise, vec2(0.75, -0.66));
-  diffuseColor.rgb *= surveyTone(surveyRise(surveyUv(up), at), rise) * clamp(1.0 + max(uHill, 0.7) * lit / (1.0 + abs(lit)), 0.35, 1.7);
+  vec2 rise = surveyBend(surveyShown(climb) + own * kept * (1.0 - painted.wet)) + crags.xy * 0.8 + painted.slope * painted.cover;
+  diffuseColor.rgb = mix(diffuseColor.rgb, painted.color, painted.cover);
+  diffuseColor.rgb *= (1.0 + 0.45 * stands) * (1.0 + 0.22 * crags.z);
+  diffuseColor.rgb = surveyLit(diffuseColor.rgb, rise, clamp(uHill, 0.5, 0.95));
+  vec4 things = surveyThings(surveyAt(up));
+  diffuseColor.rgb = diffuseColor.rgb * (1.0 - things.a) + (things.a > 0.004 ? pow(things.rgb / things.a, vec3(2.2)) * things.a : vec3(0.0));
   vec3 tilt = (vec3(up.z, 0.0, -up.x) * rise.x + vec3(-up.y * up.x, ring * ring, -up.y * up.z) * rise.y) / ring;
-  normal = normalize(normal - normalMatrix * tilt * 0.7 / max(length(normalMatrix * up), 1e-9));
+  normal = normalize(normal - normalMatrix * tilt * (1.0 - things.a) * 0.48 / max(length(normalMatrix * up), 1e-9));
 }
 `
 
@@ -303,17 +226,11 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
         .replace('#include <begin_vertex>', '#include <begin_vertex>' + VERTEX_BODY)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>' + FRAGMENT_HEAD)
-        .replace('#include <map_fragment>', `#include <map_fragment>
-if (uCell > 0.0) {
-  vec3 at = normalize(vBall);
-  float footprint = length(fwidth(at));
-  diffuseColor.rgb = surveyPaint(diffuseColor.rgb, surveyDetail(map, vMapUv, footprint), surveyUv(at), surveyAt(at), footprint);
-}
-`)
+        .replace('#include <map_fragment>', '#include <map_fragment>' + FRAGMENT_PAINT)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-8'
+    m.customProgramCacheKey = () => 'surface-relief-20'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,6 +248,10 @@ const _at = new THREE.Vector3()
 /** The ground itself. Close views get a rounder ball, because the coarse one shows flat facets there. */
 export function ReliefBall({ radius, ...material }: { radius: number } & Surface) {
   const mesh = useRef<THREE.Mesh>(null)
+  const sculpted = useSurvey(s => {
+    const id = material.bodyId
+    return !!(id && s.shown && weight(s.controls.height) && (s.strokes[id]?.some(t => t.kind === 'height') || s.shared[id]?.strokes.some(t => t.kind === 'height')))
+  })
   const [near, setNear] = useState(false)
   useFrame(({ camera }) => {
     if (!mesh.current) return
@@ -339,7 +260,7 @@ export function ReliefBall({ radius, ...material }: { radius: number } & Surface
   })
   return (
     <mesh ref={mesh} raycast={() => undefined}>
-      <sphereGeometry args={near ? [radius, 384, 192] : [radius, 64, 64]} />
+      <sphereGeometry args={near && sculpted ? [radius, 768, 384] : near ? [radius, 384, 192] : [radius, 64, 64]} />
       <ReliefMaterial ball={mesh} radius={radius} {...material} />
     </mesh>
   )

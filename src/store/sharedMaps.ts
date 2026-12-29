@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { getBody } from '@/data/stanton'
 import { SurveyRaster, type LatLon, type Stroke, type SurveyObject } from '@/nav/survey'
 import { ITEMS_MAX, pack, stack, unpack, workOf, WORK_MAX, type Painted } from '@/nav/surveyPack'
+import { canPaintAside, paintAside } from '@/nav/surveyAside'
+import { paintAll } from '@/nav/surveyWork'
 import { SERVICE } from '@/store/dangerStore'
 import { makePin } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
@@ -23,6 +25,8 @@ type State = Saved & {
   versions: Record<string, MapVersion[]>
   /** The world whose map is being fetched. */
   loading: string | null
+  /** How much of a world's map is drawn, from 0 to 1, while that is going on. */
+  drawing: Record<string, number>
   /** Only on the PC of the map's owner. */
   canReview: boolean
   waiting: LayerToReview[]
@@ -45,7 +49,7 @@ function load(): Saved {
     return { ...fresh, ...v, reporter: isId(v.reporter) ? v.reporter : fresh.reporter, live: v.live.filter(isLive) }
   } catch { return fresh }
 }
-export const useSharedMaps = create<State>(() => ({ ...load(), versions: {}, loading: null, canReview: false, waiting: [], preview: null }))
+export const useSharedMaps = create<State>(() => ({ ...load(), versions: {}, loading: null, drawing: {}, canReview: false, waiting: [], preview: null }))
 const get = useSharedMaps.getState
 const set = useSharedMaps.setState
 const hint = (text: string) => useNavStore.getState().setHint(text)
@@ -76,18 +80,24 @@ async function layer(n: number, radiusKm: number): Promise<Painted> {
   return (await unpack(data, radiusKm)) ?? { strokes: [], objects: [] }
 }
 const rest = () => new Promise((ok) => setTimeout(ok))
-/** Paints the strokes a few at a time, so that a large map does not hold up the app. Null once nobody waits for it. */
-async function painted(strokes: Stroke[], radiusKm: number, wanted: () => boolean) {
-  const raster = new SurveyRaster(radiusKm)
-  let start = performance.now()
-  for (const s of strokes) {
-    raster.apply(s)
-    if (performance.now() - start < 8) continue
-    await rest()
-    if (!wanted()) return null
-    start = performance.now()
+/** Paints the strokes. A large map takes many seconds, so that is done in a worker. Null once nobody waits for it. */
+async function painted(strokes: Stroke[], radiusKm: number, body: string, wanted: () => boolean, tell: (done: number) => void) {
+  if (canPaintAside()) {
+    try {
+      const job = paintAside({ strokes, radiusKm, body }, (done) => { if (wanted()) tell(done); else job.stop() })
+      const made = await job.done
+      return made && new SurveyRaster(radiusKm, undefined, made.cells, body)
+    } catch (err) { console.warn('Drawing the shared map in the page', err) }
   }
-  return raster
+  const raster = new SurveyRaster(radiusKm, undefined, undefined, body)
+  return (await paintAll(raster, strokes, async (done) => { tell(done); await rest(); return wanted() })) ? raster : null
+}
+/** Null once it is done. */
+function tellDrawing(id: string, done: number | null) {
+  const drawing = { ...get().drawing }
+  if (done === null) delete drawing[id]
+  else drawing[id] = done
+  set({ drawing })
 }
 
 /** What is drawn now, or being made, for each world. */
@@ -112,13 +122,15 @@ async function show(id: string, force = false) {
       if (!wanted()) return
     }
     const all = stack(extra ? [...layers, extra.painted] : layers)
-    const raster = await painted(all.strokes, radiusKm, wanted)
+    const raster = await painted(all.strokes, radiusKm, id, wanted, (done) => { if (wanted()) tellDrawing(id, done) })
     if (raster && wanted()) setShared(id, { ...all, raster })
   } catch (err) {
     console.warn('Shared map not loaded', err)
     // Tried again on the next look.
     if (wanted()) drawn.delete(id)
   } finally {
+    // A newer round for this world tells its own progress.
+    if (wanted() || !drawn.get(id)) tellDrawing(id, null)
     if (get().loading === id) set({ loading: null })
   }
 }
@@ -295,7 +307,8 @@ export async function previewMap(layer: LayerToReview | null) {
   const answer = await step({ action: 'look', id: layer.id }) as { data: string } | null
   if (!answer) return
   const painted = await unpack(answer.data, radiusKm)
-  if (!painted || painted.strokes.length + painted.objects.length !== layer.items) return hint('This map is damaged or takes too long to draw. Refuse it.')
+  // What a newer app made is shown as far as it goes, with a note, and can't be approved from here.
+  if (!painted || (!painted.newer && painted.strokes.length + painted.objects.length !== layer.items)) return hint('This map is damaged or takes too long to draw. Refuse it.')
   set({ preview: { layer, painted } })
   showAll()
   const { spot, across } = extent(painted, radiusKm)

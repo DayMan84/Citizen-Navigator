@@ -298,8 +298,8 @@ function StationModel({ id }: { id: HologramId }) {
 
 const POINTS = Array.from({ length: 72 }, (_, i) => i * 5)
 
-/** Compass ring for a world, with `turn` degrees at the top. The letters move round it but stay upright. */
-function Ring({ turn }: { turn: number }) {
+/** Compass ring for a world, with `turn` degrees at the top. The letters move round it but stay upright, and step inside it to pass over the line of text at the bottom, `text` wide. */
+function Ring({ turn, text = 0 }: { turn: number; text?: number }) {
   return (
     <g>
       <circle cx={DISC.x} cy={DISC.y} r={169} fill="none" stroke="#c9d2da" strokeOpacity={0.75} strokeWidth={1.2} />
@@ -317,8 +317,10 @@ function Ring({ turn }: { turn: number }) {
       })}
       {['N', 'E', 'S', 'W'].map((letter, i) => {
         const a = THREE.MathUtils.degToRad(i * 90 - turn)
+        const inside = text && Math.cos(a) < 0 ? 1 - THREE.MathUtils.smoothstep(Math.abs(Math.sin(a) * 188), text / 2 + 8, text / 2 + 24) : 0
         return (
-          <text key={letter} x={DISC.x + Math.sin(a) * 188} y={DISC.y - Math.cos(a) * 187 + 7} textAnchor="middle" fontSize={20} fontWeight={600} fill="#fff">{letter}</text>
+          <text key={letter} x={DISC.x + Math.sin(a) * (188 - 33 * inside)} y={DISC.y - Math.cos(a) * (187 - 33 * inside) + 7} textAnchor="middle" fontSize={20} fontWeight={600} fill="#fff"
+            stroke="#04080d" strokeOpacity={0.8 * inside} strokeWidth={4 * inside} paintOrder="stroke" strokeLinejoin="round">{letter}</text>
         )
       })}
     </g>
@@ -728,7 +730,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         ) : (
           <>
             <circle cx={DISC.x} cy={DISC.y} r={DISC.r} fill="url(#limb)" />
-            <Ring turn={turn} />
+            <Ring turn={turn} text={!ring && !(showHint && hotkey) ? card.position.text.length * 8.2 : 0} />
           </>
         )}
         </g>}

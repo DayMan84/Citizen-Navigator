@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDistance, getBody, getBodyPois, type MapPlace } from '@/data/stanton'
-import { BIOMES } from '@/data/biomes'
+import { colorOn, labelOn } from '@/data/worldTones'
 import { scatters } from '@/data/surveyObjects'
 import { SurveyPanel } from '@/components/SurveyPanel'
 import { FlatMap, flatX, flatY, type FlatView } from '@/map/flatMap'
@@ -14,7 +14,7 @@ import { editMarker, useMarkers } from '@/store/markerStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePlaces } from '@/store/placeStore'
-import { editObject, endStroke, moveStroke, placeObject, redoStroke, removeObject, startStroke, surveyCamera, surveyLayer, surveyNow, undoStroke, useSurvey, type SurveyTool } from '@/store/surveyStore'
+import { editable, weight, editObject, endStroke, moveStroke, placeObject, redoStroke, removeObject, startStroke, surveyCamera, surveyLayer, surveyNow, undoStroke, useSurvey, type SurveyTool } from '@/store/surveyStore'
 import { useSystemStore } from '@/store/systemStore'
 import './survey.css'
 
@@ -148,7 +148,11 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       }
       const flat = still ? 1 : Math.min(1, (now - start) / UNROLL_MS)
       const { texture: picture, ...rest } = latest.current
-      map.draw(view.current, flat, picture, surveyLayer(body.id), surveyNow(body.id), useOverlayStore.getState().showRelief, useSurvey.getState().tool === 'height' ? contourStep((kmPerDegree * 1000) / view.current.scale) : 0)
+      const state = useSurvey.getState()
+      const terrain = state.tool === 'height' ? state.terrainView : 'relief'
+      const spacing = terrain === 'contours' ? contourStep((kmPerDegree * 1000) / view.current.scale) : 0
+      map.draw(view.current, flat, picture, surveyLayer(body.id), surveyNow(body.id),
+        terrain !== 'height' && useOverlayStore.getState().showRelief, spacing, terrain === 'height')
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       ctx.clearRect(0, 0, s.width, s.height)
       if (flat < 1) return
@@ -236,8 +240,15 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           const at = local(e), p = placeAt(at.x, at.y)
           const paint = e.button === 0 && !space.current && (tool === 'biome' || tool === 'height')
+          if (paint && p && e.altKey) {
+            const sample = surveyAt(surveyNow(body.id)?.strokes ?? [], p, radiusKm)
+            if (tool === 'height') useSurvey.setState({ heightMode: 'level', levelM: Math.round(sample.metres * 10) / 10 })
+            else if (sample.biome) useSurvey.setState({ biome: sample.biome })
+            else useNavStore.getState().setHint('No painted biome here')
+            return
+          }
           hold.current = { ...at, from: { ...view.current }, moved: false, painting: paint && p !== null && startStroke(p), object: null }
-          if (tool !== 'object' || e.button !== 0 || space.current || !p) return
+          if (tool !== 'object' || !editable('object') || e.button !== 0 || space.current || !p) return
           const hit = objectAt(body.id, radiusKm, p, (kmPerDegree * 4000) / view.current.scale)
           if (hit) useSurvey.setState({ chosen: hit.id })
           const o = hit ?? placeObject(p)
@@ -269,7 +280,11 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
         onPointerUp={(e) => {
           const h = hold.current
           hold.current = null
-          if (h?.painting) endStroke()
+          if (h?.painting) {
+            const at = local(e), p = placeAt(at.x, at.y)
+            if (p) moveStroke(p, true)
+            endStroke()
+          }
           else if (h && !h.object && !h.moved && e.button === 0) click(h.x, h.y)
         }}
         onPointerCancel={() => { if (hold.current?.painting) endStroke(); hold.current = null }}
@@ -299,7 +314,7 @@ function tell(bodyId: string, radiusKm: number, p: LatLon | null, scale: number)
   const rise = Math.abs(metres) < 10 ? Math.round(metres * 10) / 10 : Math.round(metres)
   // As many decimals as one pixel can tell apart.
   const digits = Math.min(7, Math.max(4, Math.ceil(Math.log10(scale))))
-  return [showLatLon(p, digits), biome && BIOMES[biome].label, rise && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
+  return [showLatLon(p, digits), biome && labelOn(bodyId, biome), (useSurvey.getState().tool === 'height' || rise !== 0) && `${rise > 0 ? '+' : ''}${rise} m`].filter(Boolean).join('  ·  ')
 }
 
 /** The object under a point. The smallest one wins, so that a rock on a landing pad can still be picked. */
@@ -375,6 +390,8 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
   // Objects too small to see are dots. The one being changed has a frame.
   const { objects, chosen: held } = useSurvey.getState(), perMetre = v.scale / kmPerDegree / 1000, mine = objects[o.body.id]
   ctx.fillStyle = 'rgba(255, 200, 106, 0.85)'
+  ctx.save()
+  ctx.globalAlpha *= weight(useSurvey.getState().controls.object)
   for (const o of mine ?? []) {
     if (Math.max(o.long, o.wide) * perMetre > 3 && o.id !== held) continue
     const x = X(o.lon), y = Y(o.lat)
@@ -392,6 +409,7 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
     ctx.stroke()
   }
 
+  ctx.restore()
   // Places. Where they crowd together only the first keeps its symbol, and the rest are dots.
   const taken = new Set<number>()
   const cell = (x: number, y: number) => Math.floor(x / 20) * 10_000 + Math.floor(y / 20)
@@ -499,16 +517,17 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
 
   // The brush, with the ground it really covers.
   if (at && (o.tool === 'biome' || o.tool === 'height') && Math.abs(at.lat) <= 90) {
-    const { brushKm, biome, tool, biomeBlend, heightBlend } = useSurvey.getState()
+    const { brushKm, biome, tool, biomeBlend, heightBlend, heightMode, levelBlend } = useSurvey.getState()
     trace(groundCircle(at, brushKm / o.radiusKm))
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(0, 8, 18, 0.7)'
     ctx.stroke()
     ctx.lineWidth = 1.5
-    ctx.strokeStyle = tool === 'biome' && biome ? BIOMES[biome].color : '#ffffff'
+    ctx.strokeStyle = tool === 'biome' && biome ? colorOn(useSurvey.getState().bodyId, biome) : '#ffffff'
     ctx.stroke()
     // Inside this it works at full strength.
-    const core = brushKm * (1 - (tool === 'biome' ? biomeBlend : heightBlend))
+    const slope = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend
+    const core = brushKm * (1 - (tool === 'biome' ? biomeBlend : Math.max(0.15, slope)))
     if (core / kmPerDegree * v.scale > 3) {
       trace(groundCircle(at, core / o.radiusKm))
       ctx.setLineDash([3, 4])

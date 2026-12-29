@@ -72,13 +72,15 @@ const paint = (extra) => ({ id: id(), at: 1, radiusKm: 60, path: [10, 20], kind:
 test('a brush covers the same ground at the equator, near the poles and across the seam', () => {
   const want = 2 * Math.PI * (1 - Math.cos(0.06)) * 1e6
   for (const p of [[0, 0], [60, 90], [-75, -20], [89.5, 10], [5, 90], [-30, -90]]) {
+   for (const [blend, share, spare] of [[0, 1, 0.04], [0.15, 0.925 ** 2, 0.09]]) {
     const r = new m.SurveyRaster(1000)
-    r.apply(paint({ path: p }))
+    r.apply(paint({ path: p, blend }))
     let got = 0
-    r.kinds.forEach((k, i) => { if (k) got += Math.cos((((Math.floor(i / r.width) + 0.5) / r.height) - 0.5) * Math.PI) * (2 * Math.PI / r.width) * (Math.PI / r.height) * 1e6 })
-    // The soft edge counts as painted down to half strength.
-    close(got / want, 0.925 ** 2, 0.04, p.join())
+    r.kinds.forEach((k, i) => { if (k && r.rgba[i * 4 + 3] > 127) got += Math.cos((((Math.floor(i / r.width) + 0.5) / r.height) - 0.5) * Math.PI) * (2 * Math.PI / r.width) * (Math.PI / r.height) * 1e6 })
+    // A blended edge wanders to both sides of the line in the middle of the blend.
+    close(got / want, share, spare, p.join())
     assert.equal(r.biomeAt({ lat: p[0], lon: p[1] }), 'snow')
+   }
   }
 })
 
@@ -200,4 +202,127 @@ test('objects are found where they are drawn, and bad ones are refused', () => {
   for (const bad of [null, { ...o, kind: 'dragon' }, { ...o, long: 1e6 }, { ...o, wide: 0 }, { ...o, lat: 91 }, { ...o, turn: NaN }, { ...o, id: '"' }]) assert.equal(m.readObject(bad), null)
   assert.equal(m.readStroke(paint({ blend: 2 })), null)
   assert.deepEqual(m.readStroke(paint({ blend: 0.3 })).blend, 0.3)
+})
+
+test('a tight sculpt bend blends both shoulders without a sharp fold', () => {
+  const path = [-4, -1.5]
+  for (const [lat, lon] of [[2, -1.5], [3, -1], [3.5, 0], [3, 1], [2, 1.5], [-4, 1.5]]) {
+    const start = { lat: path.at(-2), lon: path.at(-1) }
+    for (const p of m.sculptPoints(start, { lat, lon }, 0.18 * 0.05, 4000, true)) path.push(p.lat, p.lon)
+  }
+  const stroke = { ...m.terrainBrush('raise', 500, 0, 50, 1), path, at: 1, id: id() }
+  const old = { ...stroke }
+  delete old.form
+  const sample = (s, lon, lat = 0) => m.surveyAt([s], { lat, lon }, 1000).metres
+  // Compare the jump between left and right slopes at the old nearest-segment seam.
+  const crease = s => Math.abs(sample(s, -0.01) + sample(s, 0.01) - 2 * sample(s, 0))
+  assert.ok(crease(stroke) < 0.05 * crease(old))
+  assert.deepEqual(m.readStroke(stroke), stroke)
+  for (const bad of [{ flow: 'yes' }, { flow: true }, { form: { rough: 2, hollow: 0 } }, { form: { rough: 0 } }, { form: {} }, { form: null }, { wear: 3 }, { profile: 'crater' }, { op: 'level' }]) assert.equal(m.readStroke({ ...stroke, ...bad }), null)
+  const raster = new m.SurveyRaster(1000, 1024)
+  raster.apply(stroke)
+  for (let k = -10; k <= 10; k++) {
+    const lon = (k + 0.5) * 360 / 1024, lat = 0.5 * 360 / 1024
+    const h = sample(stroke, lon, lat)
+    assert.ok(h >= -60 && h <= 580, `${h}`)
+    // The cells leave out gullies that are too fine for them.
+    close(raster.metresAt({ lat, lon }), h, 60)
+  }
+})
+
+test('a landform is soft all round, runs out at its ends, and can sink on one side', () => {
+  const path = [0, -8]
+  for (const p of m.sculptPoints({ lat: 0, lon: -8 }, { lat: 0, lon: 8 }, 0.18 * 0.05, 4000, true)) path.push(p.lat, p.lon)
+  const made = (mode, rough, left) => ({ ...m.terrainBrush(mode, 1000, 0, 50, 1, undefined, rough, left), path, at: 1, id: id() })
+  const at = (s, lat, lon = 0) => m.surveyAt([s], { lat, lon }, 1000).metres
+  const plain = made('raise', 0)
+  close(at(plain, 0), 1000, 30)
+  assert.ok(at(plain, 0.7) < 950 && at(plain, 1.4) < 600 && at(plain, 2.8) < 5, 'no flat top, and no edge')
+  assert.ok(at(plain, 0, -8) < 400 && at(plain, 0, 8) < 400)
+  close(at(plain, 1), at(plain, -1), 1)
+  // Drawn to the east, so the right is south.
+  const right = made('scarp', 0), left = made('scarp', 0, true)
+  assert.ok(at(right, -1.5) < -100 && at(right, 1.4) > 200)
+  close(at(left, 1.5), at(right, -1.5), 2)
+  const cut = made('raise', 1), along = Array.from({ length: 60 }, (_, i) => at(cut, 1.2, i / 20) - at(plain, 1.2, i / 20))
+  assert.ok(Math.max(...along) - Math.min(...along) > 150, 'gullies')
+  assert.equal(at({ ...cut, id: id() }, 1.2, 1), at(cut, 1.2, 1), 'the same every time')
+  // A click has its whole height, and painting in steps ends in the same place as painting at once.
+  close(at({ ...plain, path: [0, 0] }, 0), 1000, 1e-6)
+})
+
+test('levelling wears down the relief of the map, restoring brings it back, and older strokes leave it alone', () => {
+  const r = new m.SurveyRaster(1000), here = { lat: 5, lon: 5 }
+  const go = (mode) => ({ ...m.terrainBrush(mode, 200, 0, 90, 0.5), path: [5, 5], at: 1, id: id() })
+  const { wear: _, ...old } = go('flatten')
+  r.apply(old)
+  assert.equal(r.reliefAt(here), 1)
+  const level = go('flatten'), patch = r.apply(level)
+  close(r.reliefAt(here), 0, 0.01)
+  close(m.surveyAt([old, level], here, 1000).worn, 1, 0.01)
+  r.apply(go('restore'))
+  close(r.reliefAt(here), 1, 0.01)
+  const again = new m.SurveyRaster(1000)
+  again.revert(again.apply(level))
+  assert.ok(again.worn.every((v) => !v) && again.half.every((v) => !v))
+  assert.ok(patch.worn.every((v) => v === 0), 'what was there before')
+  assert.ok(new m.SurveyRaster(1000).apply(go('raise')).cells.length > 100)
+})
+
+test('blend fades the colours into each other, and a rough edge can take its place', () => {
+  const tones = (rough, over = []) => {
+    const r = new m.SurveyRaster(1000)
+    for (const s of [...over, paint({ biome: 'grass', radiusKm: 300, blend: 0.8, ...(rough === undefined ? {} : { rough }) })]) r.apply(s)
+    return { r, seen: new Set(Array.from({ length: r.kinds.length }, (_, i) => r.rgba.slice(i * 4, i * 4 + 4).join())).size }
+  }
+  assert.ok(tones().seen > 50 && tones(0).seen > 50)
+  assert.equal(tones(1).seen, 2)
+  // Each cell still has one kind of ground, also where there is little paint, and that is not read as painted.
+  const { r } = tones(0)
+  let thin = 0
+  for (let i = 0; i < r.kinds.length; i++) { assert.equal(r.kinds[i] > 0, r.rgba[i * 4 + 3] > 0); if (r.kinds[i] && r.rgba[i * 4 + 3] < 128) thin++ }
+  assert.ok(thin > 100)
+  const both = tones(0, [paint({ biome: 'desert', radiusKm: 600, blend: 0 })])
+  assert.equal(new Set(both.r.kinds).size, 3)
+  assert.equal(m.readStroke(paint({ rough: 2 })), null)
+  assert.equal(m.readStroke(paint({ rough: 0.2 })).rough, 0.2)
+})
+
+test('painted cells hold one kind of ground each, with a rough edge that is the same every time', () => {
+  const once = new m.SurveyRaster(1000), again = new m.SurveyRaster(1000)
+  const grass = paint({ biome: 'grass', radiusKm: 300, blend: 0.4, rough: 1 }), water = paint({ biome: 'water', radiusKm: 120, blend: 0.4 })
+  for (const r of [once, again]) { r.apply(grass); r.apply(water) }
+  assert.deepEqual(once.rgba, again.rgba); assert.deepEqual(once.shift, again.shift)
+  const seen = new Set()
+  for (let i = 0; i < once.rgba.length; i += 4) seen.add(once.rgba.slice(i, i + 4).join())
+  // Bare ground, grass and water, and nothing in between.
+  assert.equal(seen.size, 3)
+  // Water is counted softly, so that a shore knows how far it is.
+  let wet = 0, shore = 0
+  for (let i = 2; i < once.shift.length; i += 4) { if (once.shift[i] === 255) wet++; else if (once.shift[i]) shore++ }
+  assert.ok(wet > 1000 && shore > 100, `${wet} ${shore}`)
+  // The map read at a point agrees with the painted layer, but for cells that the edge runs through.
+  let same = 0, all = 0
+  for (let lat = -12; lat <= 32; lat += 0.7) for (let lon = -4; lon <= 44; lon += 0.7) { all++; if ((m.surveyAt([grass, water], { lat, lon }, 1000).biome) === once.biomeAt({ lat, lon })) same++ }
+  assert.ok(same / all > 0.97, `${same} of ${all}`)
+})
+
+test('paint follows terrain that was there before it, and stays put when the terrain comes later', () => {
+  const R = 1000, hill = { id: id(), at: 0, kind: 'height', op: 'raise', profile: 'soft', metres: 3000, radiusKm: 60, blend: 1, path: [0, 8] }
+  const paint = (biome, land) => ({ id: id(), at: 0, kind: 'biome', biome, radiusKm: 200, blend: 0.1, path: [0, 0, 0, 1], ...(land ? { land } : {}) })
+  const top = { lat: 0, lon: 8 }, flat = { lat: 0, lon: -8 }
+  const see = (strokes, p) => { const r = new m.SurveyRaster(R); strokes.forEach((s) => r.apply(s)); assert.equal(r.biomeAt(p), m.surveyAt(strokes, p, R).biome, 'layers and exact sum'); return r.biomeAt(p) }
+  for (const biome of ['water', 'forest', 'swamp', 'grass']) {
+    assert.equal(see([hill, paint(biome, [0, 0])], top), null, `${biome} does not climb`)
+    assert.equal(see([hill, paint(biome, [0, 0])], flat), biome)
+    assert.equal(see([hill, paint(biome, [3000, 3000])], top), biome, `${biome} painted at that height stays`)
+    assert.equal(see([hill, paint(biome)], top), biome, 'without the wish')
+    assert.equal(see([paint(biome, [0, 0]), hill], top), biome, 'the hill came later')
+  }
+  assert.equal(see([hill, paint('snow', [3000, 3000])], top), 'snow')
+  assert.equal(see([hill, paint('snow', [3000, 3000])], flat), null, 'snow stays high')
+  assert.equal(see([hill, paint('rock', [0, 0])], top), 'rock')
+  const good = paint('water', [0, -12])
+  assert.deepEqual(m.readStroke(good), good)
+  for (const land of [[0], [0, 1, 2], [0, NaN], [0, 1e6], 'low', null]) assert.equal(m.readStroke({ ...good, land }), null)
 })

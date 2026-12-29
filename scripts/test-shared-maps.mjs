@@ -12,7 +12,7 @@ import { build } from 'esbuild'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const KEY = 'k'.repeat(43), SERVICE = 'https://maps.test'
 const load = async (contents, args = {}) => {
-  const r = await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, define: { 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }, logLevel: 'error', bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.join(root, 'src') } })
+  const r = await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, define: { 'import.meta.url': '"file:///app.js"', 'import.meta.env': JSON.stringify({ VITE_REPORT_URL: SERVICE }) }, logLevel: 'error', bundle: true, write: false, format: 'cjs', platform: 'node', alias: { '@': path.join(root, 'src') } })
   return (values = args) => {
     const mod = { exports: {} }
     new Function('module', 'exports', 'require', ...Object.keys(values), r.outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url), ...Object.values(values))
@@ -21,7 +21,7 @@ const load = async (contents, args = {}) => {
 }
 const [server, app] = await Promise.all([
   load("export * from './server/api'").then((f) => f()),
-  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { SurveyRaster } from './src/nav/survey'
+  load(`export * from './src/store/sharedMaps'; export * from './src/store/surveyStore'; export * from './src/nav/surveyPack'; export { paintAll } from './src/nav/surveyWork'; export * from './src/data/worldTones'; export { BIOMES } from './src/data/biomes'; export { tonesOf } from './src/map/groundMaterials'; export { runJob, trimPatches } from './src/nav/surveyAside'; export { SurveyRaster, surveyAt, groundCircle, brushShare, readStroke, greatCircle } from './src/nav/survey'; export { BIOME_GROUPS, BIOME_IDS } from './src/data/biomes'; export { WORLD_GROUND, LANDFORMS, groundOf } from './src/data/worldGround'
     export { useNavStore } from './src/store/navStore'; export { useSystemStore } from './src/store/systemStore'; export * from './src/data/stanton'`),
 ])
 
@@ -54,11 +54,11 @@ function idb() {
   })
   return { open: (name) => { const o = { result: base(name) }; const fresh = !all[name]; all[name] ??= {}; queueMicrotask(() => { if (fresh) o.onupgradeneeded(); o.onsuccess() }); return o } }
 }
-async function player(s, { owner = false } = {}) {
+async function player(s, { owner = false, more = {} } = {}) {
   const store = new Map(), indexedDB = idb()
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const start = async () => {
-    const m = app({ localStorage, indexedDB, window: { localStorage, ...(owner ? { scNav: { canReview: async () => true, review: (step, of) => { assert.equal(of, 'maps'); return s.review(step) } } } : {}) },
+    const m = app({ ...more, localStorage, indexedDB, window: { localStorage, ...(owner ? { scNav: { canReview: async () => true, review: (step, of) => { assert.equal(of, 'maps'); return s.review(step) } } } : {}) },
       fetch: async (url, init) => (String(url).startsWith('/data') ? { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'public', String(url).split('?')[0]), 'utf8')) } : s.fetch(url, init)) })
     m.useSystemStore.setState({ systemId: 'stanton' })
     await m.loadSystemDump('stanton')
@@ -114,6 +114,78 @@ test('the limit on work is a matter of seconds', () => {
     console.log(`brush ${radiusKm} km: a full map takes ${(all / 1000).toFixed(1)} s`)
     assert.ok(all < 60_000)
   }
+})
+
+test('one huge stroke is painted with pauses, tells how far it is, and can be stopped', async () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch })
+  const strokes = [{ id: 'abcdefgh', at: 0, radiusKm: 900, kind: 'biome', biome: 'snow', path: Array.from({ length: 16 }, (_, i) => (i % 2 ? i * 9 : i * 3)) }]
+  const whole = new m.SurveyRaster(1000), parts = new m.SurveyRaster(1000), told = []
+  strokes.forEach((s) => whole.apply(s))
+  assert.equal(await m.paintAll(parts, strokes, (done) => told.push(done) > 0, 0), true)
+  assert.deepEqual(parts.cells, whole.cells)
+  assert.equal(told.length, 8)
+  assert.ok(told.every((v, i) => v > (told[i - 1] ?? 0) && v <= 1 + 1e-9))
+  assert.equal(await m.paintAll(new m.SurveyRaster(1000), strokes, (done) => done < 0.4, 0), false)
+})
+
+test('a large painting of your own is drawn aside, while you go on painting and undoing', async () => {
+  const jobs = []
+  class Worker {
+    constructor() { jobs.push(this) }
+    postMessage(job) { this.job = structuredClone(job) }
+    terminate() { this.gone = true }
+    // The worker's own code, run when the test wants it.
+    async run() { const done = await this.m.runJob(this.job, (n) => this.gone || this.onmessage({ data: n })); if (!this.gone) this.onmessage({ data: done }); await wait(5) }
+  }
+  const { m } = await player(service(), { more: { Worker } })
+  try {
+    const last = () => Object.assign(jobs.at(-1), { m }), own = () => m.useSurvey.getState().strokes.hurston
+    const right = (why) => {
+      const r = new m.SurveyRaster(m.getBody('hurston').radiusKm, undefined, undefined, 'hurston'), now = m.surveyLayer('hurston').raster
+      own().forEach((s) => r.apply(s))
+      for (const k of ['rgba', 'kinds', 'shift', 'metres', 'half']) assert.ok(Buffer.from(now[k].buffer).equals(Buffer.from(r[k].buffer)), `${why}: ${k}`)
+    }
+    const big = Array.from({ length: 30 }, (_, i) => ({ id: `big-stroke-${i}`, at: i, kind: i % 3 ? 'biome' : 'height', ...(i % 3 ? { biome: ['forest', 'water'][i % 2] } : { op: 'raise', metres: 300 }), radiusKm: 300, blend: 0.4, path: [i - 20, i * 9, i - 10, i * 9 + 20] }))
+    const file = { kind: 'citizen-navigator-survey', version: 2, system: 'stanton', body: 'hurston', strokes: big, objects: [] }
+    paint(m, A); assert.equal(jobs.length, 0, 'small ones are painted at once'); right('small')
+    const before = m.surveyLayer('hurston')
+    m.importSurvey(JSON.stringify(file))
+    assert.equal(jobs.length, 1)
+    assert.equal(m.surveyLayer('hurston'), before, 'the old picture stays')
+    paint(m, B); paint(m, A, { biome: 'ice' }); m.undoStroke()
+    // It is done while the brush is down.
+    m.useSurvey.setState({ tool: 'biome', biome: 'rock' }); m.startStroke(A)
+    await last().run()
+    assert.deepEqual(m.useSurvey.getState().drawing.hurston > 0, true)
+    m.moveStroke(B); m.endStroke()
+    assert.deepEqual(m.useSurvey.getState().drawing, {})
+    right('after import'); assert.equal(jobs.length, 1)
+    for (let i = 0; i < 12; i++) { m.undoStroke(); if (i % 4 === 0) right(`undo ${i}`) }
+    assert.equal(jobs.length, 1, 'undo stays quick afterwards')
+    // A stroke of the ones being painted is taken back, so that work is of no use.
+    m.importSurvey(JSON.stringify({ ...file, strokes: big.map((s) => ({ ...s, id: `${s.id}-b` })) }))
+    const old = last(); m.undoStroke()
+    assert.ok(old.gone); assert.equal(jobs.length, 3)
+    await last().run(); right('undone meanwhile')
+    // A single huge stroke, taken back and put on again.
+    m.importSurvey(JSON.stringify({ ...file, strokes: [{ ...big[1], id: 'huge-stroke', path: Array.from({ length: 60 }, (_, i) => (i % 2 ? i * 3 : i)) }] }))
+    await last().run(); m.undoStroke(); right('huge undone')
+    const n = jobs.length; m.redoStroke(); assert.equal(jobs.length, n + 1); assert.ok(last().job.strokes.length === 1)
+    paint(m, B, { biome: 'snow' }); await last().run(); right('huge again')
+    m.clearSurvey(); right('cleared')
+    // Without a worker it still gets drawn.
+    m.importSurvey(JSON.stringify({ ...file, strokes: big.map((s) => ({ ...s, id: `${s.id}-c` })) }))
+    last().onerror({ preventDefault() {}, message: 'no worker' }); await wait(5); right('worker failed')
+  } finally { m.stop() }
+})
+
+test('kept steps back stay within their memory', () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch }), of = (n) => ({ id: 'x', patch: { cells: { length: n } } })
+  const trimmed = (list, most) => { m.trimPatches(list, most); return list.map((p) => p.patch.cells.length) }
+  assert.deepEqual(trimmed([1, 2, 3].map(of), 2), [2, 3])
+  assert.deepEqual(trimmed([3e6, 2e6, 1e6].map(of), 9), [2e6, 1e6])
+  assert.deepEqual(trimmed([1, 9e6].map(of), 9), [9e6])
+  assert.deepEqual(trimmed([], 9), [])
 })
 
 test('nobody sees a map before the owner approves it, and then everyone does', async () => {
@@ -296,6 +368,149 @@ test('more than fits is sent in parts', async () => {
   a.m.stop()
 })
 
+test('terrain brushes change only surveyed elevation, including after levelling to zero', async () => {
+  const { m } = await player(service())
+  try {
+    paint(m, A, { biome: 'basalt' })
+    const layer = m.surveyLayer('hurston')
+    const version = layer.paint.version
+    const stroke = (mode, levelM = 0) => {
+      m.useSurvey.setState({ tool: 'height', heightMode: mode, levelM, heightBlend: 0 })
+      assert.ok(m.startStroke(A))
+      m.endStroke()
+      assert.equal(layer.paint.version, version)
+      assert.equal(layer.raster.biomeAt(A), 'basalt')
+      return layer.raster.metresAt(A)
+    }
+    m.useSurvey.setState({ metres: 125 })
+    assert.equal(stroke('level'), 0)
+    assert.equal(stroke('raise'), 125)
+    assert.equal(stroke('raise'), 250)
+    assert.equal(stroke('lower'), 125)
+    assert.equal(stroke('level', -300), -300)
+    assert.equal(stroke('raise'), -175)
+    assert.equal(stroke('restore'), 0)
+    m.undoStroke()
+    assert.equal(layer.raster.metresAt(A), -175)
+    m.redoStroke()
+    assert.equal(layer.raster.metresAt(A), 0)
+    assert.equal(layer.paint.version, version)
+    assert.ok(layer.relief.version > 1)
+    const relief = layer.relief.version
+    paint(m, A, { biome: 'ice' })
+    assert.equal(layer.relief.version, relief)
+    assert.equal(layer.raster.biomeAt(A), 'ice')
+  } finally { m.stop() }
+})
+
+test('every biome appears once in the palette and survives map sharing', async () => {
+  const m = app({ localStorage: { getItem: () => null, setItem() {} }, indexedDB: idb(), window: {}, fetch })
+  assert.deepEqual(Object.values(m.BIOME_GROUPS).flat().sort(), [...m.BIOME_IDS].sort())
+  assert.deepEqual(m.BIOME_IDS.slice(0, 8), ['water','swamp','forest','grass','desert','rock','tundra','snow'])
+  const strokes = m.BIOME_IDS.map(biome => ({ kind: 'biome', biome, radiusKm: 5, path: [10, 20], id: crypto.randomUUID(), at: 0 }))
+  const data = await m.pack({ strokes, objects: [] })
+  assert.deepEqual((await m.unpack(data, 1000)).strokes, strokes)
+})
+
+test('sculpting samples local heights and replays crater rims and ridges after packing', async () => {
+  const { m } = await player(service())
+  try {
+    const radius = m.getBody('hurston').radiusKm
+    const strokes = () => m.surveyNow('hurston').strokes
+    const height = (p) => m.surveyAt(strokes(), p, radius).metres
+    const dab = (heightMode, at, to = at) => {
+      m.useSurvey.setState({ tool: 'height', brushKm: 50, metres: 200, heightMode, heightBlend: 1 })
+      assert.ok(m.startStroke(at))
+      m.moveStroke(to)
+      m.endStroke()
+    }
+    dab('raise', A)
+    dab('smooth', A)
+    assert.ok(height(A) > 100 && height(A) < 200)
+    const h = height(A)
+    dab('erode', A)
+    assert.ok(height(A) < h && height(A) >= 0)
+    const target = height(A), end = m.groundCircle(A, 100 / radius)[0]
+    dab('flatten', A, end)
+    assert.ok(Math.abs(height(end) - target) < 0.01)
+    dab('crater', B)
+    assert.equal(strokes().at(-1).path.length, 2)
+    assert.ok(Math.abs(height(B) + 200) < 0.01)
+    assert.ok(height(m.groundCircle(B, 30 / radius)[0]) > 40)
+    assert.ok(m.surveyLayer('hurston').raster.metresAt(B) < -190)
+    dab('ridge', { lat: 0, lon: 179 }, { lat: 0, lon: -179 })
+    assert.ok(Math.abs(height({ lat: 0, lon: 180 }) - 200) < 10)
+    const copy = await m.unpack(await m.pack({ strokes: strokes(), objects: [] }), radius)
+    assert.deepEqual(copy.strokes.map(s => s.profile), strokes().map(s => s.profile))
+    assert.equal(m.readStroke({ ...strokes()[0], profile: 'bad' }), null)
+    assert.ok(m.brushShare(0.999, 'height', 1, 'soft') < 1e-7)
+    assert.ok(m.brushShare(0.001, 'height', 1, 'soft') > 0.9999999)
+    assert.equal(m.brushShare(0.5, 'height', 1, 'ridge'), 0.25)
+  } finally { m.stop() }
+})
+
+test('layer protection keeps edits intact and suggested palettes are independent', async () => {
+  const { m } = await player(service())
+  try {
+    paint(m, A)
+    m.changeLayer('biome', { locked: true })
+    m.undoStroke()
+    m.clearSurvey()
+    assert.equal(looks(m, A)[0], 'snow')
+    assert.equal(m.startStroke(B), false)
+    raise(m, B, 100)
+    m.undoStroke()
+    m.changeLayer('height', { visible: false })
+    m.redoStroke()
+    assert.equal(looks(m, B)[1], 0)
+    m.changeLayer('height', { visible: true, opacity: 0.25 })
+    m.redoStroke()
+    assert.ok(looks(m, B)[1] > 90)
+    m.changeLayer('object', { locked: true })
+    m.placeObject(A)
+    assert.equal(m.surveyNow('hurston').objects.length, 0)
+    assert.ok(m.groundOf('yela').biomes.includes('ice'))
+    assert.ok(m.groundOf('pyro-i').biomes.includes('basalt'))
+    assert.ok(m.groundOf('delamar').biomes.includes('regolith'))
+  } finally { m.stop() }
+})
+
+test('dragging sampled brushes follows the terrain and undoes the whole gesture', async () => {
+  const { m } = await player(service())
+  try {
+    const radius = m.getBody('hurston').radiusKm
+    const height = p => m.surveyAt(m.surveyNow('hurston').strokes, p, radius).metres
+    const start = { lat: 0, lon: 176 }, end = { lat: 0, lon: -176 }
+    const peak = { lat: 0, lon: 180 }
+    m.useSurvey.setState({ tool: 'height', heightMode: 'raise', metres: 300, brushKm: 25 })
+    assert.ok(m.startStroke(peak))
+    m.endStroke()
+    for (const heightMode of ['smooth', 'erode', 'crater']) {
+      m.useSurvey.setState({ heightMode, brushKm: 30 })
+      assert.ok(m.startStroke(start))
+      m.moveStroke(end)
+      m.endStroke()
+      const lower = height(peak)
+      assert.ok(lower < 295, heightMode + ' missed the peak at the seam')
+      if (heightMode === 'crater') assert.ok(height(end) < -290)
+      assert.equal(m.useSurvey.getState().past.length, 2)
+      m.undoStroke()
+      assert.ok(Math.abs(height(peak) - 300) < 0.01)
+      assert.equal(m.surveyNow('hurston').strokes.length, 1)
+      m.redoStroke()
+      assert.equal(height(peak), lower)
+      assert.ok(Math.abs(m.surveyLayer('hurston').raster.metresAt(peak) - lower) < 20)
+      m.undoStroke()
+    }
+    // On ground without a height of its own, the brush still works on the relief of the map.
+    m.useSurvey.setState({ heightMode: 'erode' })
+    assert.ok(m.startStroke(A))
+    m.endStroke()
+    assert.equal(height(A), 0)
+    assert.ok(Math.abs(m.surveyLayer('hurston').raster.reliefAt(A) - 0.75) < 0.01)
+  } finally { m.stop() }
+})
+
 test('a map that is too large for the service is cut, and nothing of it is lost', async () => {
   const s = service(), real = s.fetch, a = await player(s), max = 3000
   // A service with a lower limit than this copy of the app.
@@ -314,4 +529,80 @@ test('a map that is too large for the service is cut, and nothing of it is lost'
   assert.equal(back.flatMap((p) => p.objects).length, 1)
   assert.ok(rows.every((r) => r.note === 'big' && r.data.length <= max))
   a.m.stop()
+})
+
+test('every planet and moon has suggestions that exist, and Nyx I gets what its map shows', async () => {
+  const { m } = await player(service())
+  try {
+    const { readFileSync } = await import('node:fs'), read = (f) => JSON.parse(readFileSync(new URL(`../public/data/${f}.json`, import.meta.url), 'utf8'))
+    const worlds = ['stanton', 'pyro', 'nyx'].flatMap((s) => Object.values(read(`systems/${s}`).bodies)).filter((b) => b.kind === 'planet' || b.kind === 'moon')
+    assert.deepEqual(worlds.map((b) => b.id).sort(), Object.keys(m.WORLD_GROUND).sort())
+    for (const { id } of worlds) {
+      const g = m.WORLD_GROUND[id]
+      assert.ok(g.biomes.every((b) => m.BIOME_IDS.includes(b)) && g.land.every((l) => m.LANDFORMS[l]) && g.why, id)
+    }
+    assert.deepEqual([...new Set(read('surface/nyx-i').layers.map((l) => l.biome))].sort(), [...m.WORLD_GROUND['nyx-i'].biomes].sort())
+  } finally { m.stop() }
+})
+
+test('worlds paint in their own colours, and Hurston has its six biomes', async () => {
+  const { m } = await player(service())
+  try {
+    for (const [id, tones] of Object.entries(m.WORLD_TONES)) {
+      assert.ok(Object.keys(tones).every((b) => m.WORLD_GROUND[id].biomes.includes(b)), id)
+      assert.ok(Object.values(tones).every(([name, ...c]) => name && c.length === 3 && c.every((v) => /^#[\da-f]{6}$/.test(v))), id)
+    }
+    const names = m.WORLD_GROUND.hurston.biomes.map((b) => m.labelOn('hurston', b))
+    assert.ok(['Acidic', 'Desert', 'Trash', 'Strip Mined', 'Savannah', 'Polluted Coast'].every((n) => names.includes(n)))
+    assert.equal(m.labelOn('nyx-i', 'desert'), 'Desert')
+    assert.equal(m.tonesOf('hurston').length, (m.BIOME_IDS.length * 3 + 3) * 3)
+    // Only a world whose sea was measured has it at the end.
+    assert.deepEqual(m.tonesOf('nyx-i').slice(-3), [0, 0, 0])
+    assert.ok(m.tonesOf('hurston').slice(-3).every((v) => v > 0.3))
+    assert.ok(m.tonesOf('hurston').every(Number.isFinite))
+    assert.notDeepEqual(m.tonesOf('hurston'), m.tonesOf('nyx-i'))
+  } finally { m.stop() }
+})
+
+test('varied colours look the same for everyone, and can be taken back', async () => {
+  const s = service(), a = await player(s), b = await player(s, { owner: true })
+  try {
+    const { m } = a
+    m.useSurvey.setState({ bodyId: 'hurston', tool: 'biome', biome: 'forest', brushKm: 300, biomeBlend: 0, varyHue: 0.8, varyLight: 1, varySize: 0.5 })
+    const layer = m.surveyLayer('hurston', true)
+    assert.ok(m.startStroke(A)); m.endStroke()
+    const [stroke] = m.useSurvey.getState().strokes.hurston, seen = [...layer.raster.shift]
+    assert.deepEqual(stroke.vary, { hue: 0.8, light: 1, sizeKm: 150 })
+    assert.ok(new Set(seen).size > 50, 'many shades')
+    assert.equal(looks(m, A)[0], 'forest', 'still the same biome')
+    const back = await b.m.unpack(await m.pack({ strokes: [stroke], objects: [] }), 1000)
+    const again = new b.m.SurveyRaster(layer.raster.radiusKm)
+    again.apply(back.strokes[0])
+    assert.deepEqual([...again.shift], seen)
+    m.undoStroke()
+    assert.ok(layer.raster.shift.every((v) => v === 0))
+    for (const vary of [{ hue: 2, light: 0, sizeKm: 1 }, { hue: 0, light: 0, sizeKm: 0 }, { hue: 0, light: NaN, sizeKm: 1 }, null]) assert.equal(m.readStroke({ ...stroke, vary }), null)
+  } finally { a.m.stop(); b.m.stop() }
+})
+
+test('a map says when it needs a newer app, and a crater never turns into a hill', async () => {
+  const { m } = await player(service())
+  try {
+    const text = async (data) => JSON.parse(await new Response(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text())
+    const zip = async (v) => Buffer.from(await new Response(new Blob([JSON.stringify(v)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).toString('base64')
+    const base = { at: 0, radiusKm: 5, blend: 1, path: [1, 2] }
+    const old = { ...base, id: ID(), kind: 'biome', biome: 'snow' }, crater = { ...base, id: ID(), kind: 'height', op: 'raise', metres: 9, profile: 'crater', flow: true }
+    assert.equal((await text(await m.pack({ strokes: [old], objects: [] }))).needs, undefined)
+    const sent = await m.pack({ strokes: [old, crater], objects: [] }), raw = await text(sent)
+    assert.equal(raw.needs, 2)
+    assert.equal(raw.strokes[1].kind, undefined, 'older copies skip it')
+    assert.deepEqual(await m.unpack(sent, 1000), { strokes: [old, crater], objects: [] })
+    const follows = { ...old, id: ID(), land: [120] }
+    assert.equal((await text(await m.pack({ strokes: [crater, follows], objects: [] }))).needs, 3, 'older copies paint over the ridges')
+    assert.deepEqual(await m.unpack(await m.pack({ strokes: [follows], objects: [] }), 1000), { strokes: [follows], objects: [] })
+    const later = await m.unpack(await zip({ ...raw, needs: 99, strokes: [...raw.strokes, { id: ID(), kind: 'magic' }] }), 1000)
+    assert.equal(later.newer, true)
+    assert.equal(later.strokes.length, 2)
+    assert.equal(m.stack([later]).newer, true)
+  } finally { m.stop() }
 })

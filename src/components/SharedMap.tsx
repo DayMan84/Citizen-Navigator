@@ -13,8 +13,9 @@ const what = (v: MapVersion) => (v.why === 'reverted' ? (v.about ? `Back to vers
 /** The map all players see, its older versions, and what waits for the owner. */
 export function SharedMap({ bodyId }: { bodyId: string }) {
   const system = useSystemStore((s) => s.systemId)
-  const { on, pinned, versions, live, loading, canReview, preview } = useSharedMaps()
+  const { on, pinned, versions, live, loading, drawing, canReview, preview } = useSharedMaps()
   const now = live.find((m) => m.body === bodyId && m.system === system), pin = pinned[`${system}/${bodyId}`], list = versions[bodyId]
+  const newer = useSurvey((s) => s.shared[bodyId]?.newer)
   const [sure, setSure] = useState('')
   useEffect(() => { if (now && (list?.[0]?.n ?? 0) < now.n) void loadVersions(bodyId) }, [bodyId, now, list])
   useEffect(() => setSure(''), [pin, now])
@@ -39,7 +40,8 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
             </label>
           )}
           {pin && on && <small>{pin.n === now.n ? 'This is the newest version. You stay on it when a newer one is added.' : `You are looking at an older version. The newest is version ${now.n}.`}</small>}
-          {loading === bodyId && <small role="status">Loading the map…</small>}
+          {newer && <NewerMap />}
+          {drawing[bodyId] !== undefined ? <small role="status">Drawing the map: {Math.round(drawing[bodyId] * 100)}%</small> : loading === bodyId && <small role="status">Loading the map…</small>}
           {canReview && pin && pin.n !== now.n && <button type="button" onClick={twice('revert', () => void reviewMap({ action: 'revert', system, body: bodyId, to: pin.n }).then((ok) => { if (ok) pinVersion(bodyId, null) }))}>{sure === 'revert' ? `Confirm: everyone gets version ${pin.n}` : `Go back to version ${pin.n} for everyone`}</button>}
           {canReview && !pin && seen?.why === 'added' && now.layers.includes(seen.about) && <button type="button" onClick={twice('remove', () => void reviewMap({ action: 'remove', system, body: bodyId, layer: seen.about }))}>{sure === 'remove' ? 'Confirm: take it off for everyone' : 'Take off the last addition'}</button>}
         </>
@@ -49,6 +51,30 @@ export function SharedMap({ bodyId }: { bodyId: string }) {
     </section>
   )
 }
+
+/** Pinned under the title bar while a large map is drawn, of other players or of this one. Small ones are done before anyone could read it. */
+export function MapDrawingBar() {
+  const shared = useSharedMaps((s) => s.drawing), own = useSurvey((s) => s.drawing)
+  const [id, done] = Object.entries(own)[0] ?? Object.entries(shared)[0] ?? ['', 0], mine = id in own
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    setLate(false)
+    const timer = id ? setTimeout(() => setLate(true), 800) : undefined
+    return () => clearTimeout(timer)
+  }, [id])
+  if (!id || !late) return null
+  const width = `${Math.round(done * 100)}%`
+  return (
+    <div className="tex-job" role="status">
+      <span className="tex-job-kicker">{mine ? 'Your map' : 'Shared map'}</span>
+      <span className="tex-job-msg">Drawing {mine ? 'your' : 'the players’'} map of {getBody(id)?.name ?? id}. You can keep {mine ? 'painting' : 'using the app'}.</span>
+      <span className="tex-job-track" aria-hidden><span className="tex-job-fill" style={{ width }} /></span>
+      <span className="tex-job-pct">{width}</span>
+    </div>
+  )
+}
+
+const NewerMap = () => <small role="status">Parts of this map were made with a newer version of the app and are missing or look different here. Update the app to see all of it.</small>
 
 function Waiting({ bodyId, system }: { bodyId: string; system: string }) {
   const waiting = useSharedMaps((s) => s.waiting)
@@ -66,6 +92,7 @@ function Decision({ layer, others }: { layer: LayerToReview; others: number }) {
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const shown = useSharedMaps((s) => s.preview?.layer.id === layer.id)
+  const newer = useSharedMaps((s) => s.preview?.layer.id === layer.id && s.preview.painted.newer)
   const act = async (step: Promise<unknown>) => { setBusy(true); await step; setBusy(false) }
   return (
     <article className="survey-decision">
@@ -74,9 +101,10 @@ function Decision({ layer, others }: { layer: LayerToReview; others: number }) {
       <div className="survey-row">
         <button type="button" disabled={busy || shown} onClick={() => void act(previewMap(layer))}>{shown ? 'On the map' : 'Show'}</button>
         {/* Nothing goes on everyone's map unseen. */}
-        <button type="button" className="survey-main" disabled={busy || !shown} title={shown ? undefined : 'Look at it first'} onClick={() => void act(reviewMap({ action: 'approve', id: layer.id, note }))}>Approve</button>
+        <button type="button" className="survey-main" disabled={busy || !shown || newer} title={newer ? 'Update the app first' : shown ? undefined : 'Look at it first'} onClick={() => void act(reviewMap({ action: 'approve', id: layer.id, note }))}>Approve</button>
         <button type="button" disabled={busy} onClick={() => void act(reviewMap({ action: 'refuse', id: layer.id }))}>Refuse</button>
       </div>
+      {newer && <NewerMap />}
       {others > 0 && <button type="button" disabled={busy} onClick={() => (sure ? void act(reviewMap({ action: 'refuse-all', id: layer.id })) : setSure(true))}>{sure ? `Confirm: refuse all ${others + 1}` : `Refuse all ${others + 1} from this copy`}</button>}
     </article>
   )

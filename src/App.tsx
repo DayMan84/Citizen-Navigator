@@ -43,6 +43,7 @@ import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
+import { MapDrawingBar } from '@/components/SharedMap'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
@@ -158,6 +159,7 @@ export default function App() {
         <div className="ark-head">
           {chrome && <TitleBar />}
           <TextureJobBar />
+          <MapDrawingBar />
         </div>
 
         <div className="map-wrap">
