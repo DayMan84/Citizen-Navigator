@@ -157,6 +157,7 @@ function useLocationHosts() {
 import { estimateMotion, extrapolate, remainingTargets } from '@/nav/liveNav'
 import { inDetailRange, overviewPlanetAt, showLocationName, thinPlaces } from './detailRange'
 import { PersonalPins, surfacePick } from './PersonalPins'
+import { GuidePins } from './GuidePins'
 import { ApproachPath } from './ApproachPath'
 import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
@@ -2757,6 +2758,7 @@ function SceneContent() {
       <PlayerTrail />
       <PlayerMarker />
       {ready && <PersonalPins />}
+      {ready && <GuidePins />}
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
       {ready && <OperationMarks />}

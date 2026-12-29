@@ -13,6 +13,7 @@ import { currentGlobalPosition, isSurfaceOffset, latLonOf } from '@/nav/frames'
 import { formatClock, formatWait, sunAt } from '@/nav/sun'
 import { useDiscovered, useShown } from '@/map/known'
 import { markDiscovered } from '@/store/journalStore'
+import { openGuide, useGuide, writeAbout } from '@/store/guideStore'
 import { POI_FILTER_LABELS, poiFilterKey, type PoiFilterKey } from '@/map/poiFilters'
 
 function placeBlurb(place: MapPlace, wiki: WikiInfo | null): string {
@@ -207,6 +208,25 @@ function BodySummary({ body }: { body: MapPlace }) {
   )
 }
 
+/** What the player's own field guide has on this world or place. */
+function GuideLink({ place }: { place: MapPlace }) {
+  const system = useSystemStore((s) => s.systemId)
+  const entries = useGuide((s) => s.entries)
+  if (place.kind === 'star') return null
+  const key = `${system}/${place.id}`
+  if (place.kind === 'planet' || place.kind === 'moon') {
+    const n = entries.filter((e) => e.system === system && e.world?.id === place.id).length
+    return <button type="button" className="ghost-btn" onClick={() => openGuide({ page: 'world', key })}>Field guide{n > 0 && ` · ${n} ${n === 1 ? 'entry' : 'entries'}`}</button>
+  }
+  const own = entries.filter((e) => e.place?.key === key)
+  return (
+    <>
+      {own.map((e) => <button key={e.id} type="button" className="ghost-btn" onClick={() => openGuide({ page: 'entry', id: e.id })}>Field guide · {e.title}</button>)}
+      <button type="button" className="ghost-btn" onClick={() => writeAbout(place)}>{own.length ? 'Describe something else here' : 'Describe in my field guide'}</button>
+    </>
+  )
+}
+
 export function InfoPanel() {
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const infoOpen = useNavStore((s) => s.infoOpen)
@@ -313,6 +333,8 @@ export function InfoPanel() {
               {found ? 'Hide until discovered' : 'Mark as discovered'}
             </button>
           )}
+
+          <GuideLink place={place} />
 
           <div className="info-tabs" role="tablist" aria-label="Object card">
             <button

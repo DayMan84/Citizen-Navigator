@@ -12,6 +12,7 @@ import { useNavStore } from '@/store/navStore'
 import { useDiscovered } from '@/map/known'
 import { markDiscovered } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
+import { spotOfPlace, spotOfSurface, useGuide, writeAbout } from '@/store/guideStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 
 /** Right-click menu for any map object: route start/destination, bookmarks, measuring, focus. */
@@ -52,8 +53,10 @@ export function MapContextMenu() {
 
   const place = menu ? getBody(menu.placeId) : undefined
   const found = useDiscovered(place)
+  const wanted = useGuide((s) => s.picking)
   if (!menu || !place) return null
   const nav = useNavStore.getState()
+  const spot = wanted && (menu.surface ? spotOfSurface(menu.surface) : spotOfPlace(place))
   const marked = bookmarks.some((b) => b.placeId === place.id)
 
   const run = (fn: () => void) => () => {
@@ -71,6 +74,12 @@ export function MapContextMenu() {
   return (
     <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
       <div className="map-ctx-title">{place.name}</div>
+      {wanted && spot && (
+        <button type="button" className="map-ctx-jump" onClick={run(() => { wanted(spot); useGuide.setState({ picking: null }) })}>
+          Use this spot
+          <small className="map-ctx-note">for the entry in your field guide</small>
+        </button>
+      )}
       {menu.surface && (
         <button
           type="button"
@@ -94,6 +103,11 @@ export function MapContextMenu() {
       {!['planet','moon','star'].includes(place.kind) && (
         <button type="button" onClick={run(() => markPlace(place))}>
           Add marker at {place.name}
+        </button>
+      )}
+      {place.kind !== 'star' && !wanted && !place.id.startsWith('pin:') && (
+        <button type="button" title="Writes down what you found, with photos if you like. It stays on this computer." onClick={run(() => writeAbout(place, menu.surface))}>
+          Describe in my field guide
         </button>
       )}
       <OperationItems place={place} surface={menu.surface} open={adding} onOpen={setAdding} run={run} />

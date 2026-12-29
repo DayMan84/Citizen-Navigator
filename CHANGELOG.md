@@ -1,5 +1,12 @@
 # Changes
 
+## Not released yet
+
+**New**
+
+- **Field guide:** a new tab to describe what you find on every world, from rocks and plants to weather, wrecks and views. Entries hold photos, date, game build, coordinates, classification, environmental notes and a history of every time you came back. They show on the map, can be searched, and stay on your computer.
+- **Tabs in a small window:** they now take a second row when there is no room for all of them.
+
 ## 0.6.0 (2026-12-29)
 
 **New**

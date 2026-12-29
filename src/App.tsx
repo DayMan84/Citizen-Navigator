@@ -46,6 +46,8 @@ import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
+import { FieldGuide } from '@/components/FieldGuide'
+import { startGuide, useGuide } from '@/store/guideStore'
 import { startLive } from '@/store/liveStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
@@ -63,7 +65,7 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'guide' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -115,6 +117,7 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(() => void startGuide(), [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const focusRequest = useNavStore((s) => s.focusRequest)
@@ -129,6 +132,8 @@ export default function App() {
   const systemId = useSystemStore((s) => s.systemId)
   const [section, setSection] = useState<SettingsSection>('map')
   const [tab, setTab] = useState<ArkTab>('search')
+  const guideAsked = useGuide((s) => s.asked)
+  useEffect(() => { if (guideAsked) setTab('guide') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
   const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
   const focusName = selected?.name ?? destination?.name
@@ -262,6 +267,11 @@ export default function App() {
               <ReplayLibrary />
             </FloatingPanel>
           )}
+          {chrome && tab === 'guide' && (
+            <FloatingPanel title="Field guide" storageKey="sc-nav-guide-panel" wide={500} onClose={() => setTab('search')}>
+              <FieldGuide />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'display' && (
             <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
               <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
@@ -299,6 +309,7 @@ export default function App() {
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
                     ['journal', 'JOURNAL'],
+                    ['guide', 'FIELD GUIDE'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const

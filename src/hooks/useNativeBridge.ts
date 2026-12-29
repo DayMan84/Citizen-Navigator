@@ -7,6 +7,7 @@ import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
 import { answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
+import { useGuide } from '@/store/guideStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -77,7 +78,10 @@ export function useNativeBridge() {
           return
         }
         if (event.type === 'killed') return void onDeath(event.killer, event.at)
-        if (event.type === 'patch') return useOreFinds.setState({ patch: event.patch })
+        if (event.type === 'patch') {
+          useGuide.setState({ build: event.build })
+          return useOreFinds.setState({ patch: event.patch })
+        }
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)
