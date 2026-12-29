@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import type { SavedFlight } from '@/nav/flight'
 import { advanceExpedition, isExpedition, snapshot, type Expedition, type NewObjective } from '@/nav/expedition'
-import { Recorder, isPlaceEntry, isTotals, isWorldEntry, journalFile, newJournal, parseJournal, type Journal } from '@/nav/journal'
+import { Recorder, isMarks, isPlaceEntry, isTotals, isWorldEntry, journalFile, newJournal, parseJournal, type Journal } from '@/nav/journal'
 import { currentSystem } from '@/nav/telemetry'
 import { keepAuto, dropAuto } from '@/store/flightDb'
 import { currentFlight, onFlightEnd, useFlightLog } from '@/store/flightLog'
@@ -15,10 +15,14 @@ type Choices = {
   on: boolean
   /** Keep whole flights for replay too. They hold far more than the journal needs, so this starts off. */
   flights: boolean
-  /** Show the fog of exploration. */
+  /** Show the fog of exploration. On until the player switches it off. */
   fog: boolean
   /** With the fog, also show places on the map that the player has not discovered. */
   known: boolean
+  /** Being at a place discovers it. Otherwise the player puts places on the map by hand. */
+  auto: boolean
+  /** Say at the start of the app that the fog is on. */
+  notice: boolean
 }
 type State = Choices & {
   state: 'loading' | 'ready' | 'failed'
@@ -38,15 +42,20 @@ const FLIGHT_MS = 5 * 60_000
 function load(): Choices {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Choices>
-    return { on: v.on !== false, flights: v.flights === true, fog: v.fog === true, known: v.known === true }
-  } catch { return { on: true, flights: false, fog: false, known: false } }
+    return { on: v.on !== false, flights: v.flights === true, fog: v.fog !== false, known: v.known === true, auto: v.auto !== false, notice: v.notice !== false }
+  } catch { return { on: true, flights: false, fog: true, known: false, auto: true, notice: true } }
 }
 export const useJournal = create<State>(() => ({ ...load(), state: 'loading', journal: newJournal(Date.now()), expeditions: [], rev: 0, unsaved: false }))
 const get = useJournal.getState
 const set = useJournal.setState
 const hint = (text: string) => useNavStore.getState().setHint(text)
 
-let recorder = new Recorder(get().journal)
+function record(journal: Journal) {
+  const r = new Recorder(journal)
+  r.auto = get().auto
+  return r
+}
+let recorder = record(get().journal)
 /** Rows to write at the next save, and rows to take away. */
 const dirty = new Set<string>()
 const gone = new Set<string>()
@@ -54,13 +63,14 @@ const gone = new Set<string>()
 export function choose(patch: Partial<Choices>) {
   if (patch.on === false && get().on) recorder.pause()
   set(patch)
-  const { on, flights, fog, known } = get()
-  try { localStorage.setItem(KEY, JSON.stringify({ on, flights, fog, known })) } catch { hint('Could not save: storage is full') }
+  const { on, flights, fog, known, auto, notice } = get()
+  recorder.auto = auto
+  try { localStorage.setItem(KEY, JSON.stringify({ on, flights, fog, known, auto, notice })) } catch { hint('Could not save: storage is full') }
 }
 
 function rowOf(id: string): JournalRow | null {
   const { journal, expeditions } = get()
-  const value = id === 'totals' ? journal.totals : id.startsWith('w:') ? journal.worlds[id.slice(2)] : id.startsWith('p:') ? journal.places[id.slice(2)] : expeditions.find((e) => 'e:' + e.id === id)
+  const value = id === 'totals' ? journal.totals : id === 'marks' ? journal.marks : id.startsWith('w:') ? journal.worlds[id.slice(2)] : id.startsWith('p:') ? journal.places[id.slice(2)] : expeditions.find((e) => 'e:' + e.id === id)
   return value ? { id, value } : null
 }
 
@@ -138,21 +148,50 @@ export function dropExpedition(id: string) {
 /** Takes one place out of the journal. */
 export function forgetPlace(key: string) {
   take()
-  delete get().journal.places[key]
+  const { journal } = get()
+  delete journal.places[key]
+  if (Object.hasOwn(journal.marks, key)) {
+    const { [key]: _, ...rest } = journal.marks
+    journal.marks = rest
+    dirty.add('marks')
+  }
   dirty.delete('p:' + key)
   gone.add('p:' + key)
   set((s) => ({ rev: s.rev + 1 }))
   void saveNow()
 }
 
+/** Puts a place on the map by hand, or takes it off until the player is there again. What the journal recorded stays. */
+export function markDiscovered(place: { id: string; name: string }, on: boolean, system: string = useSystemStore.getState().systemId) {
+  if (get().state !== 'ready') return
+  take()
+  const { journal } = get()
+  journal.marks = { ...journal.marks, [`${system}/${place.id}`]: on }
+  dirty.add('marks')
+  set((s) => ({ rev: s.rev + 1 }))
+  hint(on ? `${place.name} is on your map` : `${place.name} is hidden until you discover it`)
+  void saveNow()
+}
+
+/** How long ago a place still counts as where the player is. */
+const HERE_MS = 5 * 60_000
+/** Puts the places on the map that the player is at, or was at a moment ago. */
+export function markHere() {
+  take()
+  const { journal } = get()
+  const here = Object.values(journal.places).filter((p) => p.id && journal.marks[p.key] === false && Date.now() - p.lastAt < HERE_MS)
+  for (const p of here) markDiscovered({ id: p.id!, name: p.name }, true, p.system)
+  hint(here.length ? `Added to your map: ${here.map((p) => p.name).join(', ')}` : 'No hidden place found where you are. Use /showlocation there, or look it up in Search')
+}
+
 async function replace(journal: Journal, expeditions: Expedition[]) {
   recorder.pause()
   const rows: JournalRow[] = [
-    { id: 'totals', value: journal.totals }, ...Object.values(journal.worlds).map((value) => ({ id: 'w:' + value.key, value })),
+    { id: 'totals', value: journal.totals }, { id: 'marks', value: journal.marks }, ...Object.values(journal.worlds).map((value) => ({ id: 'w:' + value.key, value })),
     ...Object.values(journal.places).map((value) => ({ id: 'p:' + value.key, value })), ...expeditions.map((value) => ({ id: 'e:' + value.id, value })),
   ]
   await (saving = saving.catch(() => {}).then(async () => { await writeJournal(rows, [], true) }))
-  recorder = new Recorder(journal)
+  recorder = record(journal)
   dirty.clear()
   gone.clear()
   set((s) => ({ journal, expeditions, state: 'ready', unsaved: false, rev: s.rev + 1 }))
@@ -179,13 +218,14 @@ async function open() {
     const journal = newJournal(Date.now()), expeditions: Expedition[] = []
     for (const { id, value } of rows) {
       if (id === 'totals' && isTotals(value)) journal.totals = value
+      else if (id === 'marks' && isMarks(value)) journal.marks = value
       else if (id.startsWith('w:') && isWorldEntry(value)) journal.worlds[value.key] = value
       else if (id.startsWith('p:') && isPlaceEntry(value)) journal.places[value.key] = value
       else if (id.startsWith('e:') && isExpedition(value)) expeditions.push(value)
       else console.warn('Journal entry not read', id)
     }
     expeditions.sort((a, b) => b.createdAt - a.createdAt)
-    recorder = new Recorder(journal)
+    recorder = record(journal)
     if (!rows.length) dirty.add('totals')
     set((s) => ({ journal, expeditions, state: 'ready', rev: s.rev + 1 }))
   } catch (err) {

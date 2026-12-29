@@ -42,6 +42,7 @@ import { startApproaches } from '@/store/approachStore'
 import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { startJournal } from '@/store/journalStore'
 import { FogLegend, JournalPanel } from '@/components/Journal'
+import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
@@ -324,6 +325,7 @@ export default function App() {
       {interactive && <MarkerEditor />}
       {interactive && <PlaceEditor />}
       <LoadingSplash />
+      <ExplorerNotice />
       <UpdatePrompt />
     </div>
   )

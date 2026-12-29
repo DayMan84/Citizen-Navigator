@@ -1,3 +1,4 @@
+import { isCharted } from './charted'
 import type { Frame } from '../../electron/services/telemetry'
 import { distanceMeters, getAllPlaces, getBody, getBodyPois, type MapPlace } from '@/data/stanton'
 import { isSystemId, type SystemId } from '@/data/systems'
@@ -46,10 +47,14 @@ export type Totals = {
   /** The flight that went furthest, quantum travel included, and the one that took longest. */
   farthest?: Leg; longest?: Leg
 }
-export type Journal = { totals: Totals; worlds: Record<string, World>; places: Record<string, Visited> }
+/**
+ * `marks` has the places that the player put on the map by hand (true), and those they were at without discovering them
+ * (false). Every other place is discovered once it is in `places`. It is replaced when it changes, never changed in place.
+ */
+export type Journal = { totals: Totals; worlds: Record<string, World>; places: Record<string, Visited>; marks: Record<string, boolean> }
 
 export const newTotals = (at: number): Totals => ({ since: at, flownM: 0, drivenM: 0, quantumM: 0, flightMs: 0, landings: 0, jumps: 0, sunrises: 0, sunsets: 0 })
-export const newJournal = (at: number): Journal => ({ totals: newTotals(at), worlds: {}, places: {} })
+export const newJournal = (at: number): Journal => ({ totals: newTotals(at), worlds: {}, places: {}, marks: {} })
 export const legM = (l: Leg) => l.flownM + l.quantumM
 
 /** The game names a place a little early, so it has to hold this long. */
@@ -81,7 +86,9 @@ export type Position = { global: Vec; at: number; by: 'fix' | 'estimate'; drift?
 
 /** Turns what the game and /showlocation say into journal entries. */
 export class Recorder {
-  /** Keys of the entries that changed, for saving: `totals`, `w:` and a world, `p:` and a place. */
+  /** Whether being at a place puts it on the map. */
+  auto = true
+  /** Keys of the entries that changed, for saving: `totals`, `marks`, `w:` and a world, `p:` and a place. */
   readonly changed = new Set<string>()
   private last?: { f: Frame; clock: number }
   private hold = { key: '', since: 0 }
@@ -119,6 +126,12 @@ export class Recorder {
 
   private place(system: SystemId, p: Pick<Visited, 'key' | 'id' | 'name' | 'world'>, at: number): Visited {
     let v = this.journal.places[p.key]
+    const { marks } = this.journal
+    if (this.auto ? marks[p.key] === false : !v && p.id && !Object.hasOwn(marks, p.key)) {
+      const { [p.key]: _, ...rest } = marks
+      this.journal.marks = this.auto ? rest : { ...marks, [p.key]: false }
+      this.touch('marks')
+    }
     if (!v) v = this.journal.places[p.key] = { ...p, system, firstAt: at, lastAt: at, visits: 1 }
     else {
       if (at - v.lastAt > AWAY_MS) v.visits++
@@ -377,7 +390,7 @@ const fromText = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 export function journalFile(j: Journal, expeditions: unknown[]) {
   return JSON.stringify({
-    format: JOURNAL_FORMAT, version: JOURNAL_VERSION, totals: j.totals, places: Object.values(j.places), expeditions,
+    format: JOURNAL_FORMAT, version: JOURNAL_VERSION, totals: j.totals, places: Object.values(j.places), marks: j.marks, expeditions,
     worlds: Object.values(j.worlds).map(({ cells, ...w }) => ({ ...w, ...(cells ? { cells: toText(cells) } : {}) })),
   })
 }
@@ -399,6 +412,8 @@ export function isPlaceEntry(v: unknown): v is Visited {
   return isSystemId(p.system) && text(p.key, 200) && p.key.startsWith(p.system + '/') && maybe(text, p.id) && text(p.name) && maybe(text, p.world) && [p.firstAt, p.lastAt, p.visits].every(count) &&
     maybe((f) => count((f as { at: number })?.at) && isSpot((f as { spot: Spot }).spot), p.fix)
 }
+export const isMarks = (v: unknown): v is Journal['marks'] =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, on]) => text(key, 200) && typeof on === 'boolean')
 export function isTotals(v: unknown): v is Totals {
   const t = (v ?? {}) as Totals
   return [t.since, t.flownM, t.drivenM, t.quantumM, t.flightMs, t.landings, t.jumps, t.sunrises, t.sunsets].every(count) && maybe(isLeg, t.farthest) && maybe(isLeg, t.longest)
@@ -406,13 +421,13 @@ export function isTotals(v: unknown): v is Totals {
 
 /** Reads a journal file. Throws with a reason the player can read. */
 export function parseJournal(source: string): { journal: Journal; expeditions: unknown[] } {
-  let v: { format?: string; version?: number; totals?: unknown; worlds?: unknown[]; places?: unknown[]; expeditions?: unknown[] }
+  let v: { format?: string; version?: number; totals?: unknown; worlds?: unknown[]; places?: unknown[]; marks?: unknown; expeditions?: unknown[] }
   try { v = JSON.parse(source) } catch { throw Error('This is not a journal file') }
   if (v?.format !== JOURNAL_FORMAT) throw Error('This is not a journal file')
   if (!finite(v.version) || v.version > JOURNAL_VERSION) throw Error('This journal is from a newer version of the app')
   const damaged = () => Error('This journal file is damaged')
-  if (!Array.isArray(v.worlds) || !Array.isArray(v.places) || !isTotals(v.totals)) throw damaged()
-  const journal: Journal = { totals: v.totals, worlds: {}, places: {} }
+  if (!Array.isArray(v.worlds) || !Array.isArray(v.places) || !isTotals(v.totals) || !maybe(isMarks, v.marks)) throw damaged()
+  const journal: Journal = { totals: v.totals, worlds: {}, places: {}, marks: (v.marks as Journal['marks'] | undefined) ?? {} }
   for (const raw of v.worlds) {
     const w = { ...(raw as object) } as World & { cells?: unknown }
     if (typeof w.cells === 'string') { try { w.cells = fromText(w.cells) } catch { throw damaged() } }
@@ -427,13 +442,16 @@ export function parseJournal(source: string): { journal: Journal; expeditions: u
 }
 
 type Seen = {
-  /** The journal's places. The keys are the system and the place's id. */
-  places: Record<string, unknown>
+  journal: Pick<Journal, 'places' | 'marks'>
   system: string
   /** Places the player picked, put on their route or submitted. */
   own: ReadonlySet<string>
 }
 
-/** Whether the fog leaves a place on the map: worlds, places the player has been to, and ones they chose themselves. */
-export const inTheOpen = (p: Pick<MapPlace, 'id' | 'kind'>, { places, system, own }: Seen) =>
-  p.kind === 'star' || p.kind === 'planet' || p.kind === 'moon' || p.kind === 'orbital-marker' || own.has(p.id) || Object.hasOwn(places, `${system}/${p.id}`)
+/** Whether the player discovered a place, by being there or by marking it themselves. */
+export const discovered = (key: string, { places, marks }: Pick<Journal, 'places' | 'marks'>) =>
+  Object.hasOwn(marks, key) ? marks[key] : Object.hasOwn(places, key)
+
+/** Whether the fog leaves a place on the map: worlds, what the game's map shows in space, discovered places and the player's own choices. */
+export const inTheOpen = (p: Pick<MapPlace, 'id' | 'name' | 'kind' | 'poiType' | 'qtMarker'>, inSpace: boolean, { journal, system, own }: Seen) =>
+  p.kind === 'star' || p.kind === 'planet' || p.kind === 'moon' || p.kind === 'orbital-marker' || (inSpace && isCharted(p)) || own.has(p.id) || discovered(`${system}/${p.id}`, journal)
