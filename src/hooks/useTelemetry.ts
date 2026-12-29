@@ -8,6 +8,7 @@ import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
 import { logFrame } from '@/store/flightLog'
+import { learnFrame, stopLearning } from '@/store/shipStore'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -90,6 +91,7 @@ export function useTelemetryBridge() {
       const ui = useTelemetry.getState()
       const nav = useNavStore.getState()
       if (!f) {
+        stopLearning()
         if (useLab.getState().recording) stopRecording()
         if (ui.frame || !feed.active) tracker.reset(Date.now())
         if (nav.player?.label === 'QUANTUM' || nav.player?.label === 'APPROXIMATE') clearPosition()
@@ -133,6 +135,7 @@ export function useTelemetryBridge() {
       if (mapped) recordSample(sys.systemId, f, player)
       else if (useLab.getState().recording) stopRecording()
       const result = tracker.update(f, player, target)
+      learnFrame(f)
       if (mapped) logFrame(sys.systemId, f, result, player)
       const overlay = useOverlayStore.getState()
       if (mapped && overlay.followPlayer) {

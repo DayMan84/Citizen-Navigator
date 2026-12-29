@@ -762,6 +762,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Armistice icon" k="showArmistice" hint="Green bullets where weapons can be used. Red and crossed out in an armistice zone" />
               <Toggle label="System control icon" k="showLaw" hint="The emblem of whoever polices the place, or a grey skull in uncontrolled space" />
               <Toggle label="Climb / sink rate" k="showClimb" hint="In the bottom right corner of the card's map" />
+              <Toggle label="When to slow down" k="brakeCue" hint="Once the app knows how your ship brakes. See Ship handling under Telemetry" />
               <Toggle label="Station view" k="showStation" hint="At a space station, the card shows the station and its name instead of the globe" />
             </div>
             <p className="ovl-note">

@@ -61,6 +61,10 @@ export type OverlayDisplay = {
   infoDensity: boolean
   /** Climb and sink rate in the corner of the flight card's map. */
   showClimb: boolean
+  /** Learn from telemetry how each ship speeds up, brakes and lands. Kept on this computer. */
+  learnShips: boolean
+  /** Say on the flight card when to start slowing down. */
+  brakeCue: boolean
   /** Ask GitHub at startup whether there is a newer version. */
   checkUpdates: boolean
   /** Version the player chose not to be asked about. */
@@ -172,6 +176,8 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   infoPressure: true,
   infoDensity: false,
   showClimb: true,
+  learnShips: true,
+  brakeCue: true,
   showArmistice: true,
   checkUpdates: true,
   skippedVersion: '',

@@ -6,6 +6,7 @@
 - **Route planner:** compare ways to your destination by time, fuel and reported risk before you leave. Pick from fastest, efficient, cautious, daylight, explorer, mining, stealth or your own mix.
 - **Safer way round:** when danger is reported on the route you are flying, the app offers a way round it.
 - Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
+- **Ship handling:** with telemetry on, the app learns how each of your ships brakes, speeds up, lands and uses fuel. Once it has seen enough, the flight card says when to start slowing down, with a range and how sure it is. This stays on your computer. See **Settings → Telemetry → Ship handling**.
 
 ## 0.3.0 (2026-12-29)
 

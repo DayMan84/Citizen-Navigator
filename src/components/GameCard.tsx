@@ -9,6 +9,7 @@ import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
 import { Band } from '@/components/Band'
 import { VideoLink, VideoStatic } from '@/components/VideoStatic'
+import { BrakeCue } from '@/components/BrakeCue'
 import { useWindowStore } from '@/store/windowStore'
 import { ringPose } from '@/nav/ringFold'
 import { ShipMark, useMarkerIcon } from '@/components/ShipMark'
@@ -172,6 +173,8 @@ function useCard() {
       unplaced: world && !player ? world.name : null,
       name: quantum ? trip?.name ?? undefined : leg?.name ?? destination?.name,
       trip,
+      /** What to slow down for. Not on a jump, nor for a world as a whole from far off. */
+      ahead: quantum || !leg ? null : { id: leg.id, metres: distance },
       position: fixReadout(now,fix,live ? confidence : undefined,measuredAt),
       signal: !here && !live ? 'none' : fresh ? 'good' : 'rough',
       rows: rowsFor(autoMode ? mode : null, {
@@ -868,6 +871,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         })}
         {/* Beside the last readout once the card has folded. */}
         {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
+        {!preview && pose.marks > 0 && !danger && <BrakeCue id={card.ahead?.id} metres={card.ahead?.metres ?? null} now={card.now} />}
         {!preview && pose.marks > 0 && <OreNote />}
         {!preview && pose.marks > 0 && <CardDanger />}
         {showHint && hotkey && (
