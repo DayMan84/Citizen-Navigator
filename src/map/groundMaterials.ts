@@ -33,18 +33,19 @@ const less = (a: string, b: string) => srgb(a).map((v, i) => v - srgb(b)[i])
 const all = (kind: string, of: (m: Material) => string) => `${kind}[${BIOME_IDS.length}](${BIOME_IDS.map((id) => of(MATERIALS[id])).join()})`
 /**
  * The colours of every kind of ground on a world, for uTones: the colour itself, and what makes its hollows and its crests.
- * The last two are bare rock and sand. The map's own shades lie close together, so they are spread a little.
+ * The last three are bare rock, sand, and the sea of the world's map, which is black where that is not known. The map's own shades lie close together, so they are spread a little.
  */
 export function tonesOf(bodyId?: string | null) {
   const out = BIOME_IDS.flatMap((id) => {
     const tone = toneOf(bodyId, id), { low, high, look } = MATERIALS[id]
-    // Water is nearly one colour, and any change of its hue shows.
-    if (tone && look === 'water') return [1, -0.05, 0.05].flatMap((k) => srgb(tone[1]).map((v) => v * k))
+    // Water is nearly one colour, and any change of it shows next to the water of the map. Only its shallows are lighter.
+    if (tone && look === 'water') return [1, 0, 0.05].flatMap((k) => srgb(tone[1]).map((v) => v * k))
     return tone ? [...srgb(tone[1]), ...less(tone[2], tone[1]).map((v) => v * 2), ...less(tone[3], tone[1]).map((v) => v * 2)] : [...srgb(BIOMES[id].color), ...less(low, BIOMES[id].color), ...less(high, BIOMES[id].color)]
   })
-  const rock = toneOf(bodyId, 'rock'), sand = toneOf(bodyId, 'dunes') ?? toneOf(bodyId, 'desert') ?? rock
-  return [...out, ...(rock ? srgb(rock[1]).map((v) => v * 0.88) : [0.4, 0.37, 0.34]), ...(sand ? srgb(sand[1]) : [0.8, 0.71, 0.53])]
+  const rock = toneOf(bodyId, 'rock'), sand = toneOf(bodyId, 'dunes') ?? toneOf(bodyId, 'desert') ?? rock, sea = toneOf(bodyId, 'water')
+  return [...out, ...(rock ? srgb(rock[1]).map((v) => v * 0.88) : [0.4, 0.37, 0.34]), ...(sand ? srgb(sand[1]) : [0.8, 0.71, 0.53]), ...(sea ? srgb(sea[1]) : [0, 0, 0])]
 }
+export const PLACE_OF_WATER = BIOME_IDS.indexOf('water')
 export const isLiquid = (id: BiomeId | null) => id !== null && MATERIALS[id].look === 'water'
 
 /**
@@ -64,7 +65,22 @@ export const settleOf = (id: BiomeId | null) => (id === null ? SETTLES.rock : SE
 /** Needs NOISE_GLSL, and uBumps of SURVEY_GLSL. */
 export const GROUND_GLSL = /* glsl */ `
 /** From tonesOf. */
-uniform vec3 uTones[${BIOME_IDS.length * 3 + 2}];
+uniform vec3 uTones[${BIOME_IDS.length * 3 + 3}];
+/** The green and blue that shallows add. A sea that is not blue only gets lighter. */
+float groundTeal() { return uTones[${BIOME_IDS.length * 3 + 2}].g > 0.0 ? 0.2 : 1.0; }
+/**
+ * How much a colour of the map looks like its sea, in light. Untouched water is known by its colour only: either it is
+ * blue, or it has the hue of this world's sea and is about as bright.
+ */
+float groundSea(vec3 bare) {
+  float sea = smoothstep(2.0, 3.5, bare.b / (bare.r + 0.004)) * smoothstep(1.0, 1.25, bare.b / (bare.g + 0.002));
+  vec3 own = uTones[${BIOME_IDS.length * 3 + 2}];
+  if (own.g <= 0.0) return sea;
+  vec3 c = pow(max(bare, 0.0), vec3(1.0 / 2.2));
+  float sum = c.r + c.g + c.b, ownSum = own.r + own.g + own.b, ratio = sum / ownSum;
+  float same = 1.0 - smoothstep(0.016, 0.03, length(c / max(sum, 1e-3) - own / ownSum));
+  return max(sea, same * smoothstep(0.55, 0.7, ratio) * (1.0 - smoothstep(1.35, 1.6, ratio)));
+}
 const int GROUND_LOOKS[${BIOME_IDS.length}] = ${all('int', (m) => String(LOOKS.indexOf(m.look)))};
 const vec3 GROUND_WAYS[${BIOME_IDS.length}] = ${all('vec3', (m) => vec3([m.relief, m.bare, m.shore]))};
 const mat3 GROUND_TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
@@ -156,7 +172,7 @@ Ground groundMade(int which, vec3 pigment, vec2 by, vec3 dir, float footprint, f
     vec4 n = land;
     // Deep water is dark. The bottom shows in the shallows.
     float deep = smoothstep(0.5, 0.97, wet);
-    vec3 c = pigment + low * deep + (high * 1.5 + vec3(0.05, 0.13, 0.09)) * (1.0 - deep) * (1.0 - deep) + n.w * 0.02;
+    vec3 c = pigment + low * deep + (high * 1.5 + vec3(0.05, 0.13, 0.09) * groundTeal()) * (1.0 - deep) * (1.0 - deep) + n.w * 0.02;
     c = mix(c, vec3(0.86, 0.9, 0.88), 0.5 * (1.0 - smoothstep(0.5, 0.56, wet + n.w * 0.04)) * step(0.02, wet));
     g.color = c;
     g.slope = n.xyz * way.x;

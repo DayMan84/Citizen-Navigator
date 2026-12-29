@@ -1,4 +1,4 @@
-import { GROUND_GLSL } from '@/map/groundMaterials'
+import { GROUND_GLSL, PLACE_OF_WATER } from '@/map/groundMaterials'
 
 /* Shaders for the globe, the flat map and the atlas. Nothing here may need the page, as the atlas is drawn in a worker. */
 
@@ -111,8 +111,7 @@ Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2
     soft = mix(soft, textureLod(uFineShift, at * 0.5 + 0.5, 0.0), fine);
   }
   if (soft.a < 0.004 || uBiomeAlpha <= 0.0) return p;
-  // Untouched water is known by its colour only.
-  float sea = smoothstep(2.0, 3.5, bare.b / (bare.r + 0.004)) * smoothstep(1.0, 1.25, bare.b / (bare.g + 0.002));
+  float sea = groundSea(bare);
   float wet = soft.b + (1.0 - soft.a) * sea;
   p.shallow = sea * (1.0 - smoothstep(0.5, 0.97, wet)) * uBiomeAlpha;
   if (paint.a < 0.004) return p;
@@ -122,12 +121,14 @@ Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2
   Ground g = groundMade(kind, clamp(paint.rgb / paint.a, 0.0, 1.0), clamp((soft.rg * 2.0 - soft.a) / max(soft.a, 0.01), -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
   p.color = g.color;
   p.cover = paint.a * uBiomeAlpha;
+  // Water painted into the sea of the map is that sea, or its outline would show.
+  if (kind == ${PLACE_OF_WATER}) p.cover *= 1.0 - sea;
   p.wet = p.cover * wet;
   p.slope = surveyLie(dir, g.slope) * uBumps;
   return p;
 }
 /** Untouched water gets shallows where land was painted into it. */
-vec3 surveyShallow(vec3 bare, float shallow) { return mix(bare, bare * 1.6 + vec3(0.02, 0.09, 0.08), shallow * shallow); }
+vec3 surveyShallow(vec3 bare, float shallow) { return mix(bare, bare * 1.6 + vec3(0.02, 0.09, 0.08) * groundTeal(), shallow * shallow); }
 /** Things standing on the ground. */
 vec4 surveyThings(vec2 at) { return surveyFine(at) > 0.0 ? textureLod(uFineThings, at * 0.5 + 0.5, 0.0) * surveyFine(at) : vec4(0.0); }
 float surveyRise(vec2 uv, vec2 at) {

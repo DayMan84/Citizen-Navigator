@@ -555,7 +555,10 @@ test('worlds paint in their own colours, and Hurston has its six biomes', async 
     const names = m.WORLD_GROUND.hurston.biomes.map((b) => m.labelOn('hurston', b))
     assert.ok(['Acidic', 'Desert', 'Trash', 'Strip Mined', 'Savannah', 'Polluted Coast'].every((n) => names.includes(n)))
     assert.equal(m.labelOn('nyx-i', 'desert'), 'Desert')
-    assert.equal(m.tonesOf('hurston').length, (m.BIOME_IDS.length * 3 + 2) * 3)
+    assert.equal(m.tonesOf('hurston').length, (m.BIOME_IDS.length * 3 + 3) * 3)
+    // Only a world whose sea was measured has it at the end.
+    assert.deepEqual(m.tonesOf('nyx-i').slice(-3), [0, 0, 0])
+    assert.ok(m.tonesOf('hurston').slice(-3).every((v) => v > 0.3))
     assert.ok(m.tonesOf('hurston').every(Number.isFinite))
     assert.notDeepEqual(m.tonesOf('hurston'), m.tonesOf('nyx-i'))
   } finally { m.stop() }
