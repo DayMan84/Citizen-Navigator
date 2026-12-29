@@ -6,7 +6,7 @@ import { BIOMES, type BiomeId } from '@/data/biomes'
  *
  * The colours are averages of ground that looks alike on the surface maps from VerseGuide. What that ground is called is
  * mostly a guess from its colour. For Hurston the six biome names come from the developers, and worldGround.ts says which
- * colours are guesses there. For Ita the kinds of ground were told apart on screenshots from the game. Their colours still come
+ * colours are guesses there. For Ita and Magda the kinds of ground were told apart on screenshots from the game. Their colours still come
  * from the map, as the air and the low sun tint the screenshots. Nyx I is not here, as its map is drawn with the colours of biomes.ts.
  */
 export type Tone = [label: string, color: string, low: string, high: string]
@@ -14,7 +14,7 @@ export const WORLD_TONES: Record<string, Partial<Record<BiomeId, Tone>> | undefi
   hurston: { sulfur: ['Acidic', '#d9d896', '#cdc985', '#e6e2a8'], iron: ['Acidic edge', '#b87a50', '#a96544', '#c98d60'], desert: ['Desert', '#7f4e4d', '#7c4948', '#855350'], trash: ['Trash', '#73585b', '#705356', '#765d61'], mined: ['Strip Mined', '#737467', '#756963', '#7a7a6c'], savanna: ['Savannah', '#958271', '#8c796c', '#a08d76'], tainted: ['Polluted Coast', '#788372', '#70806d', '#7d8777'], water: ['Ocean', '#667764', '#60735d', '#7b8675'], dunes: ['Pale sand', '#bf997b', '#b48d7a', '#c9a57e'], rock: ['Purple ground', '#87656a', '#7f5c63', '#8e6f6e'] },
   aberdeen: { scrub: ['Dead grassland', '#98856f', '#8f7d68', '#a08c76'], sulfur: ['Sulfur dust', '#a8947b', '#a49078', '#ae9a80'], desert: ['Brown ground', '#7a674c', '#716044', '#816e52'], rock: ['Dark rock', '#847561', '#7d6f5f', '#8b7a65'] },
   arial: { iron: ['Orange ground', '#bf7044', '#b46741', '#ca7745'], sulfur: ['Yellow ground', '#f1b555', '#ecaa4e', '#f6c362'], desert: ['Amber ground', '#da8c48', '#d28045', '#e39b4c'], rock: ['Brown rock', '#a18264', '#9a785b', '#aa8f71'] },
-  magda: { desert: ['Rose ground', '#b3918a', '#aa8a85', '#bc9a91'], rock: ['Rock', '#a38582', '#9c807d', '#a68984'], dunes: ['Pale ground', '#c3aba3', '#bea49d', '#c8b6af'], frost: ['Blue ground', '#86a2ab', '#789ba6', '#90a7af'] },
+  magda: { desert: ['Dusty pink ground', '#bc9990', '#b8958c', '#c1a196'], rock: ['Maroon rock', '#a08786', '#967d7c', '#a89391'], dunes: ['Peach ground', '#caaea4', '#c9ada3', '#cbb2a9'], frost: ['Blue frost', '#85a2ab', '#7498a3', '#8da8b1'], regolith: ['Blue-grey ground', '#a0a0a6', '#989b9f', '#aaa5af'], basalt: ['Dark grey veins', '#8d878e', '#867f86', '#908a91'] },
   ita: { basalt: ['Charcoal ground', '#635c5b', '#5a5252', '#706866'], rock: ['Grey rock', '#88817d', '#7c7572', '#948d89'], regolith: ['Grey-green ground', '#a09e97', '#9c9993', '#aaa7a0'], desert: ['Dusty red ground', '#aa8b84', '#a2837b', '#ad8f89'], iron: ['Orange-red edge', '#b88c80', '#b08275', '#c0968a'], frost: ['Pale streaks', '#b6b6ad', '#a9a9a1', '#c3c5bb'] },
   cellin: { ash: ['Pale ash', '#acafb3', '#a4a6ab', '#b6b9be'], rock: ['Rock', '#929499', '#898b90', '#9da0a4'], regolith: ['Dark dust', '#7f8185', '#73757a', '#87888d'], basalt: ['Dark rock', '#606165', '#545457', '#6c6d71'] },
   daymar: { desert: ['Desert', '#c0b0a6', '#b8a9a0', '#c8b7ab'], dunes: ['Pale sand', '#d4c2b6', '#ccbaae', '#dccdc1'], rock: ['Rock', '#ab9e96', '#a4978f', '#b2a59c'], salt: ['White ground', '#e7e3dd', '#e1dbd3', '#ede9e3'] },

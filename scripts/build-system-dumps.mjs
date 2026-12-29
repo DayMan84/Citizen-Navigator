@@ -249,7 +249,7 @@ const STANTON_STYLE = {
   microTech: { kind: 'planet', color: '#dce8f2', atmosphere: '#c5d8ea', texture: 'ice' },
   Arial: { kind: 'moon', color: '#b89a7a', texture: 'rocky' },
   Aberdeen: { kind: 'moon', color: '#9a7b5a', texture: 'rocky' },
-  Magda: { kind: 'moon', color: '#a88868', texture: 'rocky' },
+  Magda: { kind: 'moon', color: '#a88868', atmosphere: '#7fdbe0', glow: 0.025, texture: 'rocky' },
   Ita: { kind: 'moon', color: '#8f7a66', atmosphere: '#7be0c4', glow: 0.025, texture: 'rocky' },
   Cellin: { kind: 'moon', color: '#8aa8b8', texture: 'rocky' },
   Daymar: { kind: 'moon', color: '#c9a06a', texture: 'desert' },
