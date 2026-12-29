@@ -351,6 +351,20 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 
 Run **node --test scripts/test-caves.mjs** for the tests.
 
+### Field guide
+
+`src/nav/guide.ts` has the entries, chapters, search and checks, `src/store/guideStore.ts` saves them, `src/components/FieldGuide.tsx` shows them, and `src/map/GuidePins.tsx` draws them on the map.
+
+- **It never leaves the PC.** A position or an air reading in an entry can come from telemetry. Its marker then has a `source` that `fromTelemetry` knows, which keeps it out of reports and operations. Keep that when changing `markOf`.
+- An entry belongs to one world, or to open space. Its `sightings` are the history, oldest first, and the first one is the discovery. Each has its own date, build, position and conditions.
+- `spot.by` says where a position came from. `here()` gives none when the app would have to guess.
+- The game build comes from `FileVersion` in Game.log. `standing` compares only the first two numbers, so a small update does not ask the player to check everything again.
+- The data is in IndexedDB `sc-nav-guide`: entries, pictures up to 3840 px and small ones of 480 px, all JPEG. An entry and its pictures are written together, so neither is ever without the other.
+- An entry that is being written is only in memory. It outlives the panel but not the app.
+- A backup (`src/nav/guideFile.ts`) is JSON line by line, because one string can't hold a guide with many pictures.
+
+Run **node --test scripts/test-field-guide.mjs** for the tests.
+
 ### Flight replay
 
 `src/replay/` plays saved flights. It stores nothing: flights come from `flightDb.ts` (kept by the journal or by hand), `currentFlight()` or a file. Open one from anywhere with `openReplay(flight, 'recap')`.

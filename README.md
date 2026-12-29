@@ -18,7 +18,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Talks you down to the pad** with [gates and a glide slope](#landing-approaches).
 - **Finds ores** with a [heat map of what players found](#ore-finds).
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
-- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been.
+- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
 ## Get started
@@ -52,7 +52,7 @@ The app then reconnects by itself each time it starts.
 
 ## Features
 
-[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Journal and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
@@ -307,6 +307,20 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 - **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
+
+### Field guide
+
+The journal records where you have been. The **Field guide** tab is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
+
+- **Write an entry:** press **New entry**, or right-click the ground or a place on the map and choose **Describe in my field guide**. The app fills in the date, the game build and where you are, as far as it knows them. You can change all of it.
+- **Add photos:** choose, drop or paste up to 24 screenshots for each entry. The app keeps its own copies, so you can move or delete the originals.
+- **Give it a position:** use your last `/showlocation`, a place, or a point you pick on the map. Each entry says where its position came from.
+- **Keep its history:** press **Seen again** or **No longer there** when you come back. After a new version of the game, the entry says that you have not checked it there yet.
+- **Find it again:** search everything you wrote, show one category, open an entry from its marker on the map, or set a route to it.
+- **See what is left:** each world shows its empty chapters and the places from your journal that you have not described.
+- **Backup** saves one file with all entries and photos. Restoring adds to your guide and keeps the newer version of an entry that is in both.
+
+The field guide stays on your computer and is never sent. It has been tried with made-up entries, not in the game yet.
 
 ### Flight recording and replay
 

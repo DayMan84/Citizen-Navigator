@@ -9,6 +9,8 @@
 - **Maps of caves and interiors:** draw passages, shafts, levels and hazards under **Caves**, from your own measurements, sketches and photos.
 - **Breadcrumbs:** press `Ctrl+Alt+B` as you walk through a cave and `Ctrl+Alt+V` when you go back one. The app draws every branch and lists the steps to the way out.
 - **Confirmed, measured or sketched:** each point shows whether its position came from `/showlocation`, from your measurements or from a drawing.
+- **Field guide:** a new tab to describe what you find on every world, from rocks and plants to weather, wrecks and views. Entries hold photos, date, game build, coordinates, classification, environmental notes and a history of every time you came back. They show on the map, can be searched, and stay on your computer.
+- **Tabs in a small window:** they now take a second row when there is no room for all of them.
 
 **Good to know**
 

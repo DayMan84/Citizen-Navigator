@@ -12,6 +12,7 @@ import { SERVICE } from '@/store/dangerStore'
 import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, markDiscovered, markHere, startExpedition, tick, useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
 import { submitKept } from '@/store/placeStore'
+import { openGuide } from '@/store/guideStore'
 import { useSystemStore } from '@/store/systemStore'
 import './journal.css'
 
@@ -107,8 +108,7 @@ function Log() {
               <li key={w.key}>
                 <button type="button" className="jr-name" onClick={() => flyTo(w.system, w.id)}><strong>{w.name}</strong> <span className="muted">{systemName(w.system)}</span></button>
                 <span>{w.unturned ? 'not recorded' : r && r > MOST_RADIUS_KM ? 'no ground' : share != null ? `${share > 0 && share < 0.001 ? '< 0.1' : n(share * 100, 1)}%` : `${n(w.km2)} km²`}</span>
-                <small className="jr-wide">
-                  {[`${w.visits} ${w.visits === 1 ? 'visit' : 'visits'}`, `${w.landings} ${w.landings === 1 ? 'landing' : 'landings'}`, w.high && `highest ${height(w.high.m)}`, w.low && `lowest ${height(w.low.m)}`, w.sunrises && `${w.sunrises} ${w.sunrises === 1 ? 'sunrise' : 'sunrises'}`, w.sunsets && `${w.sunsets} ${w.sunsets === 1 ? 'sunset' : 'sunsets'}`].filter(Boolean).join(' · ')}
+                <small className="jr-wide"><button type="button" className="jr-link" onClick={() => openGuide({ page: 'world', key: w.key })}>Field guide</button> · {[`${w.visits} ${w.visits === 1 ? 'visit' : 'visits'}`, `${w.landings} ${w.landings === 1 ? 'landing' : 'landings'}`, w.high && `highest ${height(w.high.m)}`, w.low && `lowest ${height(w.low.m)}`, w.sunrises && `${w.sunrises} ${w.sunrises === 1 ? 'sunrise' : 'sunrises'}`, w.sunsets && `${w.sunsets} ${w.sunsets === 1 ? 'sunset' : 'sunsets'}`].filter(Boolean).join(' · ')}
                   {w.unturned && ' · explored ground can’t be recorded until it is known how this world turns'}
                 </small>
               </li>

@@ -18,7 +18,7 @@ function save(key: string, placement: Placement | null) {
 }
 
 /** A panel over the map that the player can move and resize. It starts at the right, and keeps its place between sessions. */
-export function FloatingPanel({ title, storageKey, onClose, children }: { title: string; storageKey: string; onClose: () => void; children: ReactNode }) {
+export function FloatingPanel({ title, storageKey, wide, onClose, children }: { title: string; storageKey: string; /** Its width until the player changes it. */ wide?: number; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLElement>(null)
   // The panel is zoomed with the rest of the interface, so its own units are screen pixels over this.
   const scale = useOverlayStore((s) => s.uiScale)
@@ -36,7 +36,7 @@ export function FloatingPanel({ title, storageKey, onClose, children }: { title:
     return () => watch.disconnect()
   }, [scale])
 
-  const rect = space && rectOf(placement, space)
+  const rect = space && rectOf(placement, space, wide)
   const inset = rect && space ? rightInset(rect, space) : 0
   // The info panel and the buttons at the right move over instead of disappearing underneath.
   useEffect(() => {

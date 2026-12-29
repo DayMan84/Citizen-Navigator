@@ -11,8 +11,8 @@ export type LogEvent =
   /** A quantum jump reached the destination last selected. */
   | { type: 'arrived'; at: number; line: string }
   | { type: 'route-cleared'; at: number; line: string }
-  /** Game version such as 5.0, from the first lines of the log. */
-  | { type: 'patch'; patch: string; at: number }
+  /** Game version such as 5.0, and the whole of it such as 5.0.205.51942, from the first lines of the log. */
+  | { type: 'patch'; patch: string; build: string; at: number }
   | { type: 'status'; message: string; at: number }
 
 // Coarse location signals from game.log (never precise XYZ).
@@ -24,7 +24,7 @@ const LOCATION_PATTERNS: RegExp[] = [
   /Entering.*?station\s+([A-Za-z0-9 _\-'.]+)/i,
 ]
 
-const PATCH_RE = /\bFileVersion: (\d{1,2}\.\d{1,2})\.\d/
+const PATCH_RE = /\bFileVersion: ((\d{1,2}\.\d{1,2})\.\d[\d.]{0,24})/
 
 const SYSTEM_RE = /Changing system to\s+([A-Za-z0-9]+)/i
 
@@ -142,8 +142,8 @@ export class GameLogWatcher {
 
   /** The player's name and the game version are near the start, which the tail read above skips. */
   private readPatch(text: string) {
-    const patch = PATCH_RE.exec(text)?.[1]
-    if (patch) this.onEvent?.({ type: 'patch', patch, at: Date.now() })
+    const [, build, patch] = PATCH_RE.exec(text) ?? []
+    if (patch) this.onEvent?.({ type: 'patch', patch, build, at: Date.now() })
   }
 
   private readName() {

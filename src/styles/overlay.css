@@ -542,7 +542,6 @@ body,
   align-items: end;
   gap: 12px;
   min-height: 64px;
-  max-height: 78px;
   padding: 4px 12px 8px;
   background: linear-gradient(180deg, rgba(6, 24, 42, 0.92), rgba(2, 10, 20, 0.97));
   border-top: 1px solid var(--line);
@@ -613,8 +612,10 @@ body,
   min-width: 0;
 }
 
+/* A second row in a small window, so that no tab falls off the side. */
 .ark-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
 }
@@ -636,6 +637,7 @@ body,
   transform: var(--unslant);
   font: 600 10px/1 var(--font-display);
   letter-spacing: 0.12em;
+  white-space: nowrap;
 }
 
 .ark-tab::after {
