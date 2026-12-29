@@ -159,7 +159,12 @@ test('on a world with unknown rotation a measured place waits, and is placed onc
 })
 test('it needs a real position, says when a place is already mapped, and sends later when offline', async () => {
   const s = service(), p = await player(s)
-  for (const [source, label] of [['log'], ['manual'], ['telemetry', 'QUANTUM'], ['telemetry', 'LOST']]) { p.stand('hurston', ground(p, 'hurston'), source, label); p.submitHere(); assert.equal(p.state().draft, null) }
+  for (const [source, label] of [['log'], ['manual'], ['telemetry', 'QUANTUM'], ['telemetry', 'LOST'], ['telemetry', 'TRACKING']]) { p.stand('hurston', ground(p, 'hurston'), source, label); p.submitHere(); assert.equal(p.state().draft, null) }
+  p.stand('hurston', ground(p, 'hurston', 0.4))
+  p.stand('hurston', ground(p, 'hurston', 0.5), 'telemetry', 'TRACKING')
+  p.submitHere()
+  near(p.state().draft.km, ground(p, 'hurston', 0.4))
+  p.closeDraft()
   const known = p.getBodyPois('hurston').find((o) => o.poiType === 'Outpost' && o.localKm)
   p.stand('hurston', known.localKm.map((v) => v * 1.00001))
   p.submitHere()

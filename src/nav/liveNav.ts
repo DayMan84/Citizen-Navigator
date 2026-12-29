@@ -13,7 +13,7 @@ import type { QtRoutePlan } from '@/nav/qtRoute'
 
 type Vec3 = [number, number, number]
 
-/** How long a position stays in use without a new one. Matches the maximum adaptive interval. */
+/** How long a position stays in use without a new one. */
 export const FIX_LIFE_S = 90
 
 /** An estimate refreshes its own timestamp, never the age of the last measurement. */
@@ -61,6 +61,9 @@ export type NavLeg = NavTarget & {
   /** To the surface of a planet or moon, and to the place itself for anything else. */
   distanceM: number
 }
+
+/** What the first leg is for: the next stop the player chose, or the destination. */
+export const goalOf = <T extends NavTarget>(legs: T[]): T | undefined => legs.find((l) => l.role === 'waypoint') ?? legs.at(-1)
 
 export type NavStatus = {
   legs: NavLeg[]
@@ -204,7 +207,8 @@ export function remainingTargets(
     role: 'waypoint' as const,
   }))
   if (!destination) return out
-  if (!out.length && qtPlan) {
+  if (qtPlan && (!out.length || qtPlan.chosen)) {
+    out.length = 0
     for (const h of qtPlan.hops.slice(1)) {
       out.push({
         id: h.id,

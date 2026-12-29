@@ -3,10 +3,10 @@ import { create } from 'zustand'
 import { getBody } from '@/data/stanton'
 import { loadOres, oresAt, useOres, type Ore, type OreData } from '@/data/ores'
 import { isSystemId, type SystemId } from '@/data/systems'
-import { useTelemetry } from '@/hooks/useTelemetry'
 import { trackPointFor } from '@/nav/liveNav'
 import { HOLD_MS, dropHold, hold } from '@/store/holdStore'
-import { useNavStore, type PlayerFix } from '@/store/navStore'
+import { measuredBetween, type From } from '@/store/measuredStore'
+import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
 
@@ -21,6 +21,8 @@ export type OreFind = { ore: string; system: SystemId; bodyId: string; localKm: 
   turns?: boolean
   /** False while it has to reach the shared service, then when it was sent. Not there for one that is not shared. */
   sent?: number | false
+  /** How its place was measured. Finds made with 0.3.0 don't have this, and may be from telemetry. */
+  from?: From
 }
 
 const KEY = 'sc-nav-ore-finds-v1'
@@ -30,8 +32,6 @@ const FRESH_MS = 20_000
 const WAIT_MS = 60_000
 /** A second press this close is the same rock. */
 const SAME_ROCK_M = 100
-/** An estimate that could be further out than this says too little about where the rock is. */
-const DRIFT_M = 5_000
 const NOTE_MS = 4_000
 
 type State = {
@@ -48,7 +48,8 @@ function load(): OreFind[] {
   try {
     const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
     return Array.isArray(list) ? list.filter((f: OreFind) => f && typeof f.ore === 'string' && isSystemId(f.system) &&
-      typeof f.bodyId === 'string' && Number.isFinite(f.at) && Array.isArray(f.localKm) && f.localKm.length === 3 && f.localKm.every(Number.isFinite)) : []
+      typeof f.bodyId === 'string' && Number.isFinite(f.at) && Array.isArray(f.localKm) && f.localKm.length === 3 && f.localKm.every(Number.isFinite))
+      .map((f: OreFind) => (f.sent === false && !f.from ? { ...f, sent: undefined } : f)) : []
   } catch {
     return []
   }
@@ -89,12 +90,10 @@ export function markFinds(ids: Set<string>, sent: OreFind['sent']) {
 
 const system = () => useSystemStore.getState().systemId
 
-/** The player's spot on the ground, if it is recent and measured well enough. A last known position keeps the time it was measured. */
-function spot(fix: PlayerFix | null, now: number) {
-  if (!fix || fix.source === 'log' || ['APPROXIMATE', 'QUANTUM', 'LOST'].includes(fix.label ?? '')) return null
-  if (now - fix.at > FRESH_MS) return null
-  if (fix.source === 'telemetry' && (useTelemetry.getState().drift ?? 0) > DRIFT_M) return null
-  return trackPointFor([fix.x, fix.y, fix.z], fix.at)
+/** The player's spot on the ground, from a /showlocation since `from`. */
+function spot(from: number) {
+  const fix = measuredBetween(from)
+  return fix && trackPointFor([fix.x, fix.y, fix.z], fix.at)
 }
 
 /** `picked` is for a spot chosen on the map. The globe turns with its places, so that is on the right ground even where the app has no rotation. */
@@ -109,7 +108,7 @@ function add(data: OreData, ore: Ore, fix: { containerId: string | null; localKm
   if (here.some((f) => Math.hypot(...f.localKm.map((v, i) => v - localKm[i])) * 1000 < Math.max(SAME_ROCK_M, fix.accuracyM ?? 0))) return say(`${ore.name} already logged here`, true)
   const share = useOverlayStore.getState().shareOres
   const find: OreFind = {
-    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours),
+    ore: ore.name, system: system(), bodyId: body.id, localKm, at: fix.at, id: crypto.randomUUID(), patch: patchOf(data), turns: picked || Boolean(body.rotationSpeedHours), from: picked ? 'map' : 'showlocation',
     ...(share ? { sent: false } : {}),
   }
   // Held before it is saved, because saving sends whatever is not held.
@@ -142,7 +141,7 @@ export async function logOre(now = Date.now()) {
     set({ oreMap: true })
     return say(`Ore: ${ore.name}. Press again to log it`)
   }
-  const fix = spot(useNavStore.getState().player, now)
+  const fix = spot(now - FRESH_MS)
   if (fix) return add(data, ore, fix)
   useOreFinds.setState({ waiting: { ore: ore.name, at: now } })
   say('Waiting for a position: use /showlocation', false, WAIT_MS)
@@ -201,8 +200,8 @@ export function startOreFinds() {
     if (!waiting || !s.player || s.player === prev.player) return
     const now = Date.now()
     if (now - waiting.at > WAIT_MS) return stopWaiting()
-    const fix = spot(s.player, now)
-    if (!fix || s.player.at < waiting.at) return
+    const fix = spot(waiting.at)
+    if (!fix) return
     stopWaiting()
     void loadOres().then((data) => {
       const ore = data.ores.find((o) => o.name === waiting.ore)

@@ -17,11 +17,12 @@ import { PoiFilterPanel } from '@/components/PoiFilterPanel'
 import { OreFinder, OreLegend } from '@/components/OreFinder'
 import { SearchBar } from '@/components/SearchBar'
 import { TitleBar } from '@/components/TitleBar'
+import { MapReroute } from '@/components/RoutePlanner'
+import { startRouting } from '@/store/routeStore'
 import { WaypointPanel } from '@/components/WaypointPanel'
 import { ApproachPanel } from '@/components/ApproachPanel'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
-import { useFollowShowLocation } from '@/hooks/useFollowShowLocation'
 import { useNativeBridge } from '@/hooks/useNativeBridge'
 import { useStantonData } from '@/hooks/useStantonData'
 import { getBody } from '@/data/stanton'
@@ -37,9 +38,12 @@ import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
 import { startApproaches } from '@/store/approachStore'
+import { startJournal } from '@/store/journalStore'
+import { FogLegend, JournalPanel } from '@/components/Journal'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
+import { startLive } from '@/store/liveStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
@@ -48,13 +52,15 @@ import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
+import { ReplayView, useReplaying } from '@/replay/ReplayView'
+import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -100,9 +106,11 @@ export default function App() {
   useEffect(startDanger, [])
   useEffect(startPlaces, [])
   useEffect(startOps, [])
+  useEffect(startRouting, [])
+  useEffect(startLive, [])
   useEffect(startSharedMaps, [])
   useEffect(startApproaches, [])
-  useFollowShowLocation()
+  useEffect(startJournal, [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const focusRequest = useNavStore((s) => s.focusRequest)
@@ -129,6 +137,7 @@ export default function App() {
   // Game mode swaps the whole map for the flight card.
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
+  const replaying = useReplaying()
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -178,9 +187,10 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying} />
+            <StantonMap paused={inGame || surveying || replaying} />
           </ErrorBoundary>
           {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
+          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame} /></ErrorBoundary>}
           {interactive && <SurveySwitch />}
           {showBackground && !surveying && <div className="map-vignette" />}
           {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
@@ -188,7 +198,9 @@ export default function App() {
           {chrome && interactive && !surveying && <MapToolbar />}
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
+          {interactive && !surveying && <FogLegend />}
           {interactive && <MapDanger />}
+          {interactive && <MapReroute />}
           {interactive && <MapHolds />}
           {showNavHud && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
@@ -240,6 +252,12 @@ export default function App() {
               <OperationsPanel />
             </FloatingPanel>
           )}
+          {chrome && tab === 'journal' && (
+            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
+              <JournalPanel />
+              <ReplayLibrary />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'display' && (
             <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
               <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
@@ -276,6 +294,7 @@ export default function App() {
                     ['notes', 'NOTES'],
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
+                    ['journal', 'JOURNAL'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const

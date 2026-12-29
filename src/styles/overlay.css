@@ -3503,7 +3503,7 @@ button.ark-system-title:hover {
   50% { opacity: 0.45; }
 }
 .map-danger, .map-danger-note { position: absolute; top: 54px; left: 50%; z-index: 60; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; max-width: 90%; padding: 10px 18px; background: rgba(2, 12, 24, 0.94); border: 2px solid var(--line); color: var(--text); font: 500 13px/1.35 var(--font-body); text-align: center; }
-.map-danger-note { border-width: 1px; border-color: #ffb02e; }
+.map-danger-note { pointer-events: none; border-width: 1px; border-color: #ffb02e; }
 .map-danger-note[data-good="true"] { border-color: #27e03a; }
 .map-danger strong { font-size: 16px; }
 .map-danger > i { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
@@ -3538,3 +3538,22 @@ button.ark-system-title:hover {
 .float-handle.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 .float-handle.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
 .float-handle.se::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; border: solid var(--accent); border-width: 0 2px 2px 0; }
+
+/* ─── Route planner ─── */
+.map-danger.map-reroute { top: auto; bottom: 110px; }
+.map-reroute .ovl-chip { white-space: nowrap; }
+.route-modes { flex-wrap: wrap; }
+.route-hint { margin: 6px 0; font-size: 12px; }
+.route-mix { display: grid; gap: 6px; margin: 8px 0; font: 500 13px/1.3 var(--font-body); }
+.route-mix label:not(.inline-toggle) { display: grid; grid-template-columns: 120px 1fr 22px; gap: 8px; align-items: center; }
+.route-mix output { text-align: right; }
+.route-table { width: 100%; border-collapse: collapse; font: 500 13px/1.3 var(--font-body); }
+.route-table th, .route-table td { padding: 6px 6px 2px; text-align: left; vertical-align: middle; }
+.route-table thead th { color: var(--muted); font-size: 11px; font-weight: 600; }
+.route-table tbody { border-top: 1px solid var(--line-dim); }
+.route-table tbody[data-preferred="true"] { background: rgba(61, 214, 255, 0.08); }
+.route-table td.best { color: #9dffc8; }
+.route-table td:nth-child(2), .route-table td:nth-child(3) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-table td:last-child { text-align: right; }
+.route-table td.route-about { padding: 0 6px 8px; color: var(--muted); font-size: 12px; text-align: left; }
+.qt-role.waypoint { background: var(--accent); }

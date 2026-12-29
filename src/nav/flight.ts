@@ -72,6 +72,8 @@ export type SavedFlight = {
   after?: string
   /** The start was dropped because the flight was too long. */
   trimmed?: true
+  /** Kept by the app and not by the player, so it may be dropped again to make room. */
+  auto?: true
   fixes: Fix[]
   samples: Sample[]
   events: FlightEvent[]
@@ -240,6 +242,7 @@ export function measuredOnly(f: SavedFlight): Pick<SavedFlight, 'system' | 'star
 export type FlightSummary = {
   id: string; name?: string; system: SystemId; startedAt: number; endedAt: number
   ships: string[]; fixes: number; samples: number; landings: number; places: string[]
+  auto?: true
 }
 export function summarize(f: SavedFlight): FlightSummary {
   const unique = (list: (string | null)[]) => [...new Set(list.filter((n): n is string => !!n))]
@@ -248,6 +251,7 @@ export function summarize(f: SavedFlight): FlightSummary {
     ships: unique(f.events.map((e) => (e.type === 'ship' ? e.name : null))),
     places: unique(f.events.map((e) => (e.type === 'place' ? e.name : null))),
     landings: f.events.filter((e) => e.type === 'landing').length,
+    ...(f.auto ? { auto: true as const } : {}),
   }
 }
 

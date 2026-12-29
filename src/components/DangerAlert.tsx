@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
+import { CardReroute } from '@/components/RoutePlanner'
+import { CardSlot } from '@/components/CardSlot'
 import { DANGER, record } from '@/nav/danger'
 import { DISC } from '@/nav/globeView'
 import { answer, nameAttacker, skipName, undoReport, useDanger } from '@/store/dangerStore'
 import { cancelHold, cancellable, useHolds, type Hold } from '@/store/holdStore'
 import { useNavStore } from '@/store/navStore'
+import { useRoutes } from '@/store/routeStore'
 
 type Shown = { key: string; colour: string; title: string; lines: string[]; ask: boolean }
 
@@ -77,18 +80,32 @@ function MapHold({ item }: { item: Hold }) {
   )
 }
 
+/** Moves a short note from the top of the card to just over the approach's side needle. */
+export const LOW = 'translate(0 170)'
+
 /** Warning on the flight card, in the card's own units. It flashes briefly, then stays still while it asks. */
-export function CardDanger() {
+export function CardDanger({ small }: { /** While an approach is on the card, whose advice has to stay in sight. */ small?: boolean }) {
   const shown = useDangerAlert()
   const note = useDanger((s) => s.note)
   const keys = useAnswerKeys()
   const held = useCancellable()
-  if (held && (!held.waiting || !shown)) return <CardHold item={held} cancelKey={keys.no} />
-  if (!shown) return note && <CardNote {...note} />
+  const rerouting = useRoutes((s) => Boolean(s.offer))
+  if (held && (!held.waiting || !shown)) return <g transform={small ? LOW : undefined}><CardHold item={held} cancelKey={keys.no} /></g>
+  if (!shown && rerouting) return <CardReroute {...keys} small={small} />
+  if (!shown) return note && <g transform={small ? LOW : undefined}><CardNote {...note} /></g>
   const { key, colour, title, lines, ask } = shown
   const rows = [...lines, ...(ask ? ['Still there?'] : [])]
   const answers = [keys.yes && `${keys.yes} yes`, keys.no && `${keys.no} no`].filter(Boolean).join(' · ')
   const height = 44 + rows.length * 19 + (ask && answers ? 19 : 0)
+  if (small) {
+    return (
+      <g key={key}>
+        <circle className="danger-flash" cx={DISC.x} cy={DISC.y} r={DISC.r} fill={colour} />
+        <circle cx={DISC.x} cy={DISC.y} r={163} fill="none" stroke={colour} strokeWidth={7} />
+        <CardSlot className="card-danger" at="bottom" colour={colour} title={title.toUpperCase()} lines={[...rows.slice(0, 1), ...(ask && answers ? [`Still there? ${answers}`] : [])]} />
+      </g>
+    )
+  }
   // Clear of the middle, where the player is looking for the way out.
   const top = DISC.y - 34 - height
   return (
@@ -106,11 +123,19 @@ export function CardDanger() {
 /** Squeezes a line that would run out of the box, such as one with a long player name. */
 const fit = (text: string) => (text.length > 36 ? { textLength: 266, lengthAdjust: 'spacingAndGlyphs' as const } : {})
 
+/** Breaks a longer note into lines that fit the box. */
+const wrap = (text: string) => text.split(' ').reduce<string[]>((lines, word) => {
+  const last = lines.at(-1)
+  return last !== undefined && last.length + word.length < 36 ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word]
+}, [])
+
 function CardNote({ text, good }: { text: string; good: boolean }) {
+  const lines = wrap(text), more = (lines.length - 1) * 19
+  const top = DISC.y - 114 - more / 2
   return (
     <g className="card-danger-note">
-      <rect x={DISC.x - 146} y={DISC.y - 114} width={292} height={28} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
-      <text x={DISC.x} y={DISC.y - 95} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" {...fit(text)}>{text}</text>
+      <rect x={DISC.x - 146} y={top} width={292} height={28 + more} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
+      {lines.map((line, i) => <text key={i} x={DISC.x} y={top + 19 + i * 19} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" {...fit(line)}>{line}</text>)}
     </g>
   )
 }
