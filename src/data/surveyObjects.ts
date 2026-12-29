@@ -3,14 +3,16 @@ export const OBJECTS = {
   building: { label: 'Building', long: 30, wide: 20, even: false },
   pad: { label: 'Landing pad', long: 60, wide: 60, even: false },
   rock: { label: 'Rock', long: 10, wide: 8, even: true },
+  slab: { label: 'Rock slab', long: 16, wide: 11, even: true },
+  spire: { label: 'Rock spire', long: 20, wide: 14, even: true },
   tree: { label: 'Tree', long: 8, wide: 8, even: true },
   wreck: { label: 'Wreck', long: 60, wide: 32, even: false },
 } as const
 export type ObjectKind = keyof typeof OBJECTS
 /** Also the order they are drawn in, so that trees stand over buildings. */
-export const OBJECT_KINDS: ObjectKind[] = ['pad', 'building', 'wreck', 'rock', 'tree']
+export const OBJECT_KINDS: ObjectKind[] = ['pad', 'building', 'wreck', 'slab', 'rock', 'spire', 'tree']
 export const isObjectKind = (v: unknown): v is ObjectKind => typeof v === 'string' && Object.hasOwn(OBJECTS, v)
-/** Kinds that grow in numbers: dragging leaves a trail of them, each a little different. */
+/** Kinds that lie about in numbers: dragging leaves a trail of them, each a little different. */
 export const scatters = (kind: ObjectKind) => OBJECTS[kind].even
 
 /** Draws one, front up, into a square of `size` pixels at x, y. The square is later stretched to its length and width. */
@@ -72,6 +74,24 @@ const DRAW: Record<ObjectKind, (c: Ctx) => void> = {
     shape(c, [16, -96, 74, -50, 34, 0, 10, -30], '#8f8980')
     shape(c, [34, 0, 86, 20, 46, 78, 2, 40], '#5a554f')
     shape(c, [-44, -14, 2, 40, -34, 84, -90, 42], '#6b655e')
+  },
+  slab(c) {
+    // Flat layers on top of each other, each a little smaller.
+    shape(c, [-80, -58, -20, -82, 56, -74, 97, -20, 86, 50, 30, 90, -52, 84, -88, 30], 'rgba(0,0,0,0.35)')
+    shape(c, [-88, -64, -28, -90, 48, -82, 90, -28, 78, 42, 22, 82, -60, 76, -96, 22], '#5d5751', '#38332f', 4)
+    shape(c, [-80, -56, -26, -80, 42, -72, 78, -26, 64, 30, 14, 66, -54, 60, -84, 18], '#7a736b', '#4c4640', 3)
+    shape(c, [-70, -48, -22, -70, 34, -60, 52, -22, 40, 16, -2, 44, -48, 40, -70, 10], '#968e84', '#5a534c', 3)
+    c.strokeStyle = '#6b645c'; c.lineWidth = 3
+    c.beginPath(); c.moveTo(-60, -18); c.lineTo(-22, -10); c.lineTo(-6, 20); c.moveTo(-22, -10); c.lineTo(8, -40); c.stroke()
+  },
+  spire(c) {
+    // Ledges that get smaller up to a pale tip. The shadow lies all round, as each one is turned another way.
+    shape(c, [-78, -60, -10, -98, 70, -70, 98, 0, 70, 74, 0, 98, -76, 66, -98, -4], 'rgba(0,0,0,0.42)')
+    shape(c, [-64, -50, -8, -82, 58, -58, 82, 0, 56, 62, -2, 82, -62, 54, -82, -2], '#57514b', '#332e2a', 4)
+    shape(c, [-64, -50, -8, -82, 58, -58, 6, -6, -82, -2], '#746d65')
+    shape(c, [-38, -30, -2, -52, 38, -36, 52, 4, 32, 40, -6, 50, -40, 30, -50, -4], '#8a8279', '#4b4540', 3)
+    shape(c, [-38, -30, -2, -52, 38, -36, 8, -6, -50, -4], '#a59d92')
+    shape(c, [-14, -16, 8, -26, 26, -8, 20, 14, -4, 20, -18, 4], '#d2cabd', '#5f5851', 3)
   },
   tree(c) {
     const roll = dice(7)

@@ -13,11 +13,13 @@ export type Painted = { strokes: Stroke[]; objects: SurveyObject[]; /** Made wit
  * player to update. 1 has the first eight biomes and plain terrain brushes, and does not say so. 2 adds the other
  * biomes, shaped terrain brushes and varied colours. 3 adds paint that follows the terrain, which older copies draw
  * right over the ridges. 4 adds landforms, and brushes that work on the map's own relief.
- * 5 adds trash, strip mined ground and polluted coasts, and a choice of how rough the edge of paint is.
+ * 5 adds trash, strip mined ground and polluted coasts, and a choice of how rough the edge of paint is. 6 adds rock slabs
+ * and rock spires.
  */
-export const FORMAT = 5
+export const FORMAT = 6
 const FIRST_BIOMES = ['water', 'swamp', 'forest', 'grass', 'desert', 'rock', 'tundra', 'snow']
 const LAST_BIOMES = ['trash', 'mined', 'tainted']
+const LAST_OBJECTS = ['slab', 'spire']
 const needs = (s: Stroke) => (s.kind === 'height' ? (s.form || s.wear ? 4 : s.profile ? 2 : 1) : s.rough !== undefined || (s.biome && LAST_BIOMES.includes(s.biome)) ? 5 : s.land ? 3 : s.vary || (s.biome && !FIRST_BIOMES.includes(s.biome)) ? 2 : 1)
 
 const UNPACKED_MAX = 12_000_000
@@ -57,7 +59,7 @@ const walk = (list: unknown) => {
 }
 
 export async function pack({ strokes, objects }: Painted): Promise<string> {
-  const least = strokes.reduce((n, s) => Math.max(n, needs(s)), 1)
+  const least = strokes.reduce((n, s) => Math.max(n, needs(s)), objects.some((o) => LAST_OBJECTS.includes(o.kind)) ? 6 : 1)
   const text = JSON.stringify({
     ...(least > 1 ? { needs: least } : {}),
     // Copies from before `needs` would draw a crater as a hill. They skip a stroke without a kind.
