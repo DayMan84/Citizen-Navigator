@@ -1,12 +1,13 @@
 import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { SCENE_KM_PER_UNIT, getBody } from '@/data/stanton'
 import { displayPos, projectPlace, projectWorldPoint } from '@/map/localView'
 import { toGlobe } from '@/nav/globeView'
 import { useNavStore } from '@/store/navStore'
 import { SECTOR_COLOR, markOf, markOfSector, useMe, useOpenPlan, type Mark } from '@/store/opsStore'
+import { FRIEND_COLOR, markOfFriend, useLive, type Friend } from '@/store/liveStore'
 import { useSystemStore } from '@/store/systemStore'
 import { atDegrees, type Sector, type Zone } from '../../server/ops'
 
@@ -105,6 +106,50 @@ function Tag({ mark, mine, note }: { mark: Mark; mine: boolean; note?: string })
       </Html>
     </group>
   )
+}
+
+export const agoText = (at: number) => { const m = Math.floor((Date.now() - at) / 60_000); return m < 1 ? 'just now' : `${m} min ago` }
+
+/** Where a member said they were, with an arrow along the way between their last two positions. */
+function FriendTag({ friend: f }: { friend: Friend }) {
+  const group = useRef<THREE.Group>(null)
+  const arrow = useRef<HTMLSpanElement>(null)
+  const id = markOfFriend(f)?.id
+  const selected = useNavStore((s) => s.selectedBodyId === id)
+  useFrame(({ camera, size }) => {
+    const now = markOfFriend(f)
+    if (group.current) group.current.visible = Boolean(now)
+    if (!now || !group.current) return
+    const here = new THREE.Vector3(...projectPlace(now))
+    group.current.position.copy(here)
+    if (!arrow.current) return
+    const was = markOfFriend(f, 'before')
+    const from = was && new THREE.Vector3(...projectPlace(was)).project(camera), to = here.project(camera)
+    const dx = from ? (to.x - from.x) * size.width : 0, dy = from ? (from.y - to.y) * size.height : 0
+    // Too close together on the screen to tell a direction.
+    arrow.current.style.display = Math.hypot(dx, dy) < 4 ? 'none' : 'inline-block'
+    arrow.current.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`
+  })
+  const mark = markOfFriend(f)
+  if (!mark || !f.fix) return null
+  return (
+    <group ref={group} position={projectPlace(mark)}>
+      <Html zIndexRange={[9, 3]} style={{ pointerEvents: 'none' }}>
+        <button type="button" className="op-tag friend" data-selected={selected} style={{ color: f.status === 'Need help' ? '#ff8f5a' : FRIEND_COLOR }}
+          title={`${f.callsign}: ${f.status}\nSent with /showlocation, ${agoText(f.fix.at)}${f.before ? '\nThe arrow is an estimate from their last two positions' : ''}`}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); useNavStore.getState().setSelectedBodyId(selected ? null : mark.id) }}>
+          {f.before && <span ref={arrow} aria-hidden>➤</span>}{f.callsign} · {agoText(f.fix.at)}
+        </button>
+      </Html>
+    </group>
+  )
+}
+export function Friends() {
+  const crew = useLive((s) => s.crew), you = useLive((s) => s.you)
+  const [, tick] = useState(0)
+  // Ages go up, and old positions go away.
+  useEffect(() => { if (!crew.some((f) => f.fix)) return; const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t) }, [crew])
+  return <>{crew.filter((f) => f.id !== you && f.fix).map((f) => <FriendTag key={f.id} friend={f} />)}</>
 }
 
 /** Names of the plan's points and sectors, and its area when that is out in space. */

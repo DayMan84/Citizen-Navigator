@@ -43,3 +43,7 @@
 .op-tag.sector { border-color:transparent; background:#04132199 }
 .op-tag.hazard::before { content:'⚠ ' }
 .op-tag[data-selected=true] { background:#154764; border-color:currentColor }
+.op-tag.friend { border-radius:10px; border-width:2px; max-width:200px }
+.op-briefing { margin:0; white-space:pre-wrap; overflow-wrap:anywhere }
+.pins label > input[type=checkbox] { flex:0 0 auto; width:auto; margin-right:6px }
+.op-tag.friend > span { margin-right:4px }

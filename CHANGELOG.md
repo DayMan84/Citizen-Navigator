@@ -6,6 +6,7 @@
 - **Route planner:** compare ways to your destination by time, fuel and reported risk before you leave. Pick from fastest, efficient, cautious, daylight, explorer, mining, stealth or your own mix.
 - **Safer way round:** when danger is reported on the route you are flying, the app offers a way round it.
 - Fixed: a planet right next to the start or end of a long jump was not seen as being in the way.
+- **Live sessions:** host an operation from your own PC and invite your group with a code. Everything is encrypted, and your position stays private until you share it.
 
 ## 0.3.0 (2026-12-29)
 

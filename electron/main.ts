@@ -11,6 +11,7 @@ import {
 import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
 import { canReview, review } from './services/reviewKey'
+import { createLive } from './services/live'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -558,6 +559,17 @@ ipcMain.handle('update:check', async () => {
 })
 ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
+
+const live = createLive((event) => { if (win && !win.isDestroyed()) win.webContents.send('live:event', event) })
+ipcMain.handle('live:order', (event, order: unknown) => (event.sender === win?.webContents ? live.order(order) : {}))
+let closing = false
+app.on('before-quit', (event) => {
+  if (closing || !live.open) return void live.stop()
+  // Close the port on the router first, but don't let a slow router keep the app open.
+  event.preventDefault()
+  closing = true
+  void Promise.race([live.stop(), new Promise((done) => setTimeout(done, 3000))]).finally(() => app.quit())
+})
 
 ipcMain.handle('review:can', () => canReview())
 ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, of))

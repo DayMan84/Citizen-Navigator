@@ -262,7 +262,14 @@ Plan something with a group under **Operations → New operation**. Give it a na
 
 **Export file** saves the plan for your group, and **Copy as text** gives you a briefing to paste in a chat. Members choose **Open a file**, then who they are. The map marks their own sectors in green, and the app says when they come close to a point, enter their sector or leave the area.
 
-The file holds only what you see in the plan. Players do not see each other on the map, and nothing is sent to a server.
+The file holds only what you see in the plan.
+
+**Live sessions.** One player hosts the operation from their own PC with **Host this operation**, and sends the invite code to the group. The others paste it under **Join a live session**, and the host lets each of them in. The group then sees changes to the plan, statuses, calls for help, and hazards or deposits that members add from the right-click menu.
+
+- **Your position is private** until you tick **Share my position with the group**. Then each `/showlocation` goes to the group and is forgotten after 15 minutes. Positions from telemetry are never sent, because the game's terms keep telemetry on your own PC.
+- **Everything is encrypted**, and no server is involved. The host sees the IP address of everyone who joins, and they see the host's. The invite code contains the host's address, so only send it to people you trust.
+- **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
+- **The session ends** when the host ends it, 2 minutes after the host is gone, or after 12 hours. Everyone keeps the plan.
 
 ### App updates
 
