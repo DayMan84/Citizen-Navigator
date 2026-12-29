@@ -23,7 +23,7 @@ const TOOLS: [SurveyTool, string, string][] = [
   ['height', 'Terrain', 'Raise and lower the ground'],
   ['object', 'Objects', 'Buildings, landing pads, rocks, trees and wrecks'],
 ]
-const HEIGHTS: [HeightMode, string][] = [['raise', 'Raise'], ['lower', 'Lower'], ['level', 'Level to'], ['smooth', 'Smooth'], ['flatten', 'Flatten'], ['erode', 'Erode'], ['ridge', 'Ridge'], ['crater', 'Crater'], ['restore', 'Restore']]
+const HEIGHTS: [HeightMode, string][] = [['raise', 'Raise'], ['lower', 'Lower'], ['level', 'Level to'], ['smooth', 'Smooth'], ['flatten', 'Flatten'], ['erode', 'Erode'], ['ridge', 'Ridge'], ['scarp', 'Escarpment'], ['crater', 'Crater'], ['restore', 'Restore']]
 const hint = (text: string) => useNavStore.getState().setHint(text)
 
 type Props = {
@@ -46,6 +46,7 @@ export function SurveyPanel(props: Props) {
       <Layers tool={tool} />
       {props.body.id === 'nyx-i' && <AtlasExport />}
       {tool === 'move' && <p>Drag to move and scroll to zoom. Click a place for its details, or right-click the ground for more.</p>}
+      {tool === 'move' && <Bumps />}
       {tool === 'move' && <SharedMap bodyId={props.body.id} />}
       {tool === 'place' && <Place {...props} />}
       {tool === 'measure' && <Measure {...props} />}
@@ -286,7 +287,7 @@ function Swatch({ biome }: { biome: BiomeId }) {
 }
 
 function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; radiusKm: number }) {
-  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, followLand, varyHue, varyLight, varySize, heightBlend, levelBlend } = useSurvey()
+  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, followLand, varyHue, varyLight, varySize, heightBlend, levelBlend, rough, hollowLeft } = useSurvey()
   const ground = groundOf(bodyId)
   const [group, setGroup] = useState(ground.biomes.length ? 'suggested' : '')
   const palette = group === 'suggested' ? ground.biomes : BIOME_GROUPS[group] ?? BIOME_IDS
@@ -338,12 +339,15 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
             <input type="number" min={-20000} max={20000} step="any" value={levelM}
               onChange={e => useSurvey.setState({ levelM: Math.max(-20000, Math.min(20000, Number(e.target.value) || 0)) })} />
           </label>}
-          {(['raise', 'lower', 'ridge', 'crater', 'erode'].includes(heightMode)) && <Slide label={heightMode === 'crater' ? 'Depth' : heightMode === 'erode' ? 'Maximum cut' : 'Each stroke'} value={metres} least={0.5} most={5000} onChange={v => useSurvey.setState({ metres: Number(v.toPrecision(2)) })} />}
+          {(['raise', 'lower', 'ridge', 'scarp', 'crater', 'erode'].includes(heightMode)) && <Slide label={heightMode === 'crater' ? 'Depth' : heightMode === 'erode' ? 'Maximum cut' : 'Each stroke'} value={metres} least={0.5} most={5000} onChange={v => useSurvey.setState({ metres: Number(v.toPrecision(2)) })} />}
+          {['raise', 'lower', 'ridge', 'scarp'].includes(heightMode) && <Share label="Gullies" value={rough} onChange={(v) => useSurvey.setState({ rough: v })} />}
+          {heightMode === 'scarp' && <label className="survey-check"><input type="checkbox" checked={hollowLeft} onChange={(e) => useSurvey.setState({ hollowLeft: e.target.checked })} /> Hollow on the left of the stroke</label>}
+          {heightMode === 'scarp' && <small>A crest with sunken ground beside it. The hollow is on the right of the way you draw, unless you tick the box.</small>}
           {heightMode === 'flatten' && <small>Drag to extend the elevation under the first click.</small>}
           {heightMode === 'smooth' && <small>Drag to blend toward the local average. Repeat to soften further.</small>}
           {heightMode === 'erode' && <small>Drag across peaks to wear them down toward nearby ground.</small>}
           {heightMode === 'crater' && <small>Click for a bowl or drag to carve a trough with raised edges.</small>}
-          <small>Offsets are relative to the original surface. Alt-click to sample a height for Level to. Restore returns the offset to zero.</small>
+          <small>These brushes reshape the map’s own relief. Level to, Smooth, Flatten and Erode wear it down, and Restore brings it back. Heights are relative to the original surface. Alt-click to sample one for Level to.</small>
         </>
       )}
       <Slide label="Brush radius" value={brushKm * 1000} least={least * 1000} most={most * 1000} onChange={(v) => useSurvey.setState({ brushKm: v / 1000 })} />
@@ -411,9 +415,19 @@ function Objects({ bodyId }: { bodyId: string }) {
   )
 }
 
+function Bumps() {
+  const bumps = useSurvey((s) => s.bumps)
+  return (
+    <>
+      <label className="survey-check"><input type="checkbox" checked={bumps} onChange={(e) => setBumps(e.target.checked)} /> Generated bumps</label>
+      <small>{bumps ? 'Also shades fine roughness that the app makes up. It is not measured.' : 'Light and shadow come from the map’s own relief and the heights you set. That relief is worked out from the surface picture and is not measured.'}</small>
+    </>
+  )
+}
+
 /** What can be done with all edits of a world. */
 function Edits() {
-  const { shown, bumps, bodyId, redo, past: steps, strokes, objects } = useSurvey()
+  const { shown, bodyId, redo, past: steps, strokes, objects } = useSurvey()
   const own = bodyId ? strokes[bodyId] ?? [] : []
   const last = steps.at(-1), next = redo.at(-1)
   const canUndo = last ? editable('stroke' in last ? last.stroke.kind : 'object') : editable(own.at(-1)?.kind ?? 'height')
@@ -441,8 +455,7 @@ function Edits() {
         }} />
       </div>
       <label className="survey-check"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> Show on the globe and flight card</label>
-      <label className="survey-check"><input type="checkbox" checked={bumps} onChange={(e) => setBumps(e.target.checked)} /> Generated bumps</label>
-      <small>{bumps ? 'Also shades hills and roughness that the app makes up. They are not measured.' : 'Light and shadow come only from the heights set on this map.'}</small>
+      <Bumps />
       {bodyId && <SendMap bodyId={bodyId} />}
     </>
   )

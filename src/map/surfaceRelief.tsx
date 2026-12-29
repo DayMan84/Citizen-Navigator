@@ -73,8 +73,10 @@ vec2 landSlope(vec2 uv, vec2 east, vec2 north, float lod) {
 }
 `
 const FRAGMENT_PAINT = /* glsl */ `
-Painted painted = Painted(vec3(0.0), 0.0, vec2(0.0), 0.0);
-vec2 raised = vec2(0.0);
+Painted painted = Painted(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+vec3 climb = vec3(0.0);
+vec2 own = vec2(0.0);
+float kept = 1.0, stands = 0.0;
 vec4 crags = vec4(0.0);
 float raisedBy = 0.0;
 if (uCell > 0.0) {
@@ -82,17 +84,21 @@ if (uCell > 0.0) {
   vec3 dir = vec3(up.x, -up.z, up.y);
   vec2 at = surveyAt(up), uv = surveyUv(up);
   float footprint = length(fwidth(up));
-  raised = surveySlope(uv, at, sqrt(max(1.0 - up.y * up.y, 1e-6)), footprint) * uHeightAlpha;
+  float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
+  climb = surveyClimb(uv, at, ring, footprint) * vec3(vec2(uHeightAlpha), 1.0);
+  stands = surveyStands(uv, at, ring, footprint) * uHeightAlpha;
+  kept = surveyKept(uv, at);
+  // The picture has light and shadow of its own relief in it. Where that is worn down, they have to go too.
+  if (kept < 0.995) diffuseColor.rgb = mix(textureLod(map, vMapUv, max(log2(footprint * float(textureSize(map, 0).x) / 6.2831853), 0.0) + 4.5).rgb, diffuseColor.rgb, kept);
   raisedBy = surveyRise(uv, at);
   vec4 stone = surveyStone(dir, footprint);
   crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(raisedBy);
-  painted = surveyPaint(diffuseColor.rgb, dir, uv, at, footprint, raised + crags.xy * 0.3, stone);
+  painted = surveyPaint(diffuseColor.rgb, dir, uv, at, footprint, surveyBend(climb.xy * climb.z) + crags.xy * 0.3, stone);
   diffuseColor.rgb = surveyShallow(diffuseColor.rgb, painted.shallow);
 }
 `
 const FRAGMENT_BODY = /* glsl */ `
-// On a surveyed world the made-up hills would drown the ones that were set.
-if (uRelief > 0.0 && (uBumps > 0.0 || uCell <= 0.0)) {
+if (uRelief > 0.0) {
   vec3 up = normalize(vBall);
   vec3 ball = up;
   float ring = sqrt(max(1.0 - ball.y * ball.y, 1e-6));
@@ -113,7 +119,9 @@ if (uRelief > 0.0 && (uBumps > 0.0 || uCell <= 0.0)) {
       vec2 north = vMapAxes.zw * (reach / 3.1415927);
       vec2 s = landSlope(vMapUv, east, north, lod) * (i == 0 ? 3.4 : 2.4);
       s /= 1.0 + length(s) * 1.1;
-      tilt += (eastDir * s.x + northDir * s.y) * polar;
+      // On a surveyed world the survey can change it, so it is lit together with that.
+      if (uCell > 0.0) own += s * polar * uRelief * 0.4;
+      else tilt += (eastDir * s.x + northDir * s.y) * polar;
     }
     // Detail starts where the map runs out and gets finer all the way down.
     float cells = mapWidth / 34.0;
@@ -123,7 +131,7 @@ if (uRelief > 0.0 && (uBumps > 0.0 || uCell <= 0.0)) {
     float grain = 0.0;
     // Each octave is turned, or the noise grid shows up as square blocks.
     mat3 turn = TURN;
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 9 && (uBumps > 0.0 || uCell <= 0.0); i++) {
       float shown = 1.0 - smoothstep(0.16, 0.42, footprint * cells);
       if (shown <= 0.0) break;
       vec4 n = noiseSlope(turn * ball * cells + float(i) * 17.3);
@@ -154,9 +162,9 @@ if (uRelief > 0.0 && (uBumps > 0.0 || uCell <= 0.0)) {
 if (uCell > 0.0) {
   vec3 up = normalize(vBall);
   float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
-  vec2 rise = raised + crags.xy * 0.8 + painted.slope * painted.cover;
+  vec2 rise = surveyBend(climb.xy * climb.z + own * kept * (1.0 - painted.wet)) + crags.xy * 0.8 + painted.slope * painted.cover;
   diffuseColor.rgb = mix(diffuseColor.rgb, painted.color, painted.cover);
-  diffuseColor.rgb *= mix(1.0, surveyTone(raisedBy, raised), uHeightAlpha) * (1.0 + 0.22 * crags.z);
+  diffuseColor.rgb *= (1.0 + 0.3 * stands) * (1.0 + 0.22 * crags.z);
   diffuseColor.rgb = surveyLit(diffuseColor.rgb, rise, clamp(uHill, 0.5, 0.95));
   vec4 things = surveyThings(surveyAt(up));
   diffuseColor.rgb = diffuseColor.rgb * (1.0 - things.a) + (things.a > 0.004 ? pow(things.rgb / things.a, vec3(2.2)) * things.a : vec3(0.0));
@@ -222,7 +230,7 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-11'
+    m.customProgramCacheKey = () => 'surface-relief-12'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps

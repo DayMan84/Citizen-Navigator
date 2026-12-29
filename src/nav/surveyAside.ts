@@ -6,7 +6,7 @@ export type RasterJob = { strokes: Stroke[]; radiusKm: number; /** What is there
 export type RasterDone = { cells: Cells; patches: KeptPatch[] }
 export type RasterNews = number | RasterDone
 
-/** Cells that the kept patches may hold together, at 17 bytes each. */
+/** Cells that the kept patches may hold together, at 18 bytes each. */
 const PATCH_CELLS = 4_000_000
 /** Drops the oldest patches when there are too many, but never the newest one. */
 export function trimPatches(patches: KeptPatch[], most: number) {

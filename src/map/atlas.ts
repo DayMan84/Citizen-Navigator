@@ -94,7 +94,7 @@ export function atlas({ file, strokes, biome, height, sites, strength = 1, bumps
           amplitude *= .55
         }
         const rise = land * edge * (150 + continent*780 + (420+2050*belt)*ridge + grain*170)
-        relief[p] = (bumps ? rise : 0) + offset
+        relief[p] = (bumps ? rise * (1 - (edits && height ? height*edited(edits.worn,u,v)/255 : 0)) : 0) + offset
         const spread = size/245 * (1.3+grain)
         const id = grid[cell(sx,sy)] || 5
         const one = palette[grid[cell(sx-spread,sy-spread)] || id]

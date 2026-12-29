@@ -3,7 +3,7 @@ import { BIOMES } from '@/data/biomes'
 import { drawObject, OBJECT_KINDS } from '@/data/surveyObjects'
 import { isLiquid, settleOf } from '@/map/groundMaterials'
 import { detailUniforms, type DetailUniforms } from '@/map/surveyLook'
-import { angleBetween, greatCircle, groundKm, landShows, MAX_METRES, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
+import { angleBetween, dabsOf, greatCircle, groundKm, landShows, MAX_METRES, meltOf, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, seedOf, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
 
 /**
  * A survey drawn sharply for the ground in view.
@@ -37,6 +37,7 @@ attribute vec2 land;
 varying vec2 vLand;
 uniform float uRadius;
 uniform float uReach;
+uniform bool uForm;
 varying vec2 vAt;
 varying vec3 vA;
 varying vec3 vB;
@@ -44,11 +45,13 @@ void main() {
   vLand = land;
   vA = a;
   vB = b;
-  vec2 way = b.xy - a.xy;
+  // The dabs of a landform keep the way they were drawn in b.
+  vec2 end = uForm ? a.xy : b.xy;
+  vec2 way = end - a.xy;
   vec2 along = length(way) > 1e-6 * uRadius ? normalize(way) : vec2(1.0, 0.0);
   vec2 side = vec2(-along.y, along.x);
   float grow = uRadius * uReach * 1.01;
-  vec2 at = position.x < 0.0 ? a.xy - along * grow : b.xy + along * grow;
+  vec2 at = position.x < 0.0 ? a.xy - along * grow : end + along * grow;
   vAt = at + side * sign(position.y) * grow;
   gl_Position = vec4(vAt, 0.0, 1.0);
 }
@@ -68,6 +71,36 @@ uniform bool uSoft;
 uniform float uProfile;
 uniform float uFlow;
 uniform mat3 uBasis;
+uniform bool uForm;
+uniform float uRough;
+uniform int uSeed;
+uniform float uCellIn;
+float grain(vec2 p, int seed) {
+  vec2 f = floor(p), u = p - f;
+  ivec2 i = ivec2(f);
+  u = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+  float sum = 0.0;
+  for (int c = 0; c < 4; c++) {
+    int x = c & 1, y = c >> 1;
+    uint n = (uint(i.x + x) * 1597334673u) ^ (uint(i.y + y) * 3812015801u) ^ (uint(seed) * 2798796415u);
+    n *= 1597334673u; n ^= n >> 15;
+    n *= 2246822519u; n ^= n >> 13;
+    sum += (x == 1 ? u.x : 1.0 - u.x) * (y == 1 ? u.y : 1.0 - u.y) * float(n >> 16);
+  }
+  return sum / 65535.0;
+}
+float gullies(float along, float side) {
+  float sum = 0.0, weight = 0.55, size = 2.2;
+  float x = along + 0.24 * (grain(vec2(side * 2.3, along * 0.9), uSeed + 7) - 0.5) + 0.05 * (grain(vec2(side * 6.1, along * 3.7), uSeed + 8) - 0.5);
+  for (int i = 0; i < 5; i++) {
+    float show = clamp(0.5 / (size * max(uCellIn, 1e-6)) - 1.0, 0.0, 1.0);
+    if (show <= 0.0) break;
+    sum += (0.35 - abs(2.0 * grain(vec2(x * size, side * size * 0.3 + float(i) * 5.5), uSeed + i) - 1.0)) * weight * show;
+    weight *= 0.5;
+    size *= 2.13;
+  }
+  return sum * (0.6 + 2.0 * grain(vec2(along * 1.3, side * 1.7 + 9.0), uSeed + 9));
+}
 /** The ground as it is before this stroke, and which way paint settles on it. */
 uniform sampler2D uLie;
 uniform float uWay;
@@ -81,7 +114,7 @@ void main() {
   float in2 = uHalf * uHalf * r2;
   if (in2 > 1.0) discard;
   vec3 p = vec3(vAt, -uHalf * r2 / (1.0 + sqrt(1.0 - in2)));
-  vec3 way = vB - vA, from = p - vA;
+  vec3 way = uForm ? vec3(0.0) : vB - vA, from = p - vA;
   float t = clamp(dot(from, way) / max(dot(way, way), 1e-20), 0.0, 1.0);
   float chord = length(from - way * t);
   // For large brushes the way over the ground is longer than the straight line.
@@ -92,6 +125,16 @@ void main() {
     float climb = uShows > 0.0 ? uShows * uWay * (texture2D(uLie, vAt * 0.5 + 0.5).r - mix(vLand.x, vLand.y, t)) : 0.0;
     // Only the largest is kept, and the least climb is wanted.
     gl_FragColor = vec4(uReach - d, ${CLIMB} - climb, 0.0, 0.0);
+    return;
+  }
+  if (uForm) {
+    // The same sum as formDab in nav/survey.ts.
+    float s = clamp((d - (1.0 - uBlend)) / uBlend, 0.0, 1.0), q = (sqrt(s * s + 0.01) - 0.1) / 0.90499;
+    float g = vLand.y * (uProfile == 2.0 ? pow(max(1.0 - q, 0.0), 2.3) : pow(1.0 - s * s, 3.0)), w = g * g * g * g;
+    if (s >= 1.0 || w <= 1e-14) discard;
+    vec3 up = vec3(vA.xy * uHalf, 1.0 + vA.z * uHalf);
+    float right = dot(from, cross(vB, up)) / uRadius;
+    gl_FragColor = vec4(w, w * right, uRough > 0.0 ? w * gullies(vLand.x + dot(from, vB) / uRadius, right) : 0.0, 0.0);
     return;
   }
   float f = uBlend > 0.001 ? min(1.0, (1.0 - d) / uBlend) : 1.0;
@@ -230,9 +273,9 @@ export class SurveyDetail {
   private readonly brush = new THREE.ShaderMaterial({
     vertexShader: SEGMENT, fragmentShader: COVER, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uReach: { value: 1 }, uPaint: { value: false }, uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uLie: { value: null }, uWay: { value: 0 }, uShows: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
+    uniforms: { uReach: { value: 1 }, uPaint: { value: false }, uRadius: { value: 1 }, uHalf: { value: 1 }, uBlend: { value: 1 }, uStrength: { value: 1 }, uSoft: { value: false }, uProfile: { value: 0 }, uFlow: { value: 0 }, uForm: { value: false }, uRough: { value: 0 }, uSeed: { value: 0 }, uCellIn: { value: 0 }, uLie: { value: null }, uWay: { value: 0 }, uShows: { value: 0 }, uBasis: { value: new THREE.Matrix3() } },
   })
-  private readonly apply: Record<'paint' | 'crater' | 'raise' | 'level', THREE.ShaderMaterial>
+  private readonly apply: Record<'paint' | 'crater' | 'raise' | 'level' | 'form' | 'wear', THREE.ShaderMaterial>
   private readonly copy = flatMaterial('uniform sampler2D uFrom; varying vec2 vAt; void main() { gl_FragColor = texture2D(uFrom, vAt * 0.5 + 0.5); }', { uFrom: { value: null } }, { blending: THREE.NoBlending })
   private readonly stamp: THREE.ShaderMaterial
 
@@ -253,13 +296,13 @@ export class SurveyDetail {
     const sheet = (): Sheet => ({
       paint: this.target(THREE.RGBAFormat, THREE.UnsignedByteType),
       shift: this.target(THREE.RGBAFormat, THREE.HalfFloatType),
-      heights: this.target(THREE.RedFormat, full ? THREE.FloatType : THREE.HalfFloatType),
+      heights: this.target(THREE.RGFormat, full ? THREE.FloatType : THREE.HalfFloatType),
     })
     this.done = sheet()
     this.show = sheet()
     this.things = this.target(THREE.RGBAFormat, THREE.UnsignedByteType)
     // Wide brushes have edges far finer than half a float can tell.
-    this.cover = this.target(THREE.RGFormat, full ? THREE.FloatType : THREE.HalfFloatType)
+    this.cover = this.target(THREE.RGBAFormat, full ? THREE.FloatType : THREE.HalfFloatType)
     const uCover = { value: this.cover.texture }, head = 'uniform sampler2D uCover; uniform float uMetres; varying vec2 vAt; void main() { float f = texture2D(uCover, vAt * 0.5 + 0.5).r; gl_FragColor = '
     const mix = (out: string, extra: object) => flatMaterial(`${head}${out}; }`, { uCover, uMetres: { value: 0 } }, { ...over, ...extra })
     this.apply = {
@@ -270,6 +313,17 @@ export class SurveyDetail {
       crater: mix('vec4(uMetres * f * (1.8 - 2.8 * f))', { blendDst: THREE.OneFactor }),
       raise: mix('vec4(uMetres * f)', { blendDst: THREE.OneFactor }),
       level: mix('vec4(uMetres * f, 0.0, 0.0, f)', {}),
+      // The same sum as wearOff in nav/survey.ts, with uMetres for the wear.
+      wear: mix('vec4(0.0, max(uMetres, 0.0) * f, 0.0, abs(uMetres) * f)', {}),
+      // The same sum as formHeight.
+      form: flatMaterial(`uniform sampler2D uCover; uniform float uMetres; uniform vec2 uShape; uniform float uMelt; varying vec2 vAt;
+void main() {
+  vec3 c = texture2D(uCover, vAt * 0.5 + 0.5).rgb;
+  if (c.r <= 1e-14) discard;
+  float raw = uMelt * sqrt(sqrt(c.r)), p = uMelt < 1.0 ? raw / pow(0.5 + 0.5 * pow(raw, 16.0), 0.0625) : raw;
+  float beside = smoothstep(0.0, 0.75, c.g / c.r * sign(uShape.y));
+  gl_FragColor = vec4(uMetres * (p * (1.0 - 2.2 * abs(uShape.y) * beside) + uShape.x * 0.32 * (c.b / c.r) * 4.0 * p * max(0.0, 1.0 - p)));
+}`, { uCover, uMetres: { value: 0 }, uShape: { value: new THREE.Vector2() }, uMelt: { value: 0 } }, { ...over, blendDst: THREE.OneFactor }),
     }
     this.stamp = new THREE.ShaderMaterial({
       ...over, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { uObjects: { value: 1 }, uPictures: { value: this.pictures } },
@@ -379,6 +433,15 @@ void main() {
     this.renderer.setRenderTarget(target)
     this.renderer.render(this.scene, this.camera)
   }
+  /** Changes only the heights (1), or only how much of the map's own relief is gone (2). */
+  private masked(part: 1 | 2, material: THREE.Material, target: THREE.WebGLRenderTarget, area: Area) {
+    const gl = this.renderer.getContext()
+    // three.js can only switch all parts of a colour, and leaves this alone while it does not change.
+    this.renderer.state.buffers.color.setMask(true)
+    gl.colorMask(part === 1, part === 2, false, false)
+    this.run(this.quad, material, target, area)
+    gl.colorMask(true, true, true, true)
+  }
   private scissor(target: THREE.WebGLRenderTarget, a: Area) {
     const cell = (v: number) => Math.min(this.cells, Math.max(0, (v * 0.5 + 0.5) * this.cells))
     const x = Math.floor(cell(a.x0)), y = Math.floor(cell(a.y0))
@@ -428,8 +491,16 @@ void main() {
     const crater = s.kind === 'height' && s.profile === 'crater'
     // Attenuate a subpixel crater after shaping, or the bowl turns into a mound.
     const flow = s.kind === 'height' && s.flow
-    this.brush.blendEquation = flow ? THREE.AddEquation : THREE.MaxEquation
+    const form = s.kind === 'height' ? s.form : undefined
+    this.brush.blendEquation = flow || form ? THREE.AddEquation : THREE.MaxEquation
     this.brush.blendDst = flow ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor
+    u.uForm.value = !!form
+    if (form) {
+      u.uBlend.value = Math.max(0.15, u.uBlend.value)
+      u.uRough.value = form.rough
+      u.uSeed.value = seedOf(s.path)
+      u.uCellIn.value = 2 / this.cells / radius
+    }
     u.uFlow.value = flow ? Math.min(10000, 0.48 * radiusKm / s.radiusKm) : 0
     if (flow) {
       u.uBlend.value = Math.max(0.15, u.uBlend.value)
@@ -457,10 +528,11 @@ void main() {
       n = 0
     }
     const scaled = (p: [number, number, number]) => onPatch(f, p).map((v) => v / f.half)
-    const add = (a: number[], b: number[], from = 0, to = 0) => {
-      if (Math.max(a[0], b[0]) < area.x0 - far || Math.min(a[0], b[0]) > area.x1 + far || Math.max(a[1], b[1]) < area.y0 - far || Math.min(a[1], b[1]) > area.y1 + far) return
+    const add = (a: number[], b: number[], from = 0, to = 0, dab = false) => {
+      const e = dab ? a : b
+      if (Math.max(a[0], e[0]) < area.x0 - far || Math.min(a[0], e[0]) > area.x1 + far || Math.max(a[1], e[1]) < area.y0 - far || Math.min(a[1], e[1]) > area.y1 + far) return
       // The far side of the world.
-      if (Math.max(a[2], b[2]) * f.half < -1) return
+      if (Math.max(a[2], e[2]) * f.half < -1) return
       data.set(a, n * 8)
       data.set(b, n * 8 + 3)
       data[n * 8 + 6] = from
@@ -471,7 +543,10 @@ void main() {
     const longest = Math.min(0.3, Math.sqrt(0.16 * radius * f.half))
     const { points } = strokeWay(s.path)
     let last = scaled(points[0])
-    if (flow) {
+    if (form) {
+      const dabs = dabsOf(s.path, Math.min(s.radiusKm / radiusKm, Math.PI))
+      points.forEach((point, i) => { const { way, along, tall } = dabs[i]; add(scaled(point), [dot(way, f.east), dot(way, f.north), dot(way, f.up)], along, tall, true) })
+    } else if (flow) {
       for (const point of points) {
         const centre = scaled(point)
         add(centre, centre)
@@ -488,11 +563,18 @@ void main() {
       last = to
     }
     flush()
-    const m = this.apply[s.kind === 'biome' ? 'paint' : s.profile === 'crater' ? 'crater' : s.op], v = m.uniforms
+    const m = this.apply[s.kind === 'biome' ? 'paint' : s.form ? 'form' : s.profile === 'crater' ? 'crater' : s.op], v = m.uniforms
     v.uArea.value.set(area.x0, area.y0, area.x1, area.y1)
     if (s.kind === 'height') {
-      v.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres)) * (crater || flow ? real / radius : 1)
-      this.run(this.quad, m, sheet.heights, area)
+      v.uMetres.value = Math.max(-MAX_METRES, Math.min(MAX_METRES, s.metres)) * (crater || flow || form ? real / radius : 1)
+      if (form) { v.uShape.value.set(form.rough, form.hollow); v.uMelt.value = meltOf(dabsOf(s.path, Math.min(s.radiusKm / radiusKm, Math.PI)), s.profile) }
+      this.masked(1, m, sheet.heights, area)
+      if (s.wear) {
+        const { uMetres, uArea } = this.apply.wear.uniforms
+        uMetres.value = s.wear * (flow ? real / radius : 1)
+        uArea.value.copy(v.uArea.value)
+        this.masked(2, this.apply.wear, sheet.heights, area)
+      }
     } else {
       const cell = (2 * f.half) / this.cells
       v.uEdge.value = edge!.reach - edge!.at
@@ -556,5 +638,6 @@ void main() {
   }
 }
 
+const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const join = (a: Area, b: Area): Area => (b.x0 >= b.x1 || b.y0 >= b.y1 ? a : { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
 const meet = (a: Area, b: Area): Area => ({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) })

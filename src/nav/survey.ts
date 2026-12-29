@@ -162,8 +162,14 @@ export type Stroke = {
    */
   | { kind: 'biome'; biome: BiomeId | null; vary?: Vary; land?: number[] }
   /** `raise` adds metres, or takes them away below zero. `level` brings the change in height to that many metres. */
-  | { kind: 'height'; op: 'raise' | 'level'; metres: number; profile?: Shape; flow?: true }
+  | { kind: 'height'; op: 'raise' | 'level'; metres: number; profile?: Shape; flow?: true; form?: Form; /** See `worn` of SurveyRaster. 1 takes the map's own relief away as far as the brush works, and -1 brings it back. */ wear?: number }
 )
+/**
+ * A landform: soft slopes that end in the land around it, ends that run out, and gullies down its sides. `rough` is how
+ * deep the gullies are, from 0 to 1. `hollow` is how deep the ground beside it sinks, from 0 to 1 on the right of the
+ * way it was drawn, and below 0 on the left.
+ */
+export type Form = { rough: number; hollow: number }
 export type Brush = Stroke extends infer S ? (S extends Stroke ? Omit<S, 'id' | 'at' | 'path' | 'land'> : never) : never
 
 /** How the colour of a painted biome changes from place to place. `hue` and `light` go from 0 to 1, and `sizeKm` is about how wide a patch is. */
@@ -206,28 +212,29 @@ export function varied([r, g, b]: number[], hue: number, light: number): number[
 
 export const MAX_METRES = 20_000
 type Shape = 'soft' | 'ridge' | 'crater' | 'smooth'
-export type HeightMode = 'ridge' | 'crater' | 'smooth' | 'flatten' | 'erode' | 'raise' | 'lower' | 'level' | 'restore'
+export type HeightMode = 'ridge' | 'scarp' | 'crater' | 'smooth' | 'flatten' | 'erode' | 'raise' | 'lower' | 'level' | 'restore'
 
 /** Deltas and target offsets use independent controls. Level zero must never disable the next raise. */
-export function terrainBrush(mode: HeightMode, stepM: number, levelM: number, radiusKm: number, blend: number, sample?: { at: LatLon; strokes: Stroke[]; worldKm: number }): Brush {
+export function terrainBrush(mode: HeightMode, stepM: number, levelM: number, radiusKm: number, blend: number, sample?: { at: LatLon; strokes: Stroke[]; worldKm: number }, rough = 0.5, left = false): Brush {
   const profile: Shape = mode === 'ridge' || mode === 'crater' || mode === 'smooth' ? mode : 'soft'
   const base = { kind: 'height', radiusKm, blend: Math.max(0.15, blend), profile } as const
   // Bake sampled targets into the stroke so replay never depends on zoom or raster resolution.
   if (mode === 'smooth' || mode === 'flatten' || mode === 'erode') {
     const read = (p: LatLon) => sample ? surveyAt(sample.strokes, p, sample.worldKm).metres : 0
     const centre = sample ? read(sample.at) : 0
-    if (!sample || mode === 'flatten') return { ...base, op: 'level', metres: centre }
+    if (!sample || mode === 'flatten') return { ...base, op: 'level', metres: centre, wear: 1 }
     const ring = (r: number) => groundCircle(sample.at, Math.min(Math.PI, radiusKm / sample.worldKm) * r, 12).slice(1).map(read)
     const neighbours = [...ring(0.35), ...ring(0.75)]
     const mean = neighbours.reduce((a, b) => a + b, 0) / neighbours.length
-    if (mode === 'smooth') return { ...base, op: 'level', metres: clamp(mean, -MAX_METRES, MAX_METRES) }
-    return { ...base, op: 'raise', metres: -clamp(centre - mean, 0, Math.min(5000, Math.abs(stepM))) }
+    if (mode === 'smooth') return { ...base, op: 'level', metres: clamp(mean, -MAX_METRES, MAX_METRES), wear: 1 }
+    return { ...base, op: 'raise', metres: -clamp(centre - mean, 0, Math.min(5000, Math.abs(stepM))), wear: 0.25 }
   }
   if (mode === 'restore' || mode === 'level') {
-    return { ...base, op: 'level', metres: mode === 'restore' ? 0 : clamp(levelM, -MAX_METRES, MAX_METRES) }
+    return { ...base, op: 'level', metres: mode === 'restore' ? 0 : clamp(levelM, -MAX_METRES, MAX_METRES), wear: mode === 'restore' ? -1 : 1 }
   }
   const step = clamp(Math.abs(stepM), 0.5, 5000)
-  return { ...base, flow: true, op: 'raise', metres: mode === 'lower' ? -step : step }
+  if (mode === 'crater') return { ...base, flow: true, op: 'raise', metres: step }
+  return { ...base, op: 'raise', metres: mode === 'lower' ? -step : step, form: { rough: clamp(rough, 0, 1), hollow: mode === 'scarp' ? (left ? -1 : 1) : 0 } }
 }
 
 export const MAX_POINTS = 4_000
@@ -248,7 +255,12 @@ export function readStroke(v: unknown): Stroke | null {
   if (s.kind === 'height' && s.flow !== undefined && (s.flow !== true || s.op !== 'raise' || !s.profile || s.profile === 'smooth')) return null
   if (s.kind === 'height' && s.profile !== undefined && !['soft', 'ridge', 'smooth', 'crater'].includes(s.profile)) return null
   if (s.kind === 'height' && s.profile === 'crater' && s.op !== 'raise') return null
-  if (s.kind === 'height') return (s.op === 'raise' || s.op === 'level') && finite(s.metres) && Math.abs(s.metres) <= MAX_METRES ? { ...base, kind: 'height', op: s.op, metres: s.metres, ...(s.profile ? { profile: s.profile } : {}), ...(s.flow ? { flow: true as const } : {}) } : null
+  if (s.kind === 'height' && s.wear !== undefined && !(finite(s.wear) && Math.abs(s.wear) <= 1)) return null
+  if (s.kind === 'height' && s.form !== undefined) {
+    const { rough, hollow } = s.form ?? {}
+    if (s.op !== 'raise' || s.flow || (s.profile !== 'soft' && s.profile !== 'ridge') || !finite(rough) || rough < 0 || rough > 1 || !finite(hollow) || Math.abs(hollow) > 1) return null
+  }
+  if (s.kind === 'height') return (s.op === 'raise' || s.op === 'level') && finite(s.metres) && Math.abs(s.metres) <= MAX_METRES ? { ...base, kind: 'height', op: s.op, metres: s.metres, ...(s.profile ? { profile: s.profile } : {}), ...(s.flow ? { flow: true as const } : {}), ...(s.form ? { form: { rough: s.form.rough, hollow: s.form.hollow } } : {}), ...(s.wear ? { wear: s.wear } : {}) } : null
   return null
 }
 
@@ -275,6 +287,72 @@ function flowShare(d: number, blend: number, profile: Shape, x: number, y: numbe
   const variation = Math.sin(a + Math.sin(b)) * Math.cos(c) + 0.38 * Math.sin(2.3 * b + Math.cos(1.7 * c))
   const t = clamp((d + 0.10 * variation * d * (1 - d) - (1 - blend)) / blend, 0, 1)
   return (1 - t * t) ** (profile === 'ridge' ? 7 : profile === 'crater' ? 2.5 : 5.5)
+}
+// ---- landforms: many dabs that melt into one shape. The graphics card has the same sums in surveyDetail.ts.
+export type Dab = { /** Which way the brush went. */ way: Vec3; /** How far along, in brushes. */ along: number; /** Its height as a share. The ends of a long stroke run out. */ tall: number }
+const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
+const tallAt = (along: number, long: number) => 1 - 0.75 * smooth(long / 3) * (1 - smooth(Math.min(along, long - along) / 1.6))
+const lines = new WeakMap<number[], { dabs: Dab[]; angle: number }>()
+/** The dabs of a stroke. `angle` is the radius of its brush. */
+export function dabsOf(path: number[], angle: number): Dab[] {
+  const hit = lines.get(path)
+  if (hit && hit.dabs.length === path.length / 2 && hit.angle === angle) return hit.dabs
+  const { points } = strokeWay(path), along = [0]
+  for (let i = 1; i < points.length; i++) along.push(along[i - 1] + apart(points[i - 1], points[i]) / angle)
+  const dabs = points.map((p, i) => ({ way: heading(points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)], p), along: along[i], tall: tallAt(along[i], along[along.length - 1]) }))
+  lines.set(path, { dabs, angle })
+  return dabs
+}
+/** The way from a to b, level at p. */
+function heading(a: Vec3, b: Vec3, p: Vec3): Vec3 {
+  const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], up = dot(d, p)
+  const level = d.map((v, i) => v - up * p[i]) as Vec3, size = Math.hypot(...level)
+  return size > 1e-12 ? level.map((v) => v / size) as Vec3 : [0, 0, 0]
+}
+/** A line has about three dabs over each place, so it needs less of each than a single click does. */
+export const meltOf = (dabs: Dab[], profile?: Shape) => meltAt(dabs[dabs.length - 1].along, profile)
+const meltAt = (long: number, profile?: Shape) => 1 - (profile === 'ridge' ? 0.12 : 0.23) * Math.min(1, long)
+/** Each stroke has its own gullies. */
+export const seedOf = (path: number[]) => Math.abs(Math.round(path[0] * 7919 + path[1] * 104729)) % 4096
+function grain(x: number, y: number, seed: number) {
+  const i = Math.floor(x), j = Math.floor(y), ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10), u = ease(x - i), v = ease(y - j)
+  let sum = 0
+  for (let c = 0; c < 4; c++) {
+    let n = Math.imul(i + (c & 1), 1597334673) ^ Math.imul(j + (c >> 1), 3812015801) ^ Math.imul(seed, 2798796415)
+    n = Math.imul(n, 1597334673); n ^= n >>> 15
+    n = Math.imul(n, 2246822519); n ^= n >>> 13
+    sum += (c & 1 ? u : 1 - u) * (c & 2 ? v : 1 - v) * (n >>> 16)
+  }
+  return sum / 65535
+}
+/** Gullies and the crests between them. They run across the stroke, so down its slopes. `cell` hides what is too fine for the picture. */
+export function gullies(along: number, side: number, seed: number, cell: number) {
+  let sum = 0, weight = 0.55, size = 2.2
+  // They bend, and are deep in some places and shallow in others, or they would look like a comb.
+  const x = along + 0.24 * (grain(side * 2.3, along * 0.9, seed + 7) - 0.5) + 0.05 * (grain(side * 6.1, along * 3.7, seed + 8) - 0.5)
+  for (let i = 0; i < 5; i++) {
+    const show = clamp(0.5 / (size * Math.max(cell, 1e-6)) - 1, 0, 1)
+    if (!show) break
+    sum += (0.35 - Math.abs(2 * grain(x * size, side * size * 0.3 + i * 5.5, seed + i) - 1)) * weight * show
+    weight *= 0.5
+    size *= 2.13
+  }
+  return sum * (0.6 + 2 * grain(along * 1.3, side * 1.7 + 9, seed + 9))
+}
+/** One dab at a place `d` brushes away: its weight, and that times how far to the right the place is, and times the gullies there. */
+function formDab(d: number, right: number, ahead: number, dab: Dab, blend: number, ridge: boolean, rough: number, seed: number, cell: number): Vec3 {
+  const t = clamp((d - (1 - blend)) / blend, 0, 1)
+  if (t >= 1) return [0, 0, 0]
+  const q = (Math.sqrt(t * t + 0.01) - 0.1) / 0.90499
+  const g = dab.tall * (ridge ? (1 - q) ** 2.3 : (1 - t * t) ** 3), w = g ** 4
+  return [w, w * right, rough && w > 1e-14 ? w * gullies(dab.along + ahead, right, seed, cell) : 0]
+}
+/** The height of a landform, as a share of what was asked for, from the sums of its dabs. */
+export function formHeight([w, right, cut]: Vec3, { rough, hollow }: Form, melt: number) {
+  if (w <= 1e-14) return 0
+  const raw = melt * w ** 0.25, p = melt < 1 ? raw / ((1 + raw ** 16) / 2) ** 0.0625 : raw
+  const beside = smooth(((right / w) * Math.sign(hollow)) / 0.75)
+  return p * (1 - 2.2 * Math.abs(hollow) * beside) + rough * 0.32 * (cut / w) * 4 * p * Math.max(0, 1 - p)
 }
 // Apply the rim once, after combining the entire stroke.
 const crater = (f: number) => f * (1.8 - 2.8 * f)
@@ -337,14 +415,24 @@ export function strokeWay(path: number[]): Way {
 export const apart = (a: Vec3, b: Vec3) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2))
 
 /** What the strokes make of one point, worked out exactly and not from the painted layers. */
-export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { biome: BiomeId | null; metres: number } {
+export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { biome: BiomeId | null; metres: number; worn: number } {
   const p = groundKm(at, 1)
-  let biome: BiomeId | null = null, metres = 0
+  let biome: BiomeId | null = null, metres = 0, worn = 0
   for (const s of strokes) {
     const angle = Math.min(s.radiusKm / radiusKm, Math.PI), { points, middle, reach } = strokeWay(s.path)
     if (apart(p, middle) > reach + angle) continue
     let f = 0
-    if (s.kind === 'height' && s.flow) {
+    if (s.kind === 'height' && s.form) {
+      const sum: Vec3 = [0, 0, 0], dabs = dabsOf(s.path, angle), seed = seedOf(s.path)
+      points.forEach((q, i) => {
+        const d = apart(p, q) / angle
+        if (d >= 1) return
+        const off: Vec3 = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], { way } = dabs[i]
+        formDab(d, dot(off, cross(way, q)) / angle, dot(off, way) / angle, dabs[i], Math.max(0.15, s.blend ?? 1), s.profile === 'ridge', s.form!.rough, seed, 0).forEach((v, k) => { sum[k] += v })
+      })
+      metres = clamp(metres + s.metres * formHeight(sum, s.form, meltOf(dabs, s.profile)), -MAX_METRES, MAX_METRES)
+      continue
+    } else if (s.kind === 'height' && s.flow) {
       for (const q of points) {
         const share = flowShare(apart(p, q) / angle, Math.max(0.15, s.blend ?? 1), s.profile!, ...p, angle)
         f += (1 - f) * share
@@ -370,9 +458,11 @@ export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { bio
     if (f <= 0) continue
     if (s.kind === 'height' && s.profile === 'crater') f = crater(f)
     metres = clamp(s.op === 'raise' ? metres + s.metres * f : metres + (s.metres - metres) * f, -MAX_METRES, MAX_METRES)
+    if (s.wear) worn = wearOff(worn, s.wear, f)
   }
-  return { biome, metres }
+  return { biome, metres, worn }
 }
+const wearOff = (worn: number, wear: number, f: number) => (wear > 0 ? worn + (1 - worn) * wear * f : worn * (1 + wear * f))
 /** Where on the way from a to b the nearest point to p is, from 0 to 1. */
 function alongLine(p: Vec3, a: Vec3, b: Vec3) {
   const way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as Vec3, long = dot(way, way)
@@ -428,14 +518,14 @@ const STILL = [0, 0]
 const LIQUID = BIOME_IDS.map(isLiquid)
 const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].color.slice(i, i + 2), 16)))
 
-export type Cells = { rgba: Uint8Array<ArrayBuffer>; kinds: Uint8Array<ArrayBuffer>; shift: Uint8Array<ArrayBuffer>; metres: Float32Array<ArrayBuffer>; half: Uint16Array<ArrayBuffer> }
+export type Cells = { rgba: Uint8Array<ArrayBuffer>; kinds: Uint8Array<ArrayBuffer>; shift: Uint8Array<ArrayBuffer>; metres: Float32Array<ArrayBuffer>; worn: Uint8Array<ArrayBuffer>; half: Uint16Array<ArrayBuffer> }
 
 /** What a stroke changed, so that it can be taken back without painting everything again. */
-type OpenPatch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[]; shift: number[] }
+type OpenPatch = { cells: number[]; rgba: number[]; kinds: number[]; metres: number[]; worn: number[]; shift: number[] }
 export type Patch = { [K in keyof OpenPatch]: ArrayLike<number> }
 export type KeptPatch = { id: string; patch: Patch }
 /** The same patch in a sixth of the space. */
-export const compact = ({ cells, rgba, kinds, metres, shift }: Patch): Patch => ({ cells: Uint32Array.from(cells), rgba: Uint8Array.from(rgba), kinds: Uint8Array.from(kinds), metres: Float32Array.from(metres), shift: Uint8Array.from(shift) })
+export const compact = ({ cells, rgba, kinds, metres, worn, shift }: Patch): Patch => ({ cells: Uint32Array.from(cells), rgba: Uint8Array.from(rgba), kinds: Uint8Array.from(kinds), metres: Float32Array.from(metres), worn: Uint8Array.from(worn), shift: Uint8Array.from(shift) })
 
 /**
  * The painted layers of one world. Row 0 is the south pole, and longitude 0 at OM-5 is in the middle.
@@ -452,15 +542,25 @@ export class SurveyRaster {
    */
   readonly shift: Cells['shift']
   readonly metres: Cells['metres']
-  /** `metres` in the form the graphics card takes. */
+  /**
+   * How much of the map's own relief was taken away, up to 255. That relief is only known to the graphics card, which
+   * works it out from the picture of the ground, so what the brushes do to it is kept as a share.
+   */
+  readonly worn: Cells['worn']
+  /** `metres` and `worn` for each cell, in the form the graphics card takes. */
   readonly half: Cells['half']
   private readonly cosLon: Float64Array
   private readonly sinLon: Float64Array
   private brush: Brush | null = null
-  private patch: OpenPatch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
+  private patch: OpenPatch = { cells: [], rgba: [], kinds: [], metres: [], worn: [], shift: [] }
   /** Where each cell is in `patch`, counted from 1, or 0 for one that this stroke has not touched. */
   private readonly slot: Int32Array
   private reach: number[] = []
+  /** The other two sums of a landform. See `formDab`. */
+  private sums: number[] = []
+  private along = 0
+  private seed = 0
+  private melt = 1
   /** How far each touched cell's new colour is moved, and where the edge of the paint wanders there. */
   private moved: number[] = []
   /** How far each touched cell is above or below the stroke. See `holds`. */
@@ -478,12 +578,13 @@ export class SurveyRaster {
     this.shift = cells?.shift ?? new Uint8Array(n * 4)
     this.metres = cells?.metres ?? new Float32Array(n)
     this.slot = new Int32Array(n)
-    this.half = cells?.half ?? new Uint16Array(n)
+    this.worn = cells?.worn ?? new Uint8Array(n)
+    this.half = cells?.half ?? new Uint16Array(n * 2)
     this.cosLon = Float64Array.from({ length: width }, (_, i) => Math.cos(((i + 0.5) / width) * Math.PI * 2))
     this.sinLon = Float64Array.from({ length: width }, (_, i) => Math.sin(((i + 0.5) / width) * Math.PI * 2))
   }
 
-  get cells(): Cells { const { rgba, kinds, shift, metres, half } = this; return { rgba, kinds, shift, metres, half } }
+  get cells(): Cells { const { rgba, kinds, shift, metres, worn, half } = this; return { rgba, kinds, shift, metres, worn, half } }
   /** The same picture, to paint on without changing this one. */
   copy() {
     const r = new SurveyRaster(this.radiusKm, this.width)
@@ -491,8 +592,8 @@ export class SurveyRaster {
     return r
   }
   /** Becomes the same picture as another one of its size. */
-  take({ rgba, kinds, shift, metres, half }: Cells) {
-    this.rgba.set(rgba); this.kinds.set(kinds); this.metres.set(metres); this.half.set(half); this.shift.set(shift)
+  take({ rgba, kinds, shift, metres, worn, half }: Cells) {
+    this.rgba.set(rgba); this.kinds.set(kinds); this.metres.set(metres); this.worn.set(worn); this.half.set(half); this.shift.set(shift)
   }
   /** Ground covered by one cell at the equator. */
   get cellKm() { return (2 * Math.PI * this.radiusKm) / this.width }
@@ -504,24 +605,40 @@ export class SurveyRaster {
   biomeAt(p: LatLon): BiomeId | null { return BIOME_IDS[this.kinds[this.cellAt(p)] - 1] ?? null }
   metresAt(p: LatLon) { return this.metres[this.cellAt(p)] }
 
+  /** The share of the map's own relief that is left. */
+  reliefAt(p: LatLon) { return 1 - this.worn[this.cellAt(p)] / 255 }
+
   begin(brush: Brush) {
     this.brush = brush
     this.forget()
-    this.patch = { cells: [], rgba: [], kinds: [], metres: [], shift: [] }
+    this.patch = { cells: [], rgba: [], kinds: [], metres: [], worn: [], shift: [] }
     this.reach = []
+    this.sums = []
+    this.along = 0
+    this.melt = 1
     this.moved = []
     this.climbs = []
     this.last = null
   }
   private forget() { for (const cell of this.patch.cells) this.slot[cell] = 0 }
   /** Carries the stroke on to a point, along the shortest way over the ground. See `land` of Stroke. */
-  extend(p: LatLon, land?: number) {
+  extend(p: LatLon, land?: number, dab?: Dab) {
     if (!this.brush) return
+    if (this.brush.kind === 'height' && this.brush.form) {
+      if (!this.last) this.seed = seedOf([p.lat, p.lon])
+      if (!dab) {
+        const to = groundKm(p, 1), from = this.last ? groundKm(this.last, 1) : to
+        this.along += (apart(from, to) * this.radiusKm) / this.brush.radiusKm
+        // Where the stroke will end is not known yet. It is painted again once it is.
+        dab = { way: heading(from, to, to), along: this.along, tall: 1 - 0.75 * (1 - smooth(this.along / 1.6)) }
+        this.melt = meltAt(this.along, this.brush.profile)
+      }
+    }
     const real = Math.min(this.brush.radiusKm / this.radiusKm, Math.PI)
     // A brush thinner than a cell would fall between them. It is drawn a cell wide and fainter instead.
     const angle = Math.max(real, (Math.PI * 2 * 0.75) / this.width)
     this.strength = real / angle
-    this.sweep(this.brush.kind === 'height' && this.brush.flow ? p : this.last ?? p, p, angle, land === undefined ? undefined : [this.last ? this.lastLand : land, land])
+    this.sweep(this.brush.kind === 'height' && (this.brush.flow || this.brush.form) ? p : this.last ?? p, p, angle, land === undefined ? undefined : [this.last ? this.lastLand : land, land], dab)
     this.last = p
     this.lastLand = land ?? 0
   }
@@ -536,24 +653,31 @@ export class SurveyRaster {
     return this.end()
   }
   /** Goes on to point number `i` of a finished stroke. */
-  extendTo(s: Stroke, i: number) { this.extend({ lat: s.path[i * 2], lon: s.path[i * 2 + 1] }, s.kind === 'biome' ? s.land?.[i] : undefined) }
-  revert({ cells, rgba, kinds, metres, shift }: Patch) {
+  extendTo(s: Stroke, i: number) {
+    const dabs = s.kind === 'height' && s.form ? dabsOf(s.path, Math.min(s.radiusKm / this.radiusKm, Math.PI)) : undefined
+    if (dabs) this.melt = meltOf(dabs, (s as { profile?: Shape }).profile)
+    this.extend({ lat: s.path[i * 2], lon: s.path[i * 2 + 1] }, s.kind === 'biome' ? s.land?.[i] : undefined, dabs?.[i])
+  }
+  revert({ cells, rgba, kinds, metres, worn, shift }: Patch) {
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i]
       for (let k = 0; k < 4; k++) this.rgba[cell * 4 + k] = rgba[i * 4 + k]
       this.kinds[cell] = kinds[i]
       for (let k = 0; k < 4; k++) this.shift[cell * 4 + k] = shift[i * 4 + k]
-      this.setMetres(cell, metres[i])
+      this.setMetres(cell, metres[i], worn[i])
     }
   }
 
-  private setMetres(cell: number, v: number) {
+  private setMetres(cell: number, v: number, worn: number) {
     this.metres[cell] = clamp(v, -MAX_METRES, MAX_METRES)
-    this.half[cell] = DataUtils.toHalfFloat(this.metres[cell])
+    this.half[cell * 2] = DataUtils.toHalfFloat(this.metres[cell])
+    if (worn === this.worn[cell]) return
+    this.worn[cell] = worn
+    this.half[cell * 2 + 1] = DataUtils.toHalfFloat(this.worn[cell] / 255)
   }
 
   /** Touches everything within `angle` of the shortest way from `a` to `b`. */
-  private sweep(a: LatLon, b: LatLon, angle: number, land?: [number, number]) {
+  private sweep(a: LatLon, b: LatLon, angle: number, land?: [number, number], dab?: Dab) {
     const { width: w, height: h } = this
     const brush = this.brush!
     const { blend } = brush
@@ -587,6 +711,8 @@ export class SurveyRaster {
     const afterA = cross(side, A), beforeB = cross(B, side)
     const settle = land && brush.kind === 'biome' && settleOf(brush.biome).way ? settleOf(brush.biome) : null
     const shows = landShows((angle * this.strength * this.radiusKm) / this.cellKm)
+    // Raster x and y point opposite the axes used by groundKm.
+    const way: Vec3 = dab ? [-dab.way[0], -dab.way[1], dab.way[2]] : [0, 0, 0], right = cross(way, A), cell = this.cellKm / this.radiusKm / angle
     for (const [row, [first, last]] of spans) {
       const lat = ((row + 0.5) / h - 0.5) * Math.PI, z = Math.sin(lat), flat = Math.cos(lat)
       for (let i = first; i <= Math.min(last, first + w - 1); i++) {
@@ -601,6 +727,11 @@ export class SurveyRaster {
           continue
         }
         if (brush.kind !== 'height') continue
+        if (brush.form && dab) {
+          const off: Vec3 = [p[0] - A[0], p[1] - A[1], p[2] - A[2]]
+          this.mould(row * w + col, formDab(d, dot(off, right) / angle, dot(off, way) / angle, dab, Math.max(0.15, blend ?? 1), brush.profile === 'ridge', brush.form.rough, this.seed, cell), brush.form, brush.metres)
+          continue
+        }
         // Raster x and y point opposite the axes used by groundKm.
         const share = brush.flow
           ? flowShare(d, Math.max(0.15, blend ?? 1), brush.profile!, -p[0], -p[1], p[2], angle * this.strength)
@@ -630,9 +761,20 @@ export class SurveyRaster {
       patch.shift.push(shift[c], shift[c + 1], shift[c + 2], shift[c + 3])
       patch.kinds.push(this.kinds[cell])
       patch.metres.push(this.metres[cell])
+      patch.worn.push(this.worn[cell])
       this.reach.push(reach)
     }
     return slot
+  }
+  /** Adds a dab to a landform. */
+  private mould(cell: number, by: Vec3, form: Form, metres: number) {
+    if (!by[0]) return
+    const slot = this.keep(cell, 0), { sums, reach, patch } = this
+    while (sums.length <= slot * 2 + 1) sums.push(0)
+    reach[slot] += by[0]
+    sums[slot * 2] += by[1]
+    sums[slot * 2 + 1] += by[2]
+    this.setMetres(cell, patch.metres[slot] + metres * this.strength * formHeight([reach[slot], sums[slot * 2], sums[slot * 2 + 1]], form, this.melt), this.worn[cell])
   }
   /** Combine coverage against the original cell so the stroke stays bounded. */
   private touch(cell: number, f: number) {
@@ -646,7 +788,8 @@ export class SurveyRaster {
     if (brush!.kind === 'height') {
       if (brush!.profile === 'crater') f = crater(f / this.strength) * this.strength
       const was = patch.metres[slot]
-      this.setMetres(cell, brush!.op === 'raise' ? was + brush!.metres * f : was + (brush!.metres - was) * f)
+      const worn = brush!.wear ? Math.round(255 * wearOff(patch.worn[slot] / 255, brush!.wear, f)) : this.worn[cell]
+      this.setMetres(cell, brush!.op === 'raise' ? was + brush!.metres * f : was + (brush!.metres - was) * f, worn)
     }
   }
   /** `inside` is how far a cell is inside the edge, in shares of the brush. */

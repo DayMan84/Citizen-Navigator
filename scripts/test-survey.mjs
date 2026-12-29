@@ -212,21 +212,61 @@ test('a tight sculpt bend blends both shoulders without a sharp fold', () => {
   }
   const stroke = { ...m.terrainBrush('raise', 500, 0, 50, 1), path, at: 1, id: id() }
   const old = { ...stroke }
-  delete old.flow
+  delete old.form
   const sample = (s, lon, lat = 0) => m.surveyAt([s], { lat, lon }, 1000).metres
   // Compare the jump between left and right slopes at the old nearest-segment seam.
   const crease = s => Math.abs(sample(s, -0.01) + sample(s, 0.01) - 2 * sample(s, 0))
   assert.ok(crease(stroke) < 0.05 * crease(old))
   assert.deepEqual(m.readStroke(stroke), stroke)
-  assert.equal(m.readStroke({ ...stroke, flow: 'yes' }), null)
+  for (const bad of [{ flow: 'yes' }, { flow: true }, { form: { rough: 2, hollow: 0 } }, { form: { rough: 0 } }, { form: {} }, { form: null }, { wear: 3 }, { profile: 'crater' }, { op: 'level' }]) assert.equal(m.readStroke({ ...stroke, ...bad }), null)
   const raster = new m.SurveyRaster(1000, 1024)
   raster.apply(stroke)
   for (let k = -10; k <= 10; k++) {
     const lon = (k + 0.5) * 360 / 1024, lat = 0.5 * 360 / 1024
     const h = sample(stroke, lon, lat)
-    assert.ok(h >= 0 && h <= 500)
-    close(raster.metresAt({ lat, lon }), h, 0.001)
+    assert.ok(h >= -60 && h <= 580, `${h}`)
+    // The cells leave out gullies that are too fine for them.
+    close(raster.metresAt({ lat, lon }), h, 60)
   }
+})
+
+test('a landform is soft all round, runs out at its ends, and can sink on one side', () => {
+  const path = [0, -8]
+  for (const p of m.sculptPoints({ lat: 0, lon: -8 }, { lat: 0, lon: 8 }, 0.18 * 0.05, 4000, true)) path.push(p.lat, p.lon)
+  const made = (mode, rough, left) => ({ ...m.terrainBrush(mode, 1000, 0, 50, 1, undefined, rough, left), path, at: 1, id: id() })
+  const at = (s, lat, lon = 0) => m.surveyAt([s], { lat, lon }, 1000).metres
+  const plain = made('raise', 0)
+  close(at(plain, 0), 1000, 30)
+  assert.ok(at(plain, 0.7) < 950 && at(plain, 1.4) < 600 && at(plain, 2.8) < 5, 'no flat top, and no edge')
+  assert.ok(at(plain, 0, -8) < 400 && at(plain, 0, 8) < 400)
+  close(at(plain, 1), at(plain, -1), 1)
+  // Drawn to the east, so the right is south.
+  const right = made('scarp', 0), left = made('scarp', 0, true)
+  assert.ok(at(right, -1.5) < -100 && at(right, 1.4) > 200)
+  close(at(left, 1.5), at(right, -1.5), 2)
+  const cut = made('raise', 1), along = Array.from({ length: 60 }, (_, i) => at(cut, 1.2, i / 20) - at(plain, 1.2, i / 20))
+  assert.ok(Math.max(...along) - Math.min(...along) > 150, 'gullies')
+  assert.equal(at({ ...cut, id: id() }, 1.2, 1), at(cut, 1.2, 1), 'the same every time')
+  // A click has its whole height, and painting in steps ends in the same place as painting at once.
+  close(at({ ...plain, path: [0, 0] }, 0), 1000, 1e-6)
+})
+
+test('levelling wears down the relief of the map, restoring brings it back, and older strokes leave it alone', () => {
+  const r = new m.SurveyRaster(1000), here = { lat: 5, lon: 5 }
+  const go = (mode) => ({ ...m.terrainBrush(mode, 200, 0, 90, 0.5), path: [5, 5], at: 1, id: id() })
+  const { wear: _, ...old } = go('flatten')
+  r.apply(old)
+  assert.equal(r.reliefAt(here), 1)
+  const level = go('flatten'), patch = r.apply(level)
+  close(r.reliefAt(here), 0, 0.01)
+  close(m.surveyAt([old, level], here, 1000).worn, 1, 0.01)
+  r.apply(go('restore'))
+  close(r.reliefAt(here), 1, 0.01)
+  const again = new m.SurveyRaster(1000)
+  again.revert(again.apply(level))
+  assert.ok(again.worn.every((v) => !v) && again.half.every((v) => !v))
+  assert.ok(patch.worn.every((v) => v === 0), 'what was there before')
+  assert.ok(new m.SurveyRaster(1000).apply(go('raise')).cells.length > 100)
 })
 
 test('painted cells hold one biome each, with a rough edge that is the same every time', () => {

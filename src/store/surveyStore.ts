@@ -54,6 +54,10 @@ type State = {
   varyLight: number
   varySize: number
   heightBlend: number
+  /** How deep the gullies of new landforms are, from 0 to 1. */
+  rough: number
+  /** The hollow of an escarpment is on the left of the way it is drawn. */
+  hollowLeft: boolean
   levelBlend: number
   objectKind: ObjectKind
   /** What a new object of each kind is like: metres, and degrees clockwise from north. */
@@ -62,7 +66,7 @@ type State = {
   chosen: string | null
   /** Draw the edits on the globe and the flight card. */
   shown: boolean
-  /** Shade hills and roughness that the app makes up. Without it, light and shadow come only from the heights that were set. */
+  /** Shade fine roughness that the app makes up. The map's own relief and the heights that were set show without it. */
   bumps: boolean
   strokes: Strokes
   objects: Record<string, SurveyObject[]>
@@ -90,7 +94,7 @@ const old = readOld()
 
 export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
-  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'contours', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, levelBlend: 0.65,
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'relief', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, rough: 0.35, hollowLeft: false, levelBlend: 0.65,
   objectKind: 'building',
   sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, drawing: {}, shown: old.shown !== false, bumps: old.bumps === true, strokes: {}, objects: {}, shared: {},
 }))
@@ -146,7 +150,7 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
     raster, patches: [],
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     shift: texture(raster.shift, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
-    relief: texture(raster.half, raster, THREE.RedFormat, THREE.HalfFloatType, false),
+    relief: texture(raster.half, raster, THREE.RGFormat, THREE.HalfFloatType, false),
   }
   layers.set(bodyId, layer)
   // The sharp view of nearby ground does not need these layers, so the painting can be seen and added to in the meantime.
@@ -342,7 +346,7 @@ export function brushNow(at?: LatLon): Brush | null {
   const blend = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend
   const id = get().bodyId
   const worldKm = id && getBody(id)?.radiusKm
-  return terrainBrush(heightMode, metres, levelM, radiusKm, blend, at && id && worldKm ? { at, worldKm, strokes: drawnOn(id).strokes } : undefined)
+  return terrainBrush(heightMode, metres, levelM, radiusKm, blend, at && id && worldKm ? { at, worldKm, strokes: drawnOn(id).strokes } : undefined, get().rough, get().hollowLeft)
 }
 
 // Smooth and erode need a fresh target at each dab. Keep them as ordinary strokes
@@ -378,7 +382,7 @@ export function startStroke(at: LatLon) {
 function dab(layer: Layer, trail: Trail, at: LatLon, brush: Brush) {
   trail.last = at
   // Flat ground may lead to a peak later in the same drag.
-  if (brush.kind !== 'height' || (brush.op === 'raise' && !brush.metres)) return
+  if (brush.kind !== 'height' || (brush.op === 'raise' && !brush.metres && !brush.wear)) return
   const stroke: Stroke = { ...brush, id: crypto.randomUUID(), at: Date.now(), path: [round(at.lat), round(at.lon)] }
   keepPatch(layer, stroke.id, layer.raster.apply(stroke))
   trail.batch.push(stroke)
@@ -409,7 +413,6 @@ export function moveStroke(at: LatLon, finishing = false) {
         const { middle, reach } = strokeWay(s.path)
         return apart(centre, middle) <= reach + (s.radiusKm + brush.radiusKm) / worldKm
       })
-      if (!nearby.length) { trail.last = point; continue }
       const next = terrainBrush(trail.mode, trail.step, 0, brush.radiusKm, brush.blend ?? 1,
         { at: point, strokes: nearby, worldKm })
       dab(layer, trail, point, next)
@@ -418,7 +421,7 @@ export function moveStroke(at: LatLon, finishing = false) {
     return
   }
   const n = live.path.length
-  if (n && brush.kind === 'height' && brush.flow) {
+  if (n && brush.kind === 'height' && (brush.flow || brush.form)) {
     const [lat, lon] = live.path.slice(-2)
     live.endpoint = finishing ? undefined : p
     const spacing = brush.radiusKm * 0.18 / layer.raster.radiusKm
@@ -457,8 +460,15 @@ export function endStroke() {
     if (trail.batch.length) addStroke(bodyId, trail.batch[0], trail.batch)
     return settle(bodyId)
   }
-  const patch = layer.raster.end()
-  keepPatch(layer, addStroke(bodyId, { ...brush, id: crypto.randomUUID(), at: Date.now(), path, ...(land ? { land } : {}) } as Stroke), patch)
+  let patch = layer.raster.end()
+  const stroke = { ...brush, id: crypto.randomUUID(), at: Date.now(), path, ...(land ? { land } : {}) } as Stroke
+  if (stroke.kind === 'height' && stroke.form) {
+    // Only now is it known where it ends.
+    layer.raster.revert(patch)
+    patch = layer.raster.apply(stroke)
+    refresh(layer, 'height')
+  }
+  keepPatch(layer, addStroke(bodyId, stroke), patch)
   settle(bodyId)
 }
 function keepPatch(layer: Layer, id: string, patch: Patch) {

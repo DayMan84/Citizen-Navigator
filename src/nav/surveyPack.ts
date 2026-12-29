@@ -12,11 +12,11 @@ export type Painted = { strokes: Stroke[]; objects: SurveyObject[]; /** Made wit
  * Goes up with every new tool or biome. A map says which one it needs, so that an older copy of the app can tell the
  * player to update. 1 has the first eight biomes and plain terrain brushes, and does not say so. 2 adds the other
  * biomes, shaped terrain brushes and varied colours. 3 adds paint that follows the terrain, which older copies draw
- * right over the ridges.
+ * right over the ridges. 4 adds landforms, and brushes that work on the map's own relief.
  */
-export const FORMAT = 3
+export const FORMAT = 4
 const FIRST_BIOMES = ['water', 'swamp', 'forest', 'grass', 'desert', 'rock', 'tundra', 'snow']
-const needs = (s: Stroke) => (s.kind === 'height' ? (s.profile ? 2 : 1) : s.land ? 3 : s.vary || (s.biome && !FIRST_BIOMES.includes(s.biome)) ? 2 : 1)
+const needs = (s: Stroke) => (s.kind === 'height' ? (s.form || s.wear ? 4 : s.profile ? 2 : 1) : s.land ? 3 : s.vary || (s.biome && !FIRST_BIOMES.includes(s.biome)) ? 2 : 1)
 
 const UNPACKED_MAX = 12_000_000
 export const ITEMS_MAX = 20_000
@@ -30,8 +30,8 @@ export function workOf(strokes: Stroke[], radiusKm: number, width = 2048) {
   let cells = 0
   for (const s of strokes) {
     const { path, radiusKm: r } = s
-    // Varied colours are worked out for each cell.
-    const effort = s.kind === 'biome' && s.vary ? 2 : 1
+    // Varied colours and gullies are worked out for each cell.
+    const effort = s.kind === 'height' ? (s.form ? 3 : 1) : s.vary ? 2 : 1
     const angle = Math.min(Math.PI, Math.max(r / radiusKm, 5 / width))
     for (let i = 0; i < path.length; i += 2) {
       const at = { lat: path[i], lon: path[i + 1] }, from = i ? { lat: path[i - 2], lon: path[i - 1] } : at

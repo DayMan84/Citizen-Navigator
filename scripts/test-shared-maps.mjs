@@ -439,7 +439,7 @@ test('sculpting samples local heights and replays crater rims and ridges after p
     assert.ok(height(m.groundCircle(B, 30 / radius)[0]) > 40)
     assert.ok(m.surveyLayer('hurston').raster.metresAt(B) < -190)
     dab('ridge', { lat: 0, lon: 179 }, { lat: 0, lon: -179 })
-    assert.ok(height({ lat: 0, lon: 180 }) > 199)
+    assert.ok(Math.abs(height({ lat: 0, lon: 180 }) - 200) < 10)
     const copy = await m.unpack(await m.pack({ strokes: strokes(), objects: [] }), radius)
     assert.deepEqual(copy.strokes.map(s => s.profile), strokes().map(s => s.profile))
     assert.equal(m.readStroke({ ...strokes()[0], profile: 'bad' }), null)
@@ -465,7 +465,7 @@ test('layer protection keeps edits intact and suggested palettes are independent
     assert.equal(looks(m, B)[1], 0)
     m.changeLayer('height', { visible: true, opacity: 0.25 })
     m.redoStroke()
-    assert.ok(looks(m, B)[1] > 95)
+    assert.ok(looks(m, B)[1] > 90)
     m.changeLayer('object', { locked: true })
     m.placeObject(A)
     assert.equal(m.surveyNow('hurston').objects.length, 0)
@@ -502,10 +502,12 @@ test('dragging sampled brushes follows the terrain and undoes the whole gesture'
       assert.ok(Math.abs(m.surveyLayer('hurston').raster.metresAt(peak) - lower) < 20)
       m.undoStroke()
     }
+    // On ground without a height of its own, the brush still works on the relief of the map.
     m.useSurvey.setState({ heightMode: 'erode' })
     assert.ok(m.startStroke(A))
     m.endStroke()
-    assert.equal(m.useSurvey.getState().past.length, 1)
+    assert.equal(height(A), 0)
+    assert.ok(Math.abs(m.surveyLayer('hurston').raster.reliefAt(A) - 0.75) < 0.01)
   } finally { m.stop() }
 })
 

@@ -47,7 +47,7 @@ vec4 noiseSlope(vec3 p) {
 export const SURVEY_GLSL = /* glsl */ `
 uniform float uHeightAlpha;
 uniform float uBiomeAlpha;
-/** 1 for bumps that the app makes up, 0 to shade only the heights that were set. */
+/** 1 for fine bumps that the app makes up, 0 for only the relief of the map and the heights that were set. */
 uniform float uBumps;
 uniform sampler2D uPaint;
 uniform sampler2D uShift;
@@ -82,10 +82,10 @@ vec2 surveyLie(vec3 dir, vec3 slope) {
 }
 float surveyRough(float rise) { return smoothstep(15.0, 900.0, abs(rise)) * uHeightAlpha * uBumps; }
 /** What the player painted here: the ground itself, how much of it there is, and its relief to the east and north. */
-struct Painted { vec3 color; float cover; vec2 slope; float shallow; };
+struct Painted { vec3 color; float cover; vec2 slope; float shallow; float wet; };
 /** bare is the untouched ground, as light. dir is the direction of the place, in the frame of groundKm in nav/survey.ts. */
 Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2 steep, vec4 stone) {
-  Painted p = Painted(bare, 0.0, vec2(0.0), 0.0);
+  Painted p = Painted(bare, 0.0, vec2(0.0), 0.0, 0.0);
   float lod = max(log2(max(footprint, 1e-9) * float(textureSize(uPaint, 0).x) / 6.2831853), 0.0);
   float fine = surveyFine(at);
   // The coarse layers have cells of kilometres. Shaken a little, their edges look like ground and not like steps.
@@ -108,6 +108,7 @@ Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2
   Ground g = groundMade(plain.rgb / plain.a, clamp((soft.rg * 2.0 - soft.a) / soft.a, -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
   p.color = g.color;
   p.cover = paint.a * uBiomeAlpha;
+  p.wet = p.cover * wet;
   p.slope = surveyLie(dir, g.slope) * uBumps;
   return p;
 }
@@ -119,11 +120,15 @@ float surveyRise(vec2 uv, vec2 at) {
   float rise = textureLod(uHeights, uv, 0.0).r, fine = surveyFine(at);
   return (fine > 0.0 ? mix(rise, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).r, fine) : rise);
 }
-/** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
-vec2 surveySteep(vec2 rise, float metres) {
-  rise *= clamp(8.0 * sqrt(metres / 3000.0), 1.0, 8.0) / (2.0 * metres);
-  return rise * inversesqrt(1.0 + 3.0 * dot(rise, rise));
+/** How much of the map's own relief is left. */
+float surveyKept(vec2 uv, vec2 at) {
+  float worn = textureLod(uHeights, uv, 0.0).g, fine = surveyFine(at);
+  return 1.0 - uHeightAlpha * (fine > 0.0 ? mix(worn, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).g, fine) : worn);
 }
+/** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
+float surveyTall(float metres) { return clamp(8.0 * sqrt(metres / 3000.0), 1.0, 8.0); }
+/** Keeps the steepest sides from going all black or white. */
+vec2 surveyBend(vec2 rise) { return rise * inversesqrt(1.0 + 3.0 * dot(rise, rise)); }
 // Blend the centre gradient with wider diagonal differences. This filters
 // lighting across old stroke joins without moving the measured contour lines.
 vec2 terrainGradient(sampler2D field, vec2 mid, vec2 d) {
@@ -136,37 +141,50 @@ vec2 terrainGradient(sampler2D field, vec2 mid, vec2 d) {
   float second = textureLod(field, mid + b, 0.0).r - textureLod(field, mid - b, 0.0).r;
   return mix(axial, vec2(first + second, first - second) / 3.5, 0.62);
 }
-/** Rise to the east and north made by the survey. */
-vec2 surveySlope(vec2 uv, vec2 at, float ring, float footprint) {
+/**
+ * Rise to the east and north made by the survey, in metres for each metre. The relief of the map is added to it before
+ * it goes through surveyBend, so that both are one ground in one light. z is how much to exaggerate it.
+ */
+vec3 surveyClimb(vec2 uv, vec2 at, float ring, float footprint) {
   float fine = surveyFine(at);
-  vec2 slope = vec2(0.0);
+  vec3 slope = vec3(0.0);
   if (fine < 1.0) {
     float cells = float(textureSize(uHeights, 0).x);
     float step = max(1.0, footprint * cells / 6.2831853);
     vec2 d = vec2(step / cells / max(ring, 0.05), step * 2.0 / cells);
-    slope = surveySteep(terrainGradient(uHeights, uv, d), step * uCell);
+    slope = vec3(terrainGradient(uHeights, uv, d) / (2.0 * step * uCell), surveyTall(step * uCell));
   }
   if (fine > 0.0) {
     float cells = float(textureSize(uFineHeights, 0).x);
     float step = max(1.0, footprint * cells / (2.0 * uFine.x));
     vec2 mid = at * 0.5 + 0.5;
     float d = step / cells;
-    slope = mix(slope, surveySteep(terrainGradient(uFineHeights, mid, vec2(d)), step * uFine.y), fine);
+    slope = mix(slope, vec3(terrainGradient(uFineHeights, mid, vec2(d)) / (2.0 * step * uFine.y), surveyTall(step * uFine.y)), fine);
   }
   return slope;
 }
+/** How far a place stands out from the ground around it, from -1 in a hollow to 1 on a crest. */
+float surveyStands(vec2 uv, vec2 at, float ring, float footprint) {
+  float world = uCell * float(textureSize(uHeights, 0).x) / 6.2831853, reach = max(footprint * 22.0, 3.0 * (surveyFine(at) > 0.0 ? uFine.y : uCell) / world);
+  vec2 far = reach * vec2(0.15915494 / max(ring, 0.05), 0.31830989), near = uFine.x > 0.0 ? vec2(reach / uFine.x) : vec2(0.0);
+  float around = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float turn = float(i) * 0.78539816;
+    vec2 way = vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? 1.0 : 0.6);
+    around += surveyRise(uv + way * far, at + way * near);
+  }
+  float up = (surveyRise(uv, at) - around / 8.0) * surveyTall(reach * world * 0.1) * 5.0 / (reach * world);
+  return up / (1.0 + abs(up));
+}
 /**
  * Ground in light from the north-west. rise is its slope to the east and north, and most how strong the light is.
- * Alone, the heights that were set get more of it, and bright ground keeps some room so that snow shows its slopes.
+ * A side along the light would not show, so a weaker light from the north-east and the dark of steep sides help there.
  */
 vec3 surveyLit(vec3 color, vec2 rise, float most) {
-  float lit = dot(rise, vec2(0.75, -0.66)) * mix(2.0, 1.0, uBumps);
-  color *= clamp(1.0 + most * lit / (1.0 + abs(lit)), 0.3, 1.8);
+  float lit = dot(rise, vec2(0.75, -0.66)) * mix(2.6, 1.8, uBumps), side = dot(rise, vec2(-0.66, -0.75));
+  lit += 0.5 * max(side, 0.0) - 0.9 * max(-side, 0.0);
+  color *= clamp(1.0 + most * lit / (1.0 + abs(lit)), 0.3, 1.8) * (1.0 - 0.25 * smoothstep(0.0, 0.35, dot(rise, rise)));
   float top = max(max(color.r, color.g), max(color.b, 1e-4)), over = max(top - 0.6, 0.0);
-  return color * mix((min(top, 0.6) + 0.4 * (1.0 - exp(-over / 0.4))) / top, 1.0, uBumps);
-}
-/** Raised ground is lighter, lowered ground and steep sides darker, as a ridge along the light would not show at all. */
-float surveyTone(float rise, vec2 slope) {
-  return (1.0 + 0.30 * rise / (abs(rise) + 1500.0)) * (1.0 - 0.10 * dot(slope, slope));
+  return color * (min(top, 0.6) + 0.4 * (1.0 - exp(-over / 0.4))) / top;
 }
 `

@@ -69,13 +69,15 @@ void main() {
   float lod = max(log2(footprint * width / 6.2831853), 0.0);
   vec3 color = textureLod(uGround, uv, lod).rgb;
   float ring = max(cos(radians(vPlace.y)), 0.05);
+  vec2 own = vec2(0.0);
   if (uHills > 0.0 && width > 64.0) {
     float near = max(lod, 1.0);
     vec2 d = vec2(exp2(near) / width);
     vec2 east = vec2(d.x / max(ring, 0.12), 0.0), north = vec2(0.0, d.y * 2.0);
     vec2 s = vec2(land(uv + east, near) - land(uv - east, near), land(uv + north, near) - land(uv - north, near)) * 3.4;
-    float lit = dot(s / (1.0 + length(s)), vec2(0.75, -0.66)) * smoothstep(0.12, 0.4, ring);
-    color *= clamp(1.0 + uHills * lit, 0.4, 1.6);
+    // On a surveyed world the survey can change it, so it is lit further down.
+    own = s * smoothstep(0.12, 0.4, ring);
+    if (uCell <= 0.0) color *= clamp(1.0 + dot(s / (1.0 + length(s)), vec2(0.75, -0.66)) * smoothstep(0.12, 0.4, ring), 0.4, 1.6);
   }
   vec2 at = vec2(2.0);
   float grit = 1.0;
@@ -86,7 +88,7 @@ void main() {
     if (uFine.x > 0.0) at = off.z > -0.5 ? off.xy / uFine.x : vec2(2.0);
     dir = uFineUp + uFineEast * off.x + uFineNorth * off.y + uFineUp * off.z;
     // The picture of the ground runs out long before this. As on the globe, finer grain is made up.
-    if (uHills > 0.0 && width > 64.0) {
+    if (uHills > 0.0 && uBumps > 0.0 && width > 64.0) {
       vec3 ball = dir;
       float cells = width / 34.0, weight = 0.3, grain = 0.0;
       vec3 tilt = vec3(0.0);
@@ -109,24 +111,33 @@ void main() {
     float grey = 0.5 + 0.5 * sign(h) * log(1.0 + abs(h)) / log(20001.0);
     color = vec3(pow(mix(0.5, grey, uHeightAlpha), 2.2));
   } else if (uCell > 0.0) {
-    vec2 slope = surveySlope(place, at, ring, footprint) * uHeightAlpha;
-    float rise = surveyRise(place, at);
+    vec3 climb = surveyClimb(place, at, ring, footprint) * vec3(vec2(uHeightAlpha), 1.0);
+    vec2 slope = surveyBend(climb.xy * climb.z);
+    float rise = surveyRise(place, at), kept = surveyKept(place, at);
+    // The picture has light and shadow of its own relief in it. Where that is worn down, they have to go too.
+    if (kept < 0.995) color = mix(textureLod(uGround, uv, max(lod, 0.0) + 4.5).rgb, color, kept);
     vec4 stone = surveyStone(dir, footprint);
     vec4 crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(rise);
     Painted painted = surveyPaint(color, dir, place, at, footprint, slope + crags.xy * 0.3, stone);
     // Painted ground takes the place of the old one, with its hills and grain.
     color = mix(surveyShallow(color, painted.shallow) * grit, painted.color, painted.cover);
-    color *= mix(1.0, surveyTone(rise, slope), uHeightAlpha) * (1.0 + 0.22 * crags.z);
+    color *= (1.0 + 0.3 * uHeightAlpha * surveyStands(place, at, ring, footprint)) * (1.0 + 0.22 * crags.z);
+    slope = surveyBend(climb.xy * climb.z + own * 0.55 * kept * (1.0 - painted.wet));
     color = surveyLit(color, slope + crags.xy * 0.8 + painted.slope * painted.cover, 0.95);
     vec4 things = surveyThings(at);
     if (things.a > 0.004) color = color * (1.0 - things.a) + pow(things.rgb / things.a, vec3(2.2)) * things.a;
     vec3 baseColor = color;
     // Draw isolines only on slopes. A plateau exactly on a contour is not a filled polygon.
     if (uContours > 0.0) {
-      float lines = rise / uContours, wide = max(fwidth(lines), 1e-5);
-      float line = (1.0 - smoothstep(0.8, 1.6, abs(fract(lines - 0.5) - 0.5) / wide)) * (1.0 - smoothstep(0.2, 0.5, wide)) * step(uContours * 0.2, abs(rise));
+      // Widths come from the slope itself. Taken from the pixels next door, lines on steep sides break up into dots.
+      float across = length(climb.xy) * footprint * uCell * float(textureSize(uHeights, 0).x) / 6.2831853, line = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float each = uContours * (i == 0 ? 1.0 : 5.0), wide = max(across / each, 1e-5);
+        line = max(line, (1.0 - smoothstep(0.5, 1.3, abs(fract(rise / each - 0.5) - 0.5) / wide)) * (1.0 - smoothstep(0.12, 0.2, wide)) * (i == 0 ? 0.7 : 1.0) * smoothstep(0.0001, 0.001, wide));
+      }
+      line *= step(uContours * 0.2, abs(rise));
       vec3 ink = rise > 0.0 ? vec3(1.0, 0.72, 0.34) : vec3(0.28, 0.76, 1.0);
-      color = mix(color, ink, 0.82 * line * smoothstep(0.0001, 0.001, wide));
+      color = mix(color, ink, 0.5 * line);
     }
     color = mix(baseColor, color, uHeightAlpha);
   } else color *= grit;
@@ -185,7 +196,7 @@ export class FlatMap {
 
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
   draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false) {
-    const { bumps } = useSurvey.getState(), hills = relief && bumps
+    const { bumps } = useSurvey.getState(), hills = relief
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
     this.detail?.update(survey, want)
