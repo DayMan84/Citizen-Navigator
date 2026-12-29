@@ -168,3 +168,18 @@ test('distance flown is kept apart from quantum travel', () => {
   assert(flown > 50_000 && flown < 200_000, `${flown}`)
   assert(jumped > 31e9 && jumped < 33e9, `${jumped}`)
 })
+test('a pause is where nothing was recorded, and quantum travel is none', () => {
+  assert.deepEqual(track.pauses, [{ from: 178_000, to: 372_000 }])
+  assert.equal(m.lengthOf(194_000), '3 min 14 s')
+  assert.equal(m.pauseAt(track, 150_000), null)
+  const of = (part) => m.trackOf({ ...flight, startedAt: 0, endedAt: 60_000, fixes: [], samples: [], events: [], ...part }).pauses
+  const every = (from, to, step, more) => Array.from({ length: (to - from) / step + 1 }, (_, i) => ({ t: from + i * step, ...more }))
+  // Standing still, the recorder writes every ten seconds. That is no pause.
+  assert.deepEqual(of({ samples: every(0, 60_000, 10_000, { speed: 0, landed: true }) }), [])
+  assert.deepEqual(of({ samples: every(0, 60_000, 10_000, {}) }), [])
+  // Instruments without a position: unknown, but recorded.
+  assert.deepEqual(of({ samples: every(0, 60_000, 1000, { speed: 90 }) }), [])
+  // A silence without a note, one in the middle of a jump, and the end.
+  assert.deepEqual(of({ samples: [...every(0, 20_000, 1000, { speed: 90 }), ...every(30_000, 50_000, 1000, { speed: 90 })], events: [{ t: 10_000, type: 'jump-start', to: null }, { t: 40_000, type: 'jump-end' }] }), [{ from: 20_000, to: 30_000 }, { from: 50_000, to: 60_000 }])
+  assert.deepEqual(of({ fixes: [0, 60_000].map((t) => ({ ...flight.fixes[0], t })) }), [{ from: 0, to: 60_000 }])
+})

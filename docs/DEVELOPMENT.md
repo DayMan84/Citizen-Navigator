@@ -345,6 +345,7 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 
 - **Everything follows from the flight and a time.** `poseAt(track, t)` (`track.ts`), `shotOf` (`cameras.ts`) and `filmAt` (`recap.ts`) never use the frame before, so scrubbing, slow motion and movies show the same. Keep it that way.
 - **Measured and estimated stay apart.** `Pose.certainty` is `measured` only within 0.7 s of a fix. Everything else is `tracking`, `estimated`, `quantum` or `unknown`, with colours and names in `SURE` (`picture.ts`). The path is always dashed, fixes are solid diamonds, and the label is part of the picture, so it is in movies too.
+- **A pause is not an unknown position.** `Track.pauses` holds the times when nothing was recorded. They come from the recorder's `gap` events, or from silences between readings when there is none. They are hatched on the timeline and graphs (`Bands`), and nothing else is. A span of kind `unknown` can also mean that the instruments ran without a position.
 - **Pitch and bank are made up** from the climb rate and the turn rate, because the game sends neither.
 - **One unit is a kilometre and the ship is at the middle** (`ReplayScene.tsx`), unlike the map. World rotation uses the recorded time, never `Date.now()`.
 - **The ground** under the ship comes from the radar. The whole ball of the world is stretched a little so that its flat triangles pass there (`groundOf`, `facets.ts`). It follows the vertices of `THREE.SphereGeometry` at the size `ReliefBall` uses up close, so change both together.

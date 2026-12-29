@@ -27,6 +27,8 @@ export type Picture = {
   certainty: Certainty
   drift: number
   note?: string
+  /** Nothing was recorded at this moment. */
+  paused?: boolean
   instruments: { name: string; value: string }[]
   labels: Label[]
   cockpit: { heading: number | null; horizon: { x: number; y: number; tilt: number } | null } | null
@@ -184,7 +186,7 @@ export function drawPicture(c: Ctx, w: number, h: number, p: Picture) {
   c.moveTo(cx, cy - r); c.lineTo(cx + r, cy); c.lineTo(cx, cy + r); c.lineTo(cx - r, cy); c.closePath()
   if (p.certainty === 'measured') c.fill()
   else { c.setLineDash([0.5 * u, 0.32 * u]); c.stroke(); c.setLineDash([]) }
-  put(c, sure.label, left + 2.4 * u, base - 1.6 * u, `600 ${1.5 * u}px ${BODY}`, '#eaf7ff', 0.1 * u)
+  put(c, p.paused ? 'RECORDING PAUSED' : sure.label, left + 2.4 * u, base - 1.6 * u, `600 ${1.5 * u}px ${BODY}`, '#eaf7ff', 0.1 * u)
   put(c, p.note ?? how, left + 2.4 * u, base, `500 ${1.3 * u}px ${BODY}`, '#b4cbd8')
 
   c.textAlign = 'right'

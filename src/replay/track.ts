@@ -11,6 +11,8 @@ import { routeAt, routeOf, spotGlobal, type FlightEvent, type RoutePoint, type S
 export type Certainty = 'measured' | 'tracking' | 'estimated' | 'quantum' | 'unknown'
 export type Span = { from: number; to: number; kind: Certainty }
 export type Mark = { t: number; type: FlightEvent['type'] | 'damage'; label: string; detail?: string }
+/** A stretch in which nothing was recorded, as when the game or the app was closed. Not the same as an unknown position: the instruments may still run then. */
+export type Pause = { from: number; to: number }
 export type Leg = { from: number; to: number; target: string | null }
 /** `null` ends a line, where nothing was recorded. */
 export type Series = { t: number; v: number | null }[]
@@ -22,6 +24,7 @@ export type Track = {
   spans: Span[]
   marks: Mark[]
   legs: Leg[]
+  pauses: Pause[]
   speed: Series
   altitude: Series
 }
@@ -68,6 +71,12 @@ export function lastAt(list: { t: number }[], t: number) {
   return lo - 1
 }
 
+/** How long something took, in words. */
+export function lengthOf(ms: number) {
+  const s = Math.max(1, Math.round(ms / 1000)), m = Math.floor(s / 60)
+  return s < 60 ? `${s} s` : s < 3600 ? `${m} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+}
+
 const pct = (n: number) => `${Math.round(n * 100)}%`
 
 function marksOf(f: SavedFlight): Mark[] {
@@ -79,7 +88,7 @@ function marksOf(f: SavedFlight): Mark[] {
     else if (e.type === 'landing') out.push({ t: e.t, type: e.type, label: 'Landing' })
     else if (e.type === 'jump-start') out.push({ t: e.t, type: e.type, label: 'Quantum travel', detail: e.to ? `to ${e.to}` : undefined })
     else if (e.type === 'jump-end') out.push({ t: e.t, type: e.type, label: 'Quantum travel ends' })
-    else if (e.type === 'gap') out.push({ t: e.t, type: e.type, label: 'Recording resumes', detail: `${Math.round(e.ms / 1000)} s missing` })
+    else if (e.type === 'gap') out.push({ t: e.t, type: e.type, label: 'Recording resumes', detail: `${lengthOf(e.ms)} missing` })
   }
   // One knock can take several readings to show in full.
   let whole: Sample | undefined, hit: Mark | undefined, from = 1
@@ -114,6 +123,26 @@ function spansOf(route: RoutePoint[], duration: number): Span[] {
   return out
 }
 
+function pausesOf(f: SavedFlight, duration: number): Pause[] {
+  // The recorder notes to the moment when it heard nothing.
+  const out: Pause[] = f.events.flatMap((e) => (e.type === 'gap' ? [{ from: Math.max(0, e.t - e.ms), to: Math.min(duration, e.t) }] : []))
+  // Silences it could not note: before the first reading, after the last, and in flights that only have positions.
+  let t = 0, most = HOLE_MS * 2
+  const hear = (at: number) => {
+    const from = t
+    if (at - from > most && !out.some((p) => p.from < at && p.to > from)) out.push({ from, to: at })
+    t = Math.max(t, at)
+  }
+  const heard = [...f.samples.map((s) => ({ t: s.t, slow: s.speed == null || s.speed < 0.5 })), ...f.fixes.map((x) => ({ t: x.t, slow: null }))].sort((a, b) => a.t - b.t)
+  for (const h of heard) {
+    hear(h.t)
+    // Standing still, or without instruments, it only writes every ten seconds.
+    if (h.slow != null) most = h.slow ? FRESH_MS : HOLE_MS * 2
+  }
+  hear(duration)
+  return out.filter((p) => p.to > p.from).sort((a, b) => a.from - b.from)
+}
+
 function legsOf(f: SavedFlight, duration: number): Leg[] {
   const out: Leg[] = []
   let open: Leg | null = null
@@ -142,10 +171,11 @@ export function trackOf(flight: SavedFlight): Track {
   const duration = Math.max(1, flight.endedAt - flight.startedAt, flight.samples.at(-1)?.t ?? 0, flight.fixes.at(-1)?.t ?? 0)
   const route = routeOf(flight)
   const legs = legsOf(flight, duration)
-  return { flight, route, duration, spans: spansOf(route, duration), marks: marksOf(flight), legs, speed: seriesOf(flight, 'speed', legs), altitude: seriesOf(flight, 'altitude', legs) }
+  return { flight, route, duration, spans: spansOf(route, duration), marks: marksOf(flight), legs, pauses: pausesOf(flight, duration), speed: seriesOf(flight, 'speed', legs), altitude: seriesOf(flight, 'altitude', legs) }
 }
 
 export const legAt = (track: Track, t: number) => track.legs.find((l) => t >= l.from && t < l.to) ?? null
+export const pauseAt = (track: Track, t: number) => track.pauses.find((p) => t >= p.from && t < p.to) ?? null
 export const spanAt = (track: Track, t: number) => track.spans.find((s) => t >= s.from && t < s.to) ?? track.spans.at(-1) ?? null
 
 /** A number between two readings. Null when either is missing or too old. */
