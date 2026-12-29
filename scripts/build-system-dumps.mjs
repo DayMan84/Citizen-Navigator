@@ -247,7 +247,7 @@ const STANTON_STYLE = {
   Crusader: { kind: 'planet', color: '#6ea8d8', atmosphere: '#8ec4ef', texture: 'gas' },
   ArcCorp: { kind: 'planet', color: '#7a8fa8', atmosphere: '#9bb0c8', texture: 'city' },
   microTech: { kind: 'planet', color: '#dce8f2', atmosphere: '#c5d8ea', texture: 'ice' },
-  Arial: { kind: 'moon', color: '#b89a7a', texture: 'rocky' },
+  Arial: { kind: 'moon', color: '#b89a7a', atmosphere: '#e8b84e', haze: 0.32, glow: 0.07, texture: 'rocky' },
   Aberdeen: { kind: 'moon', color: '#9a7b5a', texture: 'rocky' },
   Magda: { kind: 'moon', color: '#a88868', atmosphere: '#7fdbe0', glow: 0.025, texture: 'rocky' },
   Ita: { kind: 'moon', color: '#8f7a66', atmosphere: '#7be0c4', glow: 0.025, texture: 'rocky' },

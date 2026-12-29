@@ -186,8 +186,8 @@ const SHARED: Record<string, CloudStyle> = {
 const SHARED_SKIES: Record<string, [keyof typeof SHARED, string, number]> = {
   // Stanton
   crusader: ['streets', '#faf4f0', 0.8],
-  arial: ['streets', '#f4e7d6', 0.95], aberdeen: ['banks', '#eee2c4', 0.95],
-  // Magda and Ita have none on screenshots from the game.
+  aberdeen: ['banks', '#eee2c4', 0.95],
+  // Arial, Magda and Ita have none on screenshots from the game.
   cellin: ['wisps', '#f2f4f4', 0.95], daymar: ['streets', '#f6e8d2', 0.95], yela: ['banks', '#f8fafd', 0.95],
   lyria: ['wisps', '#f4f8fc', 0.95], wala: ['banks', '#eff3f2', 0.95],
   calliope: ['banks', '#f9fbfd', 0.95], clio: ['streets', '#f6fafc', 0.95], euterpe: ['wisps', '#f6f9fc', 0.95],
