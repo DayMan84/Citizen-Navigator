@@ -5,6 +5,7 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { REACH } from '@/nav/findHeat'
 import { reportAt } from '@/store/dangerStore'
 import type { SurfacePick } from '@/store/mapToolsStore'
+import { fromTelemetry } from '@/store/markerStore'
 import { logOreAt } from '@/store/oreFindStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -26,25 +27,29 @@ export function ReportItems({ place, surface, onPickOre, run }: {
   onPickOre: () => void
   run: (fn: () => void) => () => void
 }) {
+  // Your own marker may hold a position from telemetry, which stays on this computer. The ground under it is a map point.
+  const named = !isBody(place) && !fromTelemetry(place)
   const report = (kind: 'pvp' | 'griefing') => run(() => {
     const now = Date.now()
     const system = useSystemStore.getState().systemId
     // A named place is known exactly. On open ground, the click is all there is.
-    if (!isBody(place)) reportAt(kind, { global: currentGlobalPosition(place, now), system, at: now }, now)
+    if (named) reportAt(kind, { global: currentGlobalPosition(place, now), system, at: now }, now)
     else if (surface) reportAt(kind, { system, body: surface.bodyId, km: surface.localKm }, now)
   })
   const canReport = !isBody(place) || surface
-  const farPvp = isBody(place) && surface && surface.accuracyM > PVP_PIXEL_M
+  const estimated = !named && !surface
+  const farPvp = !named && surface && surface.accuracyM > PVP_PIXEL_M
   const farOre = surface && surface.accuracyM > orePixelM(surface.bodyId)
   if (!canReport) return null
-  const where = isBody(place) ? 'here' : `at ${place.name}`
+  const where = !named && surface ? 'here' : `at ${place.name}`
   return (
     <>
       <div className="map-ctx-sep" />
       {(['pvp', 'griefing'] as const).map((kind) => (
-        <button key={kind} type="button" disabled={farPvp} title={`Marks the ${RADIUS_KM} km around this spot for every player`} onClick={report(kind)}>
+        <button key={kind} type="button" disabled={farPvp || estimated} title={`Marks the ${RADIUS_KM} km around this spot for every player`} onClick={report(kind)}>
           Report {kind === 'pvp' ? 'PvP' : 'griefing'} {where}
           {farPvp && <small className="map-ctx-note">zoom in first</small>}
+          {estimated && <small className="map-ctx-note">this marker is from telemetry: right-click the ground instead</small>}
         </button>
       ))}
       {surface && (
