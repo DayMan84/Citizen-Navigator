@@ -56,7 +56,7 @@ The app then reconnects by itself each time it starts.
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
-**New since 0.4.0:** the route planner, landing approaches, braking advice, operations and their routes, live sessions, the journal, the fog of exploration and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
+**New since 0.4.0:** the route planner, landing approaches, braking advice, operations and their routes, live sessions, the journal, the fog of exploration with explorer mode, and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
 
 ## The map and routes
 
@@ -297,7 +297,7 @@ The file holds only what you see in the plan.
 
 ### Discovery journal
 
-![Daymar with only the explored ground showing and the rest covered by dark fog, beside the totals of the journal](docs/images/journal.jpg)
+![Daymar with only the explored ground showing and the rest covered by dark fog, beside the journal with its explorer mode switches and explored worlds](docs/images/journal.jpg)
 
 The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
 

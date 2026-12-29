@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 0.6.0 (2026-12-29)
 
 **New**
 
@@ -9,6 +9,18 @@
 - **Discover places yourself:** switch off automatic discovery in the **Journal** tab to add places to your map by hand.
 - **Ore in the fog:** finds of other players show only on ground you have explored. The ore box says how many the fog hides.
 - **Survey mode in explorer mode:** places you have not discovered are hidden there too. Its map has no fog.
+
+**Fixed**
+
+- Clicking a switch far down in a panel no longer pushes the map up and out of its frame.
+
+**Good to know**
+
+- **To turn the fog off,** choose **Turn it off** in the message at the start, or **Hide fog** in the fog's legend on the map. You can switch it back on in the **Journal** tab.
+- **If you don't see the fog after updating,** an earlier version saved it as off when you changed another journal setting. Turn it on in the **Journal** tab.
+- None of this has been tried in the game yet, and neither have the new features of 0.4.0 and 0.5.0. They were tested with simulated flights and made-up data. Please [report problems](https://github.com/DayMan84/Citizen-Navigator/issues).
+- Live sessions have never been tried between two PCs or through a real router.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
 
 ## 0.5.0 (2026-12-29)
 
