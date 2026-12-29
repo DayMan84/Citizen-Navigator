@@ -3,7 +3,7 @@
 .survey .survey-swatch { position:static; height:30px; touch-action:auto }
 .survey-lines { cursor:grab }
 .survey-lines:active { cursor:grabbing }
-.survey-lines.tool-place,.survey-lines.tool-object,.survey-lines.tool-measure { cursor:crosshair }
+.survey-lines.tool-place,.survey-lines.tool-photo,.survey-lines.tool-trace,.survey-lines.tool-object,.survey-lines.tool-measure { cursor:crosshair }
 .survey-lines.tool-biome,.survey-lines.tool-height { cursor:none }
 .survey-readout { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); padding:5px 10px; background:rgba(2,12,24,.82); color:var(--text); font:600 13px/1 var(--font-body); font-variant-numeric:tabular-nums; white-space:pre; pointer-events:none }
 .survey-readout:empty { display:none }
@@ -49,3 +49,27 @@
 .survey-panel .survey-check { display:flex; gap:7px; align-items:center; color:inherit }
 .survey-decision { display:grid; gap:7px; padding:8px; border:1px solid #345268 }
 @media (prefers-reduced-motion:reduce) { .survey-switch i::after { transition:none } }
+.survey-tools.two { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.photo-marks { display:grid; gap:4px; margin:0; padding:0; list-style:none }
+.photo-marks li { display:flex; gap:4px }
+.photo-marks li button:first-child { flex:1; min-width:0; text-align:left; overflow-wrap:anywhere }
+.photo-marks small { display:block }
+.photo-marks .wrong small { color:#ffb45c }
+.photo-fit b { color:#ffd27a }
+.photo-fit.good b { color:#7ff0b0 }
+.photo-fit.poor b { color:#ff9c8a }
+.photo-pane { position:absolute; right:12px; top:92px; width:44%; height:44%; display:flex; flex-direction:column; background:rgba(4,18,30,.96); border:1px solid var(--line-dim); color:#ceecfb; font:500 13px/1.4 var(--font-body) }
+.photo-pane.large { width:calc(100% - 330px * var(--ui-scale,1)); height:calc(100% - 136px) }
+.photo-pane header { display:flex; gap:6px; align-items:center; padding:6px 8px }
+.photo-pane header strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.photo-pane button { border:1px solid #32607b; background:#102b3c; padding:3px 8px; color:#bcecff; font:inherit; cursor:pointer }
+.photo-pane button:hover { border-color:currentColor }
+.photo-pane :focus-visible { outline:2px solid var(--accent) }
+.photo-pane > div { position:relative; flex:1; min-height:0; overflow:hidden; background:#02070d; cursor:crosshair; touch-action:none; user-select:none }
+.photo-pane img { position:absolute; max-width:none; pointer-events:none }
+.photo-mark,.photo-from { position:absolute; pointer-events:none; transform:translate(-50%,-50%); border-radius:50% }
+.photo-mark { width:18px; height:18px; border:2px solid #ff9ae0; box-shadow:0 0 0 1px #000a,inset 0 0 0 1px #000a }
+.photo-mark::after { content:''; position:absolute; left:6px; top:6px; width:2px; height:2px; background:#fff }
+.photo-mark.active { border-color:#fff }
+.photo-mark b { position:absolute; left:50%; bottom:100%; transform:translateX(-50%); color:#fff; font:600 13px/1.2 var(--font-body); font-style:normal; text-shadow:0 0 3px #000,0 0 3px #000 }
+.photo-from { width:6px; height:6px; background:#ffd84a; box-shadow:0 0 0 1px #000 }

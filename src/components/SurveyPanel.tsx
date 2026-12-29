@@ -5,6 +5,7 @@ import { colorOn, labelOn, toneOf, TONES_ESTIMATED, WORLD_TONES } from '@/data/w
 import { groundOf, LANDFORMS, type LandformId } from '@/data/worldGround'
 import { OBJECT_KINDS, OBJECTS, scatters } from '@/data/surveyObjects'
 import { formatDistance, type MapPlace } from '@/data/stanton'
+import { PhotoPanel, PhotoStrip, TracePanel, type Known } from '@/components/PhotoTools'
 import { SendMap, SharedMap } from '@/components/SharedMap'
 import { clampBrush, playerSpot, showLatLon } from '@/components/SurveyView'
 import { surfaceBearingDeg } from '@/nav/frames'
@@ -21,6 +22,8 @@ const TOOLS: [SurveyTool, string, string][] = [
   ['move', 'Look', 'Drag to move, scroll to zoom, click a place for its details'],
   ['place', 'Place', 'Put a location on the map'],
   ['measure', 'Measure', 'Distances, bearings and areas over the ground'],
+  ['photo', 'Picture', 'Lay your own screenshot over the map'],
+  ['trace', 'Trace', 'Draw coastlines, lakes, mountains and biomes as outlines'],
   ['biome', 'Biome', 'Paint what kind of ground it is'],
   ['height', 'Terrain', 'Raise and lower the ground'],
   ['object', 'Objects', 'Buildings, landing pads, rocks, trees and wrecks'],
@@ -29,7 +32,7 @@ const HEIGHTS: [HeightMode, string][] = [['raise', 'Raise'], ['lower', 'Lower'],
 const hint = (text: string) => useNavStore.getState().setHint(text)
 
 type Props = {
-  body: MapPlace; radiusKm: number; spot: LatLon | null; how: string; route: LatLon[]
+  body: MapPlace; radiusKm: number; spot: LatLon | null; how: string; route: LatLon[]; places: Known[]
   onSpot: (p: LatLon | null, how?: string) => void; onRoute: (r: LatLon[]) => void; pickOf: (p: LatLon) => SurfacePick
 }
 
@@ -52,6 +55,9 @@ export function SurveyPanel(props: Props) {
       {tool === 'move' && <SharedMap bodyId={props.body.id} />}
       {tool === 'place' && <Place {...props} />}
       {tool === 'measure' && <Measure {...props} />}
+      {tool === 'photo' && <PhotoPanel body={props.body} radiusKm={props.radiusKm} places={props.places} />}
+      {tool === 'trace' && <TracePanel bodyId={props.body.id} radiusKm={props.radiusKm} />}
+      {(tool === 'biome' || tool === 'height' || tool === 'object') && <PhotoStrip bodyId={props.body.id} />}
       {(tool === 'biome' || tool === 'height') && <Paint key={props.body.id} bodyId={props.body.id} world={props.body.name} radiusKm={props.radiusKm} />}
       {tool === 'object' && <Objects bodyId={props.body.id} />}
       {(tool === 'biome' || tool === 'height' || tool === 'object') && <Edits />}

@@ -5,6 +5,7 @@ import { MAX_REACH, SurveyDetail, type Wanted } from '@/map/surveyDetail'
 import { groundKm, onPatch, patchAt } from '@/nav/survey'
 import { useSurvey, type surveyNow } from '@/store/surveyStore'
 import type { SurveyRaster } from '@/nav/survey'
+import type { Fit } from '@/nav/photoFit'
 
 /** Middle of the flat map, and its size in screen pixels for each degree. Longitudes are the ones the app shows. */
 export type FlatView = { lat: number; lon: number; scale: number }
@@ -146,6 +147,49 @@ void main() {
 }
 `
 
+/** A reference picture laid over the ground. It has its own sums for the place of a pixel, as precise as those of the ground. */
+const PICTURE = /* glsl */ `
+uniform sampler2D uPicture;
+/** Give the place in the picture for a direction. With a sharp square it is a step from the square's middle, \`uStart\`. */
+uniform mat3 uTurn;
+uniform vec3 uStart;
+uniform vec3 uWhole;
+uniform vec4 uEye;
+uniform float uOpacity;
+uniform float uSplit;
+uniform vec3 uView;
+uniform vec2 uSize;
+uniform float uRatio;
+uniform vec4 uFineView;
+uniform vec3 uFineUp;
+uniform vec3 uFineEast;
+uniform vec3 uFineNorth;
+varying vec2 vPlace;
+void main() {
+  if (abs(vPlace.y) > 90.0 || gl_FragCoord.x > uSplit * uSize.x * uRatio) discard;
+  vec3 dir, place;
+  if (uFineView.w > 0.0) {
+    vec2 d = radians((gl_FragCoord.xy / uRatio - uSize * 0.5) / uView.z) + uFineView.xy;
+    float lat = uFineView.z + d.y, halfX = sin(d.x * 0.5), halfY = sin(d.y * 0.5), bend = 2.0 * halfX * halfX * cos(lat);
+    vec3 off = uFineEast * (cos(lat) * sin(d.x)) + uFineNorth * (sin(d.y) + bend * sin(uFineView.z)) + uFineUp * (-2.0 * halfY * halfY - bend * cos(uFineView.z));
+    dir = uFineUp + off;
+    place = uStart + uTurn * off;
+  } else {
+    float lat = radians(vPlace.y), lon = radians(vPlace.x);
+    dir = vec3(-sin(lon) * cos(lat), cos(lon) * cos(lat), sin(lat));
+    place = uWhole + uTurn * dir;
+  }
+  vec2 at = place.xy / place.z;
+  vec2 across = dFdx(at), down = dFdy(at);
+  // Ground that the camera saw at a flat angle is only a smear.
+  float faces = uEye.w > 0.5 ? smoothstep(0.02, 0.12, dot(normalize(uEye.xyz - dir), dir)) : smoothstep(0.05, 0.1, dot(uEye.xyz, dir));
+  if (place.z <= 0.0 || faces <= 0.0 || at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) discard;
+  gl_FragColor = vec4(textureGrad(uPicture, at, across, down).rgb, uOpacity * faces);
+  #include <colorspace_fragment>
+}
+`
+export type Laid = { id: string; bitmap: ImageBitmap; fit: Fit; opacity: number }
+
 /** Draws a world's surface unrolled, from the same pictures as the globe. */
 export class FlatMap {
   private readonly renderer: THREE.WebGLRenderer
@@ -158,6 +202,7 @@ export class FlatMap {
     uRatio: { value: 1 }, uFineView: { value: new THREE.Vector4() }, uFineUp: { value: new THREE.Vector3() }, uFineEast: { value: new THREE.Vector3() }, uFineNorth: { value: new THREE.Vector3() },
   }
   private readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  private readonly pictures = new Map<string, { bitmap: ImageBitmap; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> }>()
   private drawn = ''
   private detail: SurveyDetail | null = null
 
@@ -194,14 +239,52 @@ export class FlatMap {
     return reach > MAX_REACH ? null : { centre: { lat: v.lat, lon: v.lon }, reach }
   }
 
+  /** Brings the meshes for the pictures in line with the ones to show. */
+  private lay(laid: Laid[], split: number) {
+    for (const [id, { bitmap, mesh }] of this.pictures) if (!laid.some((l) => l.id === id && l.bitmap === bitmap)) {
+      this.scene.remove(mesh)
+      ;(mesh.material.uniforms.uPicture.value as THREE.Texture).dispose()
+      mesh.material.dispose()
+      this.pictures.delete(id)
+    }
+    laid.forEach(({ id, bitmap, fit: { matrix: m, eye, least }, opacity }, i) => {
+      let hit = this.pictures.get(id)
+      if (!hit) {
+        const picture = new THREE.CanvasTexture(bitmap)
+        // A bitmap can't be turned over on its way to the graphics card, so its first row is at the top. The shader counts from there.
+        picture.flipY = false
+        picture.colorSpace = THREE.SRGBColorSpace
+        picture.anisotropy = 8
+        const { uView, uSize, uFlat, uRatio, uFineView, uFineUp, uFineEast, uFineNorth } = this.uniforms
+        const material = new THREE.ShaderMaterial({
+          vertexShader: VERTEX, fragmentShader: PICTURE, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+          uniforms: { uView, uSize, uFlat, uRatio, uFineView, uFineUp, uFineEast, uFineNorth, uPicture: { value: picture }, uTurn: { value: new THREE.Matrix3() }, uStart: { value: new THREE.Vector3() }, uWhole: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector4() }, uOpacity: { value: 1 }, uSplit: { value: 1 } },
+        })
+        hit = { bitmap, mesh: new THREE.Mesh(this.mesh.geometry, material) }
+        hit.mesh.frustumCulled = false
+        this.pictures.set(id, hit)
+        this.scene.add(hit.mesh)
+      }
+      hit.mesh.renderOrder = i + 1
+      const u = hit.mesh.material.uniforms, up = this.uniforms.uFineUp.value
+      u.uTurn.value.set(m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10])
+      u.uWhole.value.set(m[3], m[7], m[11])
+      // Added up here, because the graphics card's numbers are too coarse for a camera close to the ground.
+      u.uStart.value.set(...([0, 4, 8].map((k) => m[k] * up.x + m[k + 1] * up.y + m[k + 2] * up.z + m[k + 3]) as [number, number, number]))
+      u.uEye.value.set(...eye, least === 1 ? 1 : 0)
+      u.uOpacity.value = opacity
+      u.uSplit.value = split
+    })
+  }
+
   /** `flat` goes from 0, a globe, to 1, a flat map. Draws only when something changed. `contours` is in metres, 0 for none. */
-  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; kinds: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; body?: string } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false) {
+  draw(view: FlatView, flat: number, ground: THREE.Texture, layer: { raster: SurveyRaster; paint: THREE.DataTexture; kinds: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; body?: string } | null, survey: ReturnType<typeof surveyNow>, relief: boolean, contours: number, heightOnly = false, laid: Laid[] = [], split = 1) {
     const { bumps } = useSurvey.getState(), hills = relief
     const want = flat < 1 ? null : this.wanted(view)
     if (want && survey) this.detail ??= new SurveyDetail(this.renderer, this.uniforms.uSize.value.x * this.uniforms.uRatio.value > 2000 ? 3072 : 2048, this.survey)
     this.detail?.update(survey, want)
     // Painted worlds fill in bit by bit, which only shows in the version of their texture.
-    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.shift.version, layer?.relief.version, this.detail?.version, hills, bumps, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity].join()
+    const now = [view.lat, view.lon, view.scale, flat, ground.uuid, ground.version, layer?.paint.uuid, layer?.paint.version, layer?.shift.version, layer?.relief.version, this.detail?.version, hills, bumps, contours, heightOnly, survey?.controls.height.visible, survey?.controls.height.opacity, survey?.controls.biome.visible, survey?.controls.biome.opacity, split, ...laid.flatMap((l) => [l.id, l.opacity, l.fit.matrix])].join()
     if (now === this.drawn) return
     this.drawn = now
     const u = this.uniforms
@@ -222,11 +305,13 @@ export class FlatMap {
       u.uFineNorth.value.set(...square.north)
     } else u.uFineView.value.w = 0
     setSurvey(this.survey, layer)
+    this.lay(laid, split)
     this.renderer.render(this.scene, this.camera)
   }
 
   dispose() {
     this.detail?.dispose()
+    this.lay([], 1)
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
     this.renderer.dispose()

@@ -1,5 +1,12 @@
 # Changes
 
+## Next release
+
+**New**
+
+- **Trace your own screenshots in survey mode:** import a picture, match three or more landmarks with the map, and the app lays it over the ground and says how exact that is. Pictures stay on your PC.
+- **Trace coastlines, lakes, mountains and biome areas** as outlines, which become part of your map.
+
 ## 0.6.0 (2026-12-29)
 
 **New**

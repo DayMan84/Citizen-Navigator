@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatDistance, getBody, getBodyPois, type MapPlace } from '@/data/stanton'
 import { colorOn, labelOn } from '@/data/worldTones'
 import { scatters } from '@/data/surveyObjects'
+import { PhotoPane, traceColor } from '@/components/PhotoTools'
 import { SurveyPanel } from '@/components/SurveyPanel'
-import { FlatMap, flatX, flatY, type FlatView } from '@/map/flatMap'
+import { FlatMap, flatX, flatY, type FlatView, type Laid } from '@/map/flatMap'
 import { useShown } from '@/map/known'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { classifyPoi, getSymbolTexture } from '@/map/poiIcons'
@@ -18,7 +19,10 @@ import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePlaces } from '@/store/placeStore'
 import { editable, weight, editObject, endStroke, moveStroke, placeObject, redoStroke, removeObject, startStroke, surveyCamera, surveyLayer, surveyNow, undoStroke, useSurvey, type SurveyTool } from '@/store/surveyStore'
+import { alignmentOf, loadPhotos, markLandmark, photosOn, readBitmap, usePhotos } from '@/store/photoStore'
 import { useSystemStore } from '@/store/systemStore'
+import { addPoint, clearTrace, dropPoint, saveTrace, seaWidth, SHAPE_OF, rangeWidth, useTrace } from '@/store/traceStore'
+import { onGround } from '@/nav/photoFit'
 import './survey.css'
 
 type Mark = LatLon & { id: string; name: string; symbol: CanvasImageSource | null; color?: string; first: boolean }
@@ -48,7 +52,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
   const size = useRef({ width: 1, height: 1 })
   const view = useRef<FlatView>({ ...surveyCamera.over(body.id), scale: 0 })
   const pointer = useRef<{ x: number; y: number } | null>(null)
-  const hold = useRef<{ x: number; y: number; from: FlatView; moved: boolean; painting: boolean; object: 'move' | 'trail' | null; last?: LatLon; grab?: LatLon } | null>(null)
+  const hold = useRef<{ x: number; y: number; from: FlatView; moved: boolean; painting: boolean; tracing?: boolean; object: 'move' | 'trail' | null; last?: LatLon; grab?: LatLon } | null>(null)
   const space = useRef(false)
   const tool = useSurvey((s) => s.tool)
   const systemId = useSystemStore((s) => s.systemId)
@@ -83,8 +87,9 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [body, filters, pins, systemId, placesRev, shown, bookmarks])
 
-  const latest = useRef({ marks, spot, route, tool, texture })
-  latest.current = { marks, spot, route, tool, texture }
+  const laid = useLaid(body.id)
+  const latest = useRef({ marks, spot, route, tool, texture, laid })
+  latest.current = { marks, spot, route, tool, texture, laid }
 
   // Nothing is left chosen when the tool changes.
   useEffect(() => { useSurvey.setState({ chosen: null }) }, [tool])
@@ -153,12 +158,12 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
         lines.current!.height = s.height * ratio
       }
       const flat = still ? 1 : Math.min(1, (now - start) / UNROLL_MS)
-      const { texture: picture, ...rest } = latest.current
+      const { texture: picture, laid, ...rest } = latest.current
       const state = useSurvey.getState()
       const terrain = state.tool === 'height' ? state.terrainView : 'relief'
       const spacing = terrain === 'contours' ? contourStep((kmPerDegree * 1000) / view.current.scale) : 0
       map.draw(view.current, flat, picture, surveyLayer(body.id), surveyNow(body.id),
-        terrain !== 'height' && useOverlayStore.getState().showRelief, spacing, terrain === 'height')
+        terrain !== 'height' && useOverlayStore.getState().showRelief, spacing, terrain === 'height', laid, usePhotos.getState().split)
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       ctx.clearRect(0, 0, s.width, s.height)
       if (flat < 1) return
@@ -202,7 +207,11 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       if (typing(e)) return
       const { brushKm } = useSurvey.getState()
       if (e.key === ' ') { space.current = true; if (!(e.target as HTMLElement).closest('button')) e.preventDefault() }
+      else if (e.key === 'Escape' && useTrace.getState().points.length) clearTrace()
+      else if (e.key === 'Escape' && usePhotos.getState().active) usePhotos.setState({ active: null })
+      else if (e.key === 'Enter' && useSurvey.getState().tool === 'trace') { if (!(e.target as HTMLElement).closest('button')) saveTrace() }
       else if (e.key === 'Escape') useSurvey.setState(useSurvey.getState().chosen ? { chosen: null } : { tool: 'move' })
+      else if (e.key === 'Backspace' && useSurvey.getState().tool === 'trace') dropPoint()
       else if (e.key === 'Delete' || e.key === 'Backspace') removeObject()
       else if (e.key === '[' || e.key === ']') useSurvey.setState({ brushKm: clampBrush(brushKm * (e.key === '[' ? 1 / 1.2 : 1.2), radiusKm) })
       else if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redoStroke(); else undoStroke() }
@@ -227,6 +236,11 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
       nav.setSelectedBodyId(mark?.id ?? null)
       if (mark && useOverlayStore.getState().autoInfoPanel) nav.setInfoOpen(true)
     } else if (p && tool === 'place') { setSpot(p); setHow('') }
+    else if (p && tool === 'photo') {
+      const open = photosOn(usePhotos.getState().photos, body.id).find((q) => q.id === usePhotos.getState().openId)
+      if (open) markLandmark(open, mark ? { at: { lat: mark.lat, lon: mark.lon }, name: mark.name } : { at: p })
+      else useNavStore.getState().setHint('Import a screenshot first.')
+    }
     // Measuring from a mapped place starts exactly there.
     else if (p && tool === 'measure') setRoute((r) => [...r, mark ? { lat: mark.lat, lon: mark.lon } : p])
   }
@@ -254,6 +268,11 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
             return
           }
           hold.current = { ...at, from: { ...view.current }, moved: false, painting: paint && p !== null && startStroke(p), object: null }
+          if (tool === 'trace' && e.button === 0 && !space.current && p) {
+            addPoint(p)
+            hold.current.tracing = true
+            return
+          }
           if (tool !== 'object' || !editable('object') || e.button !== 0 || space.current || !p) return
           const hit = objectAt(body.id, radiusKm, p, (kmPerDegree * 4000) / view.current.scale)
           if (hit) useSurvey.setState({ chosen: hit.id })
@@ -267,6 +286,10 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
           pointer.current = at
           const p = placeAt(at.x, at.y)
           if (h?.painting) { if (p) moveStroke(p) }
+          else if (h?.tracing) {
+            // A click is one point. Drawing adds more as the pointer goes.
+            if (p && Math.hypot(at.x - h.x, at.y - h.y) > 7) { addPoint(p); h.x = at.x; h.y = at.y }
+          }
           else if (h?.object) {
             h.moved ||= Math.hypot(at.x - h.x, at.y - h.y) > 3
             if (!p || !h.moved) return
@@ -291,7 +314,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
             if (p) moveStroke(p, true)
             endStroke()
           }
-          else if (h && !h.object && !h.moved && e.button === 0) click(h.x, h.y)
+          else if (h && !h.object && !h.tracing && !h.moved && e.button === 0) click(h.x, h.y)
         }}
         onPointerCancel={() => { if (hold.current?.painting) endStroke(); hold.current = null }}
         onPointerLeave={() => { pointer.current = null }}
@@ -302,14 +325,45 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
           useMapTools.getState().openContextMenu({ placeId: nearest(at.x, at.y)?.id ?? body.id, surface: pickOf(p), x: e.clientX, y: e.clientY })
         }}
       />
+      {tool === 'photo' && <PhotoPane bodyId={body.id} />}
       <div className="survey-readout" ref={readout} />
       <SurveyPanel
-        body={body} radiusKm={radiusKm} spot={spot} how={how} route={route}
+        body={body} radiusKm={radiusKm} spot={spot} how={how} route={route} places={marks}
         onSpot={(p, note = '') => { setSpot(p); setHow(note); if (p) goTo(p) }}
         onRoute={setRoute} pickOf={pickOf}
       />
     </div>
   )
+}
+
+/** The reference pictures that are lined up and shown. */
+function useLaid(bodyId: string): Laid[] {
+  const photos = usePhotos((s) => s.photos)
+  const [bitmaps, setBitmaps] = useState<Record<string, ImageBitmap>>({})
+  const held = useRef(new Map<string, ImageBitmap | null>())
+  useEffect(() => {
+    void loadPhotos()
+    const kept = held.current
+    return () => { for (const b of kept.values()) b?.close(); kept.clear() }
+  }, [])
+  const here = photosOn(photos, bodyId).filter((p) => p.shown && typeof alignmentOf(p) !== 'string'), ids = here.map((p) => p.id).join()
+  useEffect(() => {
+    const kept = held.current
+    for (const id of ids.split(',')) {
+      if (!id || kept.has(id)) continue
+      kept.set(id, null)
+      readBitmap(id).then((b) => {
+        if (!b) return
+        if (!kept.has(id)) return b.close()
+        kept.set(id, b)
+        setBitmaps((all) => ({ ...all, [id]: b }))
+      }).catch(() => { kept.delete(id) })
+    }
+  }, [ids])
+  return here.flatMap((p) => {
+    const found = alignmentOf(p), bitmap = bitmaps[p.id]
+    return typeof found !== 'string' && bitmap ? [{ id: p.id, bitmap, fit: found.fit, opacity: p.opacity }] : []
+  })
 }
 
 /** Where the pointer is, and what was drawn there. */
@@ -519,6 +573,66 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
     ctx.arc(x, y, 11, 0, Math.PI * 2)
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 4, y + dy * 4); ctx.lineTo(x + dx * 18, y + dy * 18) }
     ctx.stroke()
+  }
+
+  // An outline that is being traced.
+  const { points, left: onLeft, kind } = useTrace.getState()
+  if (points.length && o.tool === 'trace') {
+    const next = at && Math.abs(at.lat) <= 90 ? [at] : [], shape = SHAPE_OF[kind], line = [...points, ...next]
+    const along = line.flatMap((p, i) => (i ? greatCircle(line[i - 1], p, 0.01).slice(1) : [p]))
+    const wide = shape === 'area' ? 0 : ((shape === 'shore' ? seaWidth(o.radiusKm) : rangeWidth(o.radiusKm) / 2) / kmPerDegree) * v.scale
+    ctx.lineJoin = 'round'
+    if (wide) {
+      // Shading beside a shore, and on both sides of a crest.
+      ctx.globalAlpha = 0.28
+      ctx.fillStyle = traceColor(o.body.id)
+      for (let i = 1; i < along.length; i++) {
+        const [x0, y0, x1, y1] = [X(along[i - 1].lon), Y(along[i - 1].lat), X(along[i].lon), Y(along[i].lat)], long = Math.hypot(x1 - x0, y1 - y0)
+        if (!long || long > 180 * v.scale) continue
+        const side = onLeft ? 1 : -1, nx = ((y1 - y0) / long) * wide * side, ny = (-(x1 - x0) / long) * wide * side
+        ctx.beginPath()
+        ctx.moveTo(x0 - (shape === 'range' ? nx : 0), y0 - (shape === 'range' ? ny : 0)); ctx.lineTo(x0 + nx, y0 + ny); ctx.lineTo(x1 + nx, y1 + ny); ctx.lineTo(x1 - (shape === 'range' ? nx : 0), y1 - (shape === 'range' ? ny : 0))
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+    }
+    for (const [width, color] of [[5, 'rgba(0, 8, 18, 0.8)'], [2.5, traceColor(o.body.id)]] as const) {
+      trace(along)
+      ctx.lineWidth = width
+      ctx.strokeStyle = color
+      ctx.stroke()
+    }
+    if (shape === 'area' && line.length > 2) {
+      trace(greatCircle(line[line.length - 1], line[0], 0.01))
+      ctx.setLineDash([5, 5])
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    ctx.fillStyle = '#ffffff'
+    if (points.length < 200) for (const p of points) ctx.fillRect(X(p.lon) - 2, Y(p.lat) - 2, 4, 4)
+  }
+
+  // Landmarks of the picture that is open, and where the picture puts them.
+  const { photos, openId, active } = usePhotos.getState(), photo = o.tool === 'photo' && photosOn(photos, o.body.id).find((p) => p.id === openId)
+  if (photo) {
+    const found = alignmentOf(photo)
+    ctx.textAlign = 'center'
+    photo.landmarks.forEach((l, i) => {
+      if (!l.at) return
+      const x = X(l.at.lon), y = Y(l.at.lat), from = l.spot && typeof found !== 'string' ? onGround(found.fit, l.spot) : null
+      const color = l.id === active ? '#ffffff' : '#ff9ae0'
+      ctx.lineWidth = 2
+      ctx.strokeStyle = color
+      if (from && Math.abs(X(from.lon) - x) < 180 * v.scale) {
+        ctx.beginPath()
+        ctx.moveTo(x, y); ctx.lineTo(X(from.lon), Y(from.lat))
+        ctx.stroke()
+      }
+      ctx.beginPath()
+      ctx.arc(x, y, 9, 0, Math.PI * 2)
+      ctx.stroke()
+      text(String(i + 1), x, y - 17, color)
+    })
   }
 
   // The brush, with the ground it really covers.
