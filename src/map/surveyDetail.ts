@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { BIOMES } from '@/data/biomes'
+import { BIOME_IDS } from '@/data/biomes'
 import { drawObject, OBJECT_KINDS } from '@/data/surveyObjects'
+import { colorOn } from '@/data/worldTones'
 import { isLiquid, settleOf } from '@/map/groundMaterials'
 import { detailUniforms, type DetailUniforms } from '@/map/surveyLook'
 import { angleBetween, dabsOf, greatCircle, groundKm, landShows, MAX_METRES, meltOf, MAX_RAGGED, paintEdge, onPatch, patchShows, patchAt, plainBlend, seedOf, strokeWay, type LatLon, type Patchwork, type Stroke, type SurveyObject } from '@/nav/survey'
@@ -16,7 +17,7 @@ export type Wanted = { centre: LatLon; /** Half the width of ground needed, as a
 type Survey = { controls: NonNullable<ReturnType<typeof import('@/store/surveyStore').surveyNow>>['controls']; bodyId: string; radiusKm: number; strokes: Stroke[]; objects: SurveyObject[]; /** The shared map that the first strokes belong to. */ base?: unknown; live: Stroke | null; /** Goes up with every change to `live`. */ liveRev: number }
 type Frame = Patchwork & { bodyId: string; /** Half the width of the square. */ half: number }
 type Area = { x0: number; y0: number; x1: number; y1: number }
-type Sheet = { paint: THREE.WebGLRenderTarget; /** See `shift` of SurveyRaster in nav/survey.ts. */ shift: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
+type Sheet = { paint: THREE.WebGLRenderTarget; /** See `kinds` of SurveyRaster. */ kinds: THREE.WebGLRenderTarget; /** See `shift` of SurveyRaster in nav/survey.ts. */ shift: THREE.WebGLRenderTarget; heights: THREE.WebGLRenderTarget }
 
 /** Beyond this the square would bend too far round the world, and the coarse layers are as good. */
 export const MAX_REACH = 0.62
@@ -161,10 +162,15 @@ uniform float uWide;
 /** How paint holds on higher or lower ground: see Settle in groundMaterials.ts. All 0 when it does not follow the land. */
 uniform vec3 uSettle;
 uniform float uSoftness;
+/** How far the colour fades to each side of the edge. */
+uniform float uFade;
+/** The paint as it was before this stroke. */
+uniform sampler2D uWas;
+uniform float uKind;
 uniform float uBrushes;
 uniform float uCellAngle;
 uniform float uStrength;
-/** 0 for the colour, 1 for what goes beside it. */
+/** 0 for the colour, 1 for what goes beside it, 2 for the kind of ground. */
 uniform int uPart;
 uniform bool uRub;
 uniform vec3 uColor;
@@ -211,7 +217,12 @@ void main() {
     at += uWide * sum;
     if (hilly) at = min(at, (uSettle.x + uSettle.y * clamp(0.4 + 1.1 * sum, 0.0, 1.0) - climb) / uSettle.z + uSoftness * clamp(1.0 - climb / uSettle.x, 0.0, 1.0));
   }
-  float f = uStrength * (uPart == 0 ? step(0.0, at) : smoothstep(-uSoftness, uSoftness, at));
+  float f = uStrength * (uPart == 1 ? smoothstep(-uSoftness, uSoftness, at) : uFade > 0.0 ? smoothstep(-uFade, uFade, at) : step(0.0, at));
+  if (uPart == 2) {
+    if (f <= 0.0 || f < texture2D(uWas, vAt * 0.5 + 0.5).a * (1.0 - f)) discard;
+    gl_FragColor = vec4(uKind / 255.0, 0.0, 0.0, 1.0);
+    return;
+  }
   if (uRub) { gl_FragColor = vec4(0.0, 0.0, 0.0, f); return; }
   if (uPart == 0) { gl_FragColor = vec4(uColor * f, f); return; }
   vec2 w = vec2(0.0);
@@ -295,6 +306,7 @@ export class SurveyDetail {
     const full = renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend') && renderer.extensions.has('OES_texture_float_linear')
     const sheet = (): Sheet => ({
       paint: this.target(THREE.RGBAFormat, THREE.UnsignedByteType),
+      kinds: this.target(THREE.RedFormat, THREE.UnsignedByteType),
       shift: this.target(THREE.RGBAFormat, THREE.HalfFloatType),
       heights: this.target(THREE.RGFormat, full ? THREE.FloatType : THREE.HalfFloatType),
     })
@@ -307,7 +319,7 @@ export class SurveyDetail {
     const mix = (out: string, extra: object) => flatMaterial(`${head}${out}; }`, { uCover, uMetres: { value: 0 } }, { ...over, ...extra })
     this.apply = {
       paint: flatMaterial(PAINT, {
-        uCover, uEdge: { value: 0 }, uWide: { value: 0 }, uSettle: { value: new THREE.Vector3() }, uSoftness: { value: 1 }, uBrushes: { value: 1 }, uCellAngle: { value: 1 }, uStrength: { value: 1 }, uPart: { value: 0 }, uRub: { value: false },
+        uCover, uEdge: { value: 0 }, uWide: { value: 0 }, uSettle: { value: new THREE.Vector3() }, uSoftness: { value: 1 }, uFade: { value: 0 }, uWas: { value: null }, uKind: { value: 0 }, uBrushes: { value: 1 }, uCellAngle: { value: 1 }, uStrength: { value: 1 }, uPart: { value: 0 }, uRub: { value: false },
         uColor: { value: new THREE.Vector3() }, uWater: { value: 0 }, uAmount: { value: new THREE.Vector2() }, uMany: { value: 1 }, uHalf: { value: 1 }, uBasis: { value: new THREE.Matrix3() },
       }, over),
       crater: mix('vec4(uMetres * f * (1.8 - 2.8 * f))', { blendDst: THREE.OneFactor }),
@@ -381,7 +393,7 @@ void main() {
     r.setClearColor(0x000000, 0)
     const start = performance.now()
     if (this.stale && this.next === 0) {
-      for (const t of [this.done.paint, this.done.shift, this.done.heights]) this.clear(t, this.area)
+      for (const t of [this.done.paint, this.done.kinds, this.done.shift, this.done.heights]) this.clear(t, this.area)
     }
     // The clock only sees this side of the work. For the graphics card, large brushes count by the ground they cover.
     let count = 0, covered = 0
@@ -408,7 +420,7 @@ void main() {
     this.controls = survey.controls
     const { object } = survey.controls
     this.stamp.uniforms.uObjects.value = object.visible ? object.opacity : 0
-    for (const [from, to] of [[this.done.paint, this.show.paint], [this.done.shift, this.show.shift], [this.done.heights, this.show.heights]]) {
+    for (const [from, to] of [[this.done.paint, this.show.paint], [this.done.kinds, this.show.kinds], [this.done.shift, this.show.shift], [this.done.heights, this.show.heights]]) {
       this.copy.uniforms.uFrom.value = from.texture
       this.run(this.quad, this.copy, to, WHOLE)
     }
@@ -419,6 +431,7 @@ void main() {
     this.drawObjects(survey.objects, survey.radiusKm)
     const f = this.shown = this.frame!
     this.uniforms.uFinePaint.value = this.show.paint.texture
+    this.uniforms.uFineKinds.value = this.show.kinds.texture
     this.uniforms.uFineShift.value = this.show.shift.texture
     this.uniforms.uFineHeights.value = this.show.heights.texture
     this.uniforms.uFineThings.value = this.things.texture
@@ -471,7 +484,7 @@ void main() {
   /** The edge of painted ground, and how far from the middle of the brush it can still be seen. */
   private edge(s: Stroke) {
     if (s.kind !== 'biome') return null
-    const edge = paintEdge(s.blend ?? plainBlend('biome'), s.radiusKm, 2 / this.cells / this.radius(s))
+    const edge = paintEdge(s, 2 / this.cells / this.radius(s))
     return { ...edge, reach: 1 + edge.soft }
   }
 
@@ -580,6 +593,7 @@ void main() {
       v.uEdge.value = edge!.reach - edge!.at
       v.uWide.value = edge!.wide
       v.uSoftness.value = edge!.soft
+      v.uFade.value = edge!.fade
       if (u.uShows.value > 0) v.uSettle.value.set(settle.free, settle.more, settle.over)
       else v.uSettle.value.set(0, 0, 0)
       v.uBrushes.value = radiusKm / s.radiusKm
@@ -588,11 +602,19 @@ void main() {
       v.uRub.value = !s.biome
       v.uHalf.value = f.half
       v.uBasis.value.fromArray([...f.east, ...f.north, ...f.up])
-      if (s.biome) v.uColor.value.copy(color(BIOMES[s.biome].color))
+      if (s.biome) v.uColor.value.copy(color(colorOn(f.bodyId, s.biome)))
       v.uWater.value = isLiquid(s.biome) ? 1 : 0
       const seen = s.vary ? patchShows(s.vary.sizeKm, cell * radiusKm) : 0
       v.uAmount.value.set((s.vary?.hue ?? 0) * seen, (s.vary?.light ?? 0) * seen)
       v.uMany.value = s.vary ? radiusKm / s.vary.sizeKm : 1
+      // The kind goes first, as it depends on how much paint there was.
+      if (s.biome) {
+        v.uPart.value = 2
+        v.uKind.value = BIOME_IDS.indexOf(s.biome) + 1
+        v.uWas.value = sheet.paint.texture
+        this.run(this.quad, m, sheet.kinds, area)
+        v.uWas.value = null
+      }
       v.uPart.value = 0
       this.run(this.quad, m, sheet.paint, area)
       v.uPart.value = 1

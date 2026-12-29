@@ -1,5 +1,6 @@
 import { DataUtils } from 'three'
-import { BIOMES, BIOME_IDS, isBiome, type BiomeId } from '@/data/biomes'
+import { BIOME_IDS, isBiome, type BiomeId } from '@/data/biomes'
+import { colorOn } from '@/data/worldTones'
 import { isLiquid, settleOf, type Settle } from '@/map/groundMaterials'
 import { isObjectKind, type ObjectKind } from '@/data/surveyObjects'
 
@@ -160,7 +161,7 @@ export type Stroke = {
    * `land` is how much higher or lower the ground was at each point of the path when this was painted, in whole metres.
    * With it the paint follows terrain that was already there. Paint from before this, or without that wish, has none.
    */
-  | { kind: 'biome'; biome: BiomeId | null; vary?: Vary; land?: number[] }
+  | { kind: 'biome'; biome: BiomeId | null; /** See `paintEdge`. */ rough?: number; vary?: Vary; land?: number[] }
   /** `raise` adds metres, or takes them away below zero. `level` brings the change in height to that many metres. */
   | { kind: 'height'; op: 'raise' | 'level'; metres: number; profile?: Shape; flow?: true; form?: Form; /** See `worn` of SurveyRaster. 1 takes the map's own relief away as far as the brush works, and -1 brings it back. */ wear?: number }
 )
@@ -248,10 +249,11 @@ export function readStroke(v: unknown): Stroke | null {
   if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length % 2 || s.path.length > MAX_POINTS * 2) return null
   if (!s.path.every((n, i) => finite(n) && Math.abs(n) <= (i % 2 ? 360 : 90))) return null
   const base = { id: s.id, at: s.at, radiusKm: s.radiusKm, path: [...s.path], ...(s.blend === undefined ? {} : { blend: s.blend }) }
+  if (s.kind === 'biome' && s.rough !== undefined && !(finite(s.rough) && s.rough >= 0 && s.rough <= 1)) return null
   const vary = s.kind === 'biome' && s.vary !== undefined ? readVary(s.vary) : undefined
   if (vary === null) return null
   if (s.kind === 'biome' && s.land !== undefined && !(Array.isArray(s.land) && s.land.length === s.path.length / 2 && s.land.every((m) => finite(m) && Math.abs(m) <= MAX_METRES))) return null
-  if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome, ...(vary ? { vary } : {}), ...(s.land ? { land: [...s.land] } : {}) } : null
+  if (s.kind === 'biome') return s.biome === null || isBiome(s.biome) ? { ...base, kind: 'biome', biome: s.biome, ...(s.rough === undefined ? {} : { rough: s.rough }), ...(vary ? { vary } : {}), ...(s.land ? { land: [...s.land] } : {}) } : null
   if (s.kind === 'height' && s.flow !== undefined && (s.flow !== true || s.op !== 'raise' || !s.profile || s.profile === 'smooth')) return null
   if (s.kind === 'height' && s.profile !== undefined && !['soft', 'ridge', 'smooth', 'crater'].includes(s.profile)) return null
   if (s.kind === 'height' && s.profile === 'crater' && s.op !== 'raise') return null
@@ -358,13 +360,17 @@ export function formHeight([w, right, cut]: Vec3, { rough, hollow }: Form, melt:
 const crater = (f: number) => f * (1.8 - 2.8 * f)
 export const plainBlend = (kind: Stroke['kind']) => (kind === 'height' ? 1 : 0.15)
 
+/** How much of the blend goes to a rough edge, where a stroke does not say. */
+export const PLAIN_ROUGH = 0.45
 /**
- * The edge of painted ground, in shares of the brush. `wide` is how far it wanders to each side of the line at `at`,
- * and `soft` how far beside it the shore and the shallows of water reach. Wide brushes don't get wider shores.
+ * The edge of painted ground, in shares of the brush. The line at `at` is in the middle of the blend. The edge wanders
+ * `wide` to each side of it, and the colour fades out over `fade` to each side of that. Together they fill the blend.
+ * Water has a shore instead of a fade. `soft` is how far beside the edge that shore and the shallows reach. Wide brushes
+ * don't get wider shores.
  */
-export function paintEdge(blend: number, brushKm: number, cell: number) {
-  const wide = blend / 2
-  return { wide, at: 1 - wide, soft: Math.max(1.5 * cell, Math.min(0.3, SHORE_KM / brushKm)) }
+export function paintEdge({ blend = plainBlend('biome'), biome, rough = PLAIN_ROUGH, radiusKm }: { blend?: number; biome: BiomeId | null; rough?: number; radiusKm: number }, cell: number) {
+  const half = blend / 2, wide = isLiquid(biome) ? half : half * rough, fade = half - wide
+  return { wide, at: 1 - half, fade, soft: Math.max(1.5 * cell, fade, Math.min(0.3, SHORE_KM / radiusKm)) }
 }
 const SHORE_KM = 8
 /**
@@ -446,7 +452,7 @@ export function surveyAt(strokes: Stroke[], at: LatLon, radiusKm: number): { bio
         least = Math.min(least, far)
       })
       if (s.kind === 'biome') {
-        const { wide, at: edge } = paintEdge(s.blend ?? plainBlend('biome'), s.radiusKm, 0), d = least / angle
+        const { wide, at: edge } = paintEdge(s, 0), d = least / angle
         if (d >= 1) continue
         const hilly = settle && settle.way && climb > 0
         const rough = hilly || d > edge - wide ? ragged(p, radiusKm / s.radiusKm, 0) : 0
@@ -516,7 +522,7 @@ export function onObject(o: SurveyObject, p: LatLon, radiusKm: number, spareM = 
 
 const STILL = [0, 0]
 const LIQUID = BIOME_IDS.map(isLiquid)
-const COLORS = BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(BIOMES[id].color.slice(i, i + 2), 16)))
+const colorsOn = (body?: string) => BIOME_IDS.map((id) => [1, 3, 5].map((i) => parseInt(colorOn(body, id).slice(i, i + 2), 16)))
 
 export type Cells = { rgba: Uint8Array<ArrayBuffer>; kinds: Uint8Array<ArrayBuffer>; shift: Uint8Array<ArrayBuffer>; metres: Float32Array<ArrayBuffer>; worn: Uint8Array<ArrayBuffer>; half: Uint16Array<ArrayBuffer> }
 
@@ -529,7 +535,9 @@ export const compact = ({ cells, rgba, kinds, metres, worn, shift }: Patch): Pat
 
 /**
  * The painted layers of one world. Row 0 is the south pole, and longitude 0 at OM-5 is in the middle.
- * `rgba` holds colours already multiplied by their alpha, so that edges don't get a dark rim.
+ * `rgba` holds the world's own colours, mixed where one ground fades into another, and already multiplied by their
+ * alpha, so that edges don't get a dark rim. `kinds` tells which ground there is most of, counted from 1. That is also set
+ * where paint is thin.
  */
 export class SurveyRaster {
   readonly height: number
@@ -549,6 +557,7 @@ export class SurveyRaster {
   readonly worn: Cells['worn']
   /** `metres` and `worn` for each cell, in the form the graphics card takes. */
   readonly half: Cells['half']
+  private readonly colors: number[][]
   private readonly cosLon: Float64Array
   private readonly sinLon: Float64Array
   private brush: Brush | null = null
@@ -570,7 +579,8 @@ export class SurveyRaster {
   private strength = 1
 
   /** `cells` are the ones of a raster painted elsewhere, to go on with. */
-  constructor(readonly radiusKm: number, readonly width = 2048, cells?: Cells) {
+  constructor(readonly radiusKm: number, readonly width = 2048, cells?: Cells, /** Which world it is, for its colours. */ readonly body?: string) {
+    this.colors = colorsOn(body)
     this.height = width / 2
     const n = width * this.height
     this.rgba = cells?.rgba ?? new Uint8Array(n * 4)
@@ -587,7 +597,7 @@ export class SurveyRaster {
   get cells(): Cells { const { rgba, kinds, shift, metres, worn, half } = this; return { rgba, kinds, shift, metres, worn, half } }
   /** The same picture, to paint on without changing this one. */
   copy() {
-    const r = new SurveyRaster(this.radiusKm, this.width)
+    const r = new SurveyRaster(this.radiusKm, this.width, undefined, this.body)
     r.take(this)
     return r
   }
@@ -602,7 +612,11 @@ export class SurveyRaster {
     const col = Math.floor(this.column(lon)) % this.width
     return clamp(Math.floor(((lat + 90) / 180) * this.height), 0, this.height - 1) * this.width + col
   }
-  biomeAt(p: LatLon): BiomeId | null { return BIOME_IDS[this.kinds[this.cellAt(p)] - 1] ?? null }
+  /** The ground here, if it is mostly painted. */
+  biomeAt(p: LatLon): BiomeId | null {
+    const cell = this.cellAt(p)
+    return this.rgba[cell * 4 + 3] < 128 ? null : BIOME_IDS[this.kinds[cell] - 1] ?? null
+  }
   metresAt(p: LatLon) { return this.metres[this.cellAt(p)] }
 
   /** The share of the map's own relief that is left. */
@@ -681,7 +695,7 @@ export class SurveyRaster {
     const { width: w, height: h } = this
     const brush = this.brush!
     const { blend } = brush
-    const edge = brush.kind === 'biome' ? paintEdge(blend ?? plainBlend('biome'), brush.radiusKm, this.cellKm / this.radiusKm / angle) : null
+    const edge = brush.kind === 'biome' ? paintEdge(brush, this.cellKm / this.radiusKm / angle) : null
     const most = edge ? 1 + edge.soft : 1
     // Which cells to look at in each row: those near points along the way, a little wider as the points are apart.
     const spans = new Map<number, [number, number]>()
@@ -793,7 +807,7 @@ export class SurveyRaster {
     }
   }
   /** `inside` is how far a cell is inside the edge, in shares of the brush. */
-  private paint(cell: number, inside: number, { wide, soft }: ReturnType<typeof paintEdge>, p: Vec3, settle: Settle | null, climb: number) {
+  private paint(cell: number, inside: number, { wide, fade, soft }: ReturnType<typeof paintEdge>, p: Vec3, settle: Settle | null, climb: number) {
     const { patch, moved, rgba, shift, strength } = this, brush = this.brush as Brush & { kind: 'biome' }, slot = this.keep(cell, -Infinity)
     if (settle) {
       // The easiest way up from any part of the stroke that is near.
@@ -814,12 +828,11 @@ export class SurveyRaster {
       // Raster x and y point opposite the axes used by groundKm.
       if (Number.isNaN(moved[slot * 3 + 2])) moved[slot * 3 + 2] = wide > 0 || hilly ? ragged([-p[0], -p[1], p[2]], this.radiusKm / brush.radiusKm, this.cellKm / this.radiusKm) : 0
       const rough = moved[slot * 3 + 2], at = Math.min(inside + wide * rough, hilly ? holds(settle, climb, rough, soft) : Infinity), t = clamp(0.5 + at / (2 * soft), 0, 1)
-      // Cells hold one biome or another. A mix of two would look like a third.
-      if (at < 0) f = 0
+      f *= fade > 0 ? smooth(0.5 + at / (2 * fade)) : at < 0 ? 0 : 1
       g *= t * t * (3 - 2 * t)
     }
     const id = brush.biome ? BIOME_IDS.indexOf(brush.biome) : -1, c = cell * 4, o = slot * 4, on = id < 0 ? 0 : 1
-    const color = COLORS[Math.max(0, id)]
+    const color = this.colors[Math.max(0, id)], was = patch.rgba[o + 3]
     rgba[c] = Math.round(patch.rgba[o] * (1 - f) + on * color[0] * f)
     rgba[c + 1] = Math.round(patch.rgba[o + 1] * (1 - f) + on * color[1] * f)
     rgba[c + 2] = Math.round(patch.rgba[o + 2] * (1 - f) + on * color[2] * f)
@@ -828,7 +841,7 @@ export class SurveyRaster {
     shift[c + 1] = Math.round(patch.shift[o + 1] * (1 - g) + on * 127.5 * (1 + moved[slot * 3 + 1]) * g)
     shift[c + 2] = Math.round(patch.shift[o + 2] * (1 - g) + (LIQUID[id] ? 255 : 0) * g)
     shift[c + 3] = Math.round(patch.shift[o + 3] * (1 - g) + on * 255 * g)
-    this.kinds[cell] = f >= 0.5 ? id + 1 : patch.kinds[slot]
+    this.kinds[cell] = !rgba[c + 3] ? 0 : on && f > 0 && f * 255 >= was * (1 - f) ? id + 1 : patch.kinds[slot]
   }
   private moveOf(brush: Brush & { kind: 'biome' }, p: Vec3): [number, number] {
     const { vary } = brush

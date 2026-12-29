@@ -5,8 +5,8 @@ import { groundOf } from '@/data/worldGround'
 import { getBody } from '@/data/stanton'
 import { isSystemId } from '@/data/systems'
 import { OBJECT_KINDS, OBJECTS, scatters, type ObjectKind } from '@/data/surveyObjects'
-import { sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, surveyAt, SurveyRaster, type Brush, type LatLon, compact, type KeptPatch, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
-import { settleOf } from '@/map/groundMaterials'
+import { PLAIN_ROUGH, sculptPoints, angleBetween, apart, groundKm, strokeWay, greatCircle, terrainBrush, type HeightMode, MAX_POINTS, MAX_SIZE, MIN_PATCH_KM, MIN_SIZE, readObject, readStroke, surveyAt, SurveyRaster, type Brush, type LatLon, compact, type KeptPatch, type Patch, type Stroke, type SurveyObject, type Vary } from '@/nav/survey'
+import { isLiquid, settleOf } from '@/map/groundMaterials'
 import { canPaintAside, paintAside, trimPatches, type RasterDone } from '@/nav/surveyAside'
 import { workOf } from '@/nav/surveyPack'
 import { useMapTools } from '@/store/mapToolsStore'
@@ -48,6 +48,8 @@ type State = {
   brushKm: number
   /** Share of the brush that fades into what is around it, for each brush. */
   biomeBlend: number
+  /** How much of the blend goes to a rough edge. The rest is a fade. */
+  edgeRough: number
   /** New paint follows terrain that is there already. */
   followLand: boolean
   /** How much the colour of new paint varies in hue and light, from 0 to 1, and how wide its patches are as a share of the brush. */
@@ -95,7 +97,7 @@ const old = readOld()
 
 export const useSurvey = create<State>(() => ({
   controls: { height: defaults(), biome: defaults(), object: defaults() },
-  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'relief', brushKm: 50, biomeBlend: 0.4, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, rough: 0.35, hollowLeft: false, levelBlend: 0.65,
+  bodyId: null, inView: null, tool: 'move', biome: 'forest', heightMode: 'raise', metres: 500, levelM: 0, terrainView: 'relief', brushKm: 50, biomeBlend: 0.4, edgeRough: PLAIN_ROUGH, followLand: true, varyHue: 0, varyLight: 0, varySize: 0.4, heightBlend: 1, rough: 0.35, hollowLeft: false, levelBlend: 0.65,
   objectKind: 'building',
   sizes: Object.fromEntries(OBJECT_KINDS.map((k) => [k, { long: OBJECTS[k].long, wide: OBJECTS[k].wide, turn: 0 }])) as State['sizes'], chosen: null, past: [], redo: [], rev: 0, drawing: {}, shown: old.shown !== false, bumps: old.bumps === true, strokes: {}, objects: {}, shared: {},
 }))
@@ -125,7 +127,7 @@ async function load() {
 
 // ---------------------------------------------------------------- the painted layers
 
-type Layer = { body: string; raster: SurveyRaster; paint: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: KeptPatch[] }
+type Layer = { body: string; raster: SurveyRaster; paint: THREE.DataTexture; kinds: THREE.DataTexture; shift: THREE.DataTexture; relief: THREE.DataTexture; patches: KeptPatch[] }
 const layers = new Map<string, Layer>()
 
 function texture(data: Uint8Array | Uint16Array, r: SurveyRaster, format: THREE.PixelFormat, type: THREE.TextureDataType, mips: boolean) {
@@ -145,12 +147,13 @@ export function surveyLayer(bodyId: string, blank = false): Layer | null {
   const base = get().shared[bodyId], { strokes, objects } = drawnOn(bodyId)
   const radiusKm = getBody(bodyId)?.radiusKm
   if (!radiusKm || (!strokes.length && !objects.length && !blank)) return null
-  const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm)
+  const raster = base ? base.raster.copy() : new SurveyRaster(radiusKm, undefined, undefined, bodyId)
   const from = base?.strokes.length ?? 0, aside = heavy(strokes, radiusKm, from)
   const layer: Layer = {
     body: bodyId, raster, patches: [],
     paint: texture(raster.rgba, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
     shift: texture(raster.shift, raster, THREE.RGBAFormat, THREE.UnsignedByteType, true),
+    kinds: texture(raster.kinds, raster, THREE.RedFormat, THREE.UnsignedByteType, false),
     relief: texture(raster.half, raster, THREE.RGFormat, THREE.HalfFloatType, false),
   }
   layers.set(bodyId, layer)
@@ -191,7 +194,7 @@ function drawAside(bodyId: string, start?: RasterDone & { count: number }) {
     set({ rev: get().rev + 1 })
   }
   try {
-    const job = paintAside({ strokes: strokes.slice(count), radiusKm, from: start?.cells ?? base?.raster.cells, undo: QUICK_UNDO }, (done) => {
+    const job = paintAside({ strokes: strokes.slice(count), radiusKm, body: bodyId, from: start?.cells ?? base?.raster.cells, undo: QUICK_UNDO }, (done) => {
       if (asides.get(bodyId) === mine) set({ drawing: { ...get().drawing, [bodyId]: done } })
     })
     mine.stop = job.stop
@@ -241,6 +244,7 @@ function refresh(layer: Layer, kind: Brush['kind']) {
   else {
     layer.paint.needsUpdate = true
     layer.shift.needsUpdate = true
+    layer.kinds.needsUpdate = true
   }
 }
 function drop(bodyId: string) {
@@ -248,6 +252,7 @@ function drop(bodyId: string) {
   const layer = layers.get(bodyId)
   layer?.paint.dispose()
   layer?.shift.dispose()
+  layer?.kinds.dispose()
   layer?.relief.dispose()
   layers.delete(bodyId)
 }
@@ -338,10 +343,10 @@ export function varyNow(): Vary | undefined {
   return hue || light ? { hue, light, sizeKm: Math.min(20_000, Math.max(MIN_PATCH_KM, Number((varySize * brushKm).toPrecision(3)))) } : undefined
 }
 export function brushNow(at?: LatLon): Brush | null {
-  const { tool, biome, heightMode, metres, levelM, brushKm: radiusKm, biomeBlend, heightBlend, levelBlend } = get()
+  const { tool, biome, heightMode, metres, levelM, brushKm: radiusKm, biomeBlend, edgeRough, heightBlend, levelBlend } = get()
   if (tool === 'biome') {
     const vary = biome ? varyNow() : undefined
-    return { kind: 'biome', biome, radiusKm, blend: biomeBlend, ...(vary ? { vary } : {}) }
+    return { kind: 'biome', biome, radiusKm, blend: biomeBlend, ...(edgeRough === PLAIN_ROUGH || isLiquid(biome) ? {} : { rough: edgeRough }), ...(vary ? { vary } : {}) }
   }
   if (tool !== 'height') return null
   const blend = heightMode === 'level' || heightMode === 'flatten' || heightMode === 'restore' ? levelBlend : heightBlend

@@ -2,7 +2,7 @@ import { compact, SurveyRaster, type Cells, type KeptPatch, type Stroke } from '
 import { paintAll } from '@/nav/surveyWork'
 
 /** Painting away from the page. A large map takes many seconds, which would freeze the app. */
-export type RasterJob = { strokes: Stroke[]; radiusKm: number; /** What is there already. */ from?: Cells; /** How many of the last strokes can be taken back quickly afterwards. */ undo?: number }
+export type RasterJob = { strokes: Stroke[]; radiusKm: number; body?: string; /** What is there already. */ from?: Cells; /** How many of the last strokes can be taken back quickly afterwards. */ undo?: number }
 export type RasterDone = { cells: Cells; patches: KeptPatch[] }
 export type RasterNews = number | RasterDone
 
@@ -20,8 +20,8 @@ export function trimPatches(patches: KeptPatch[], most: number) {
 }
 
 /** What the worker does. */
-export async function runJob({ strokes, radiusKm, from, undo = 0 }: RasterJob, tell: (done: number) => void): Promise<RasterDone> {
-  const raster = new SurveyRaster(radiusKm, undefined, from), patches: KeptPatch[] = []
+export async function runJob({ strokes, radiusKm, body, from, undo = 0 }: RasterJob, tell: (done: number) => void): Promise<RasterDone> {
+  const raster = new SurveyRaster(radiusKm, undefined, from, body), patches: KeptPatch[] = []
   await paintAll(raster, strokes, (done) => { tell(done); return true }, 200, (stroke, patch, i) => {
     if (i < strokes.length - undo) return
     patches.push({ id: stroke.id, patch: compact(patch) })

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BIOME_IDS, BIOME_GROUPS, type BiomeId } from '@/data/biomes'
+import { isLiquid } from '@/map/groundMaterials'
 import { colorOn, labelOn, toneOf, WORLD_TONES } from '@/data/worldTones'
 import { groundOf, LANDFORMS, type LandformId } from '@/data/worldGround'
 import { OBJECT_KINDS, OBJECTS, scatters } from '@/data/surveyObjects'
@@ -288,7 +289,7 @@ function Swatch({ bodyId, biome }: { bodyId: string; biome: BiomeId }) {
 }
 
 function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; radiusKm: number }) {
-  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, followLand, varyHue, varyLight, varySize, heightBlend, levelBlend, rough, hollowLeft } = useSurvey()
+  const { tool, biome, heightMode, metres, levelM, terrainView, brushKm, biomeBlend, edgeRough, followLand, varyHue, varyLight, varySize, heightBlend, levelBlend, rough, hollowLeft } = useSurvey()
   const ground = groundOf(bodyId)
   const [group, setGroup] = useState(ground.biomes.length ? 'suggested' : '')
   const palette = group === 'suggested' ? ground.biomes : BIOME_GROUPS[group] ?? BIOME_IDS
@@ -360,6 +361,7 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
       </label>
       {tool === 'biome' && biome && (
         <>
+          {blend > 0 && !isLiquid(biome) && <Share label="Edge roughness" value={edgeRough} onChange={(v) => useSurvey.setState({ edgeRough: v })} />}
           <label className="survey-check"><input type="checkbox" checked={followLand} onChange={(e) => useSurvey.setState({ followLand: e.target.checked })} /> Follow the terrain</label>
           {followLand && <small>Water stays low, plants stop at high ridges and snow stays high. It follows terrain that is already shaped, so shape it first.</small>}
           <Share label="Hue variation" value={varyHue} onChange={(v) => useSurvey.setState({ varyHue: v })} />
@@ -368,7 +370,7 @@ function Paint({ bodyId, world, radiusKm }: { bodyId: string; world: string; rad
           {(varyHue > 0 || varyLight > 0) && <Swatch bodyId={bodyId} biome={biome} />}
         </>
       )}
-      <small>{tool === 'biome' ? 'Blend is how rough the edge is, and how far the ground mixes with what is next to it.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
+      <small>{tool === 'biome' ? 'Blend is how far the colors fade into what is next to them. Edge roughness makes that border more broken and less faded. Water keeps a shore.' : 'Wider slopes blend more gradually.'} Hold Space and drag to move the map. The keys [ and ] change the brush.</small>
     </>
   )
 }

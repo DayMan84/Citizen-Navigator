@@ -50,9 +50,10 @@ export function paintAtlas(canvas: OffscreenCanvas, pixels: Uint8ClampedArray, e
   const base = picture(new Uint8Array(pixels.buffer as ArrayBuffer), width, rows, THREE.RGBAFormat, THREE.UnsignedByteType, false)
   base.colorSpace = THREE.SRGBColorSpace
   const layers = (['rgba', 'shift'] as const).map((k) => picture(edits[k], edits.width, edits.height, THREE.RGBAFormat, THREE.UnsignedByteType, true))
+  const kinds = picture(edits.kinds, edits.width, edits.height, THREE.RedFormat, THREE.UnsignedByteType, false)
   const relief = picture(edits.half, edits.width, edits.height, THREE.RGFormat, THREE.HalfFloatType, false)
   const survey = surveyUniforms()
-  setSurveyLook(survey, { raster: edits, paint: layers[0], shift: layers[1], relief }, biome, height, bumps)
+  setSurveyLook(survey, { raster: edits, paint: layers[0], kinds, shift: layers[1], relief, body: edits.body }, biome, height, bumps)
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FRAGMENT, depthTest: false,
     uniforms: { ...survey, uBase: { value: base }, uStrength: { value: strength }, uFootprint: { value: Math.PI / rows } },

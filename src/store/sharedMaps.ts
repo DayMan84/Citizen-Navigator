@@ -81,15 +81,15 @@ async function layer(n: number, radiusKm: number): Promise<Painted> {
 }
 const rest = () => new Promise((ok) => setTimeout(ok))
 /** Paints the strokes. A large map takes many seconds, so that is done in a worker. Null once nobody waits for it. */
-async function painted(strokes: Stroke[], radiusKm: number, wanted: () => boolean, tell: (done: number) => void) {
+async function painted(strokes: Stroke[], radiusKm: number, body: string, wanted: () => boolean, tell: (done: number) => void) {
   if (canPaintAside()) {
     try {
-      const job = paintAside({ strokes, radiusKm }, (done) => { if (wanted()) tell(done); else job.stop() })
+      const job = paintAside({ strokes, radiusKm, body }, (done) => { if (wanted()) tell(done); else job.stop() })
       const made = await job.done
-      return made && new SurveyRaster(radiusKm, undefined, made.cells)
+      return made && new SurveyRaster(radiusKm, undefined, made.cells, body)
     } catch (err) { console.warn('Drawing the shared map in the page', err) }
   }
-  const raster = new SurveyRaster(radiusKm)
+  const raster = new SurveyRaster(radiusKm, undefined, undefined, body)
   return (await paintAll(raster, strokes, async (done) => { tell(done); await rest(); return wanted() })) ? raster : null
 }
 /** Null once it is done. */
@@ -122,7 +122,7 @@ async function show(id: string, force = false) {
       if (!wanted()) return
     }
     const all = stack(extra ? [...layers, extra.painted] : layers)
-    const raster = await painted(all.strokes, radiusKm, wanted, (done) => { if (wanted()) tellDrawing(id, done) })
+    const raster = await painted(all.strokes, radiusKm, id, wanted, (done) => { if (wanted()) tellDrawing(id, done) })
     if (raster && wanted()) setShared(id, { ...all, raster })
   } catch (err) {
     console.warn('Shared map not loaded', err)

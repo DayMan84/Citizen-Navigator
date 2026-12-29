@@ -76,7 +76,7 @@ test('a brush covers the same ground at the equator, near the poles and across t
     const r = new m.SurveyRaster(1000)
     r.apply(paint({ path: p, blend }))
     let got = 0
-    r.kinds.forEach((k, i) => { if (k) got += Math.cos((((Math.floor(i / r.width) + 0.5) / r.height) - 0.5) * Math.PI) * (2 * Math.PI / r.width) * (Math.PI / r.height) * 1e6 })
+    r.kinds.forEach((k, i) => { if (k && r.rgba[i * 4 + 3] > 127) got += Math.cos((((Math.floor(i / r.width) + 0.5) / r.height) - 0.5) * Math.PI) * (2 * Math.PI / r.width) * (Math.PI / r.height) * 1e6 })
     // A blended edge wanders to both sides of the line in the middle of the blend.
     close(got / want, share, spare, p.join())
     assert.equal(r.biomeAt({ lat: p[0], lon: p[1] }), 'snow')
@@ -269,9 +269,28 @@ test('levelling wears down the relief of the map, restoring brings it back, and 
   assert.ok(new m.SurveyRaster(1000).apply(go('raise')).cells.length > 100)
 })
 
-test('painted cells hold one biome each, with a rough edge that is the same every time', () => {
+test('blend fades the colours into each other, and a rough edge can take its place', () => {
+  const tones = (rough, over = []) => {
+    const r = new m.SurveyRaster(1000)
+    for (const s of [...over, paint({ biome: 'grass', radiusKm: 300, blend: 0.8, ...(rough === undefined ? {} : { rough }) })]) r.apply(s)
+    return { r, seen: new Set(Array.from({ length: r.kinds.length }, (_, i) => r.rgba.slice(i * 4, i * 4 + 4).join())).size }
+  }
+  assert.ok(tones().seen > 50 && tones(0).seen > 50)
+  assert.equal(tones(1).seen, 2)
+  // Each cell still has one kind of ground, also where there is little paint, and that is not read as painted.
+  const { r } = tones(0)
+  let thin = 0
+  for (let i = 0; i < r.kinds.length; i++) { assert.equal(r.kinds[i] > 0, r.rgba[i * 4 + 3] > 0); if (r.kinds[i] && r.rgba[i * 4 + 3] < 128) thin++ }
+  assert.ok(thin > 100)
+  const both = tones(0, [paint({ biome: 'desert', radiusKm: 600, blend: 0 })])
+  assert.equal(new Set(both.r.kinds).size, 3)
+  assert.equal(m.readStroke(paint({ rough: 2 })), null)
+  assert.equal(m.readStroke(paint({ rough: 0.2 })).rough, 0.2)
+})
+
+test('painted cells hold one kind of ground each, with a rough edge that is the same every time', () => {
   const once = new m.SurveyRaster(1000), again = new m.SurveyRaster(1000)
-  const grass = paint({ biome: 'grass', radiusKm: 300, blend: 0.4 }), water = paint({ biome: 'water', radiusKm: 120, blend: 0.4 })
+  const grass = paint({ biome: 'grass', radiusKm: 300, blend: 0.4, rough: 1 }), water = paint({ biome: 'water', radiusKm: 120, blend: 0.4 })
   for (const r of [once, again]) { r.apply(grass); r.apply(water) }
   assert.deepEqual(once.rgba, again.rgba); assert.deepEqual(once.shift, again.shift)
   const seen = new Set()

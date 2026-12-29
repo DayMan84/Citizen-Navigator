@@ -25,16 +25,12 @@ const MATERIALS: Record<BiomeId, Material> = {
   snow: m('snow', '#c3d3e2', '#ffffff', 0.4, 1), frost: m('snow', '#9fb4c8', '#eaf2f8', 0.5, 0.8), salt: m('ice', '#b3a88c', '#f3ecd8', 0.2),
   ice: m('ice', '#5fa9c8', '#d4f2fb', 0.4, 0.4), methane: m('ice', '#4f6ea3', '#aac4e6', 0.4, 0.3),
   lavaFlow: m('lava', '#1b1213', '#ff9a3c', 0.9),
-  trash: m('rock', '#322c40', '#7d7288', 0.9), mined: m('rock', '#6b5540', '#c2a684', 1), tainted: m('swamp', '#1a2522', '#5d6f62', 0.4, 0.2, 0.3),
+  trash: m('rock', '#322c40', '#7d7288', 0.9), mined: m('rock', '#6b5540', '#c2a684', 1), tainted: m('rock', '#1a2522', '#5d6f62', 0.4, 0, 0.3),
 }
 const srgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 const vec3 = (v: number[]) => `vec3(${v.map((n) => n.toFixed(4)).join()})`
 const less = (a: string, b: string) => srgb(a).map((v, i) => v - srgb(b)[i])
-/** Painted colours are plain while they lie in one biome, so the nearest one tells which it is. */
-const LOOKUP = BIOME_IDS.map((id, i) => {
-  const { look, relief, bare, shore } = MATERIALS[id], own = BIOMES[id].color
-  return `d = pigment - ${vec3(srgb(own))}; near = dot(d, d); if (near < best) { best = near; look = ${LOOKS.indexOf(look)}; which = ${i}; way = ${vec3([relief, bare, shore])}; }`
-}).join('\n  ')
+const all = (kind: string, of: (m: Material) => string) => `${kind}[${BIOME_IDS.length}](${BIOME_IDS.map((id) => of(MATERIALS[id])).join()})`
 /**
  * The colours of every kind of ground on a world, for uTones: the colour itself, and what makes its hollows and its crests.
  * The last two are bare rock and sand. The map's own shades lie close together, so they are spread a little.
@@ -69,6 +65,8 @@ export const settleOf = (id: BiomeId | null) => (id === null ? SETTLES.rock : SE
 export const GROUND_GLSL = /* glsl */ `
 /** From tonesOf. */
 uniform vec3 uTones[${BIOME_IDS.length * 3 + 2}];
+const int GROUND_LOOKS[${BIOME_IDS.length}] = ${all('int', (m) => String(LOOKS.indexOf(m.look)))};
+const vec3 GROUND_WAYS[${BIOME_IDS.length}] = ${all('vec3', (m) => vec3([m.relief, m.bare, m.shore]))};
 const mat3 GROUND_TURN = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 /**
  * Bumps of every size that can be seen from here, from most of the view down to a pixel: their slope and height.
@@ -126,18 +124,20 @@ vec2 groundCells(vec3 p) {
 struct Ground { vec3 color; vec3 slope; float shore; float liquid; float glow; };
 /**
  * \`steep\` is the slope of the player's own terrain, \`wet\` how close water is: 0 far on land, 0.5 on the shore, 1 out at sea.
- * \`pigment\` is the painted colour, as in the palette, and \`by\` how far its hue and light are moved. \`stone\` is the bumps
+ * \`which\` is the kind of ground, counted from 0. \`pigment\` is its colour here, mixed with the ground it fades into, and \`by\` how far its hue and light are moved. \`stone\` is the bumps
  * of bare rock here. Colours come out linear. The bumps are worked out in as few calls as can be, as each one is
  * written out in full by the compiler of some graphics cards.
  */
-Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM, float steep, float wet, vec4 stone) {
-  int look = 0, which = 0;
-  vec3 low, high, way, d;
-  float best = 9.0, near;
-  ${LOOKUP}
-  pigment = uTones[which * 3];
-  low = uTones[which * 3 + 1];
-  high = uTones[which * 3 + 2];
+Ground groundMade(int which, vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM, float steep, float wet, vec4 stone) {
+  int look = GROUND_LOOKS[which];
+  vec3 low = uTones[which * 3 + 1], high = uTones[which * 3 + 2], way = GROUND_WAYS[which];
+  // Water does not fade into land. Where other ground fades into its neighbour, its own light and dark fade as well.
+  if (look == ${LOOKS.indexOf('water')}) pigment = uTones[which * 3];
+  else {
+    float own = 1.0 - 0.85 * smoothstep(0.03, 0.25, length(pigment - uTones[which * 3]));
+    low *= own;
+    high *= own;
+  }
   vec3 rocky = uTones[${BIOME_IDS.length * 3}], sandy = uTones[${BIOME_IDS.length * 3 + 1}];
   Ground g = Ground(pigment, vec3(0.0), way.z, 0.0, 0.0);
   // Fold and fineness of the lie of the land, and of what grows or lies on it.

@@ -141,7 +141,7 @@ test('a large painting of your own is drawn aside, while you go on painting and 
   try {
     const last = () => Object.assign(jobs.at(-1), { m }), own = () => m.useSurvey.getState().strokes.hurston
     const right = (why) => {
-      const r = new m.SurveyRaster(m.getBody('hurston').radiusKm), now = m.surveyLayer('hurston').raster
+      const r = new m.SurveyRaster(m.getBody('hurston').radiusKm, undefined, undefined, 'hurston'), now = m.surveyLayer('hurston').raster
       own().forEach((s) => r.apply(s))
       for (const k of ['rgba', 'kinds', 'shift', 'metres', 'half']) assert.ok(Buffer.from(now[k].buffer).equals(Buffer.from(r[k].buffer)), `${why}: ${k}`)
     }
@@ -558,8 +558,6 @@ test('worlds paint in their own colours, and Hurston has its six biomes', async 
     assert.equal(m.tonesOf('hurston').length, (m.BIOME_IDS.length * 3 + 2) * 3)
     assert.ok(m.tonesOf('hurston').every(Number.isFinite))
     assert.notDeepEqual(m.tonesOf('hurston'), m.tonesOf('nyx-i'))
-    // The shaders tell the kinds apart by these colours.
-    assert.equal(new Set(m.BIOME_IDS.map((b) => m.BIOMES[b].color)).size, m.BIOME_IDS.length)
   } finally { m.stop() }
 })
 

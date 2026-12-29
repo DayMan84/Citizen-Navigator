@@ -50,11 +50,14 @@ uniform float uBiomeAlpha;
 /** 1 for fine bumps that the app makes up, 0 for only the relief of the map and the heights that were set. */
 uniform float uBumps;
 uniform sampler2D uPaint;
+/** Which ground there is, counted from 1 in steps of 1 / 255. */
+uniform sampler2D uKinds;
 uniform sampler2D uShift;
 uniform sampler2D uHeights;
 /** Ground covered by one cell of the layers, in metres. 0 without a survey. */
 uniform float uCell;
 uniform sampler2D uFinePaint;
+uniform sampler2D uFineKinds;
 uniform sampler2D uFineShift;
 /** Objects, drawn from above. */
 uniform sampler2D uFineThings;
@@ -81,6 +84,18 @@ vec2 surveyLie(vec3 dir, vec3 slope) {
   return vec2(dot(slope, vec3(-dir.y, dir.x, 0.0)), dot(slope, vec3(-dir.x * dir.z, -dir.y * dir.z, ring * ring))) / ring;
 }
 float surveyRough(float rise) { return smoothstep(15.0, 900.0, abs(rise)) * uHeightAlpha * uBumps; }
+/** The kind of ground at a place. Next to the edge of the paint the nearest cell can be empty, and then one beside it counts. */
+int surveyKind(sampler2D kinds, vec2 at, float spread) {
+  ivec2 size = textureSize(kinds, 0);
+  vec2 cell = at * vec2(size);
+  float k = 0.0;
+  for (int i = 0; i < 9 && k < 0.002; i++) {
+    ivec2 c = ivec2(floor(cell + (i == 0 ? vec2(0.0) : vec2(i % 3 - 1, i / 3 - 1) * spread)));
+    if (i == 4) c = ivec2(floor(cell + spread));
+    k = texelFetch(kinds, ivec2((c.x + size.x) % size.x, clamp(c.y, 0, size.y - 1)), 0).r;
+  }
+  return int(k * 255.0 + 0.5) - 1;
+}
 /** What the player painted here: the ground itself, how much of it there is, and its relief to the east and north. */
 struct Painted { vec3 color; float cover; vec2 slope; float shallow; float wet; };
 /** bare is the untouched ground, as light. dir is the direction of the place, in the frame of groundKm in nav/survey.ts. */
@@ -101,11 +116,10 @@ Painted surveyPaint(vec3 bare, vec3 dir, vec2 uv, vec2 at, float footprint, vec2
   float wet = soft.b + (1.0 - soft.a) * sea;
   p.shallow = sea * (1.0 - smoothstep(0.5, 0.97, wet)) * uBiomeAlpha;
   if (paint.a < 0.004) return p;
-  // A mix of two biomes looks like a third one, so take the nearest cell where there is one.
-  vec4 plain = fine > 0.5 ? texelFetch(uFinePaint, ivec2((at * 0.5 + 0.5) * vec2(textureSize(uFinePaint, 0))), 0)
-    : lod < 1.0 ? texelFetch(uPaint, ivec2(fract(uv) * vec2(textureSize(uPaint, 0))), 0) : paint;
-  if (plain.a < 0.004) plain = paint;
-  Ground g = groundMade(plain.rgb / plain.a, clamp((soft.rg * 2.0 - soft.a) / soft.a, -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
+  // The colour is a mix where one ground fades into another. What it is made of is the one there is most of.
+  int kind = fine > 0.5 ? surveyKind(uFineKinds, at * 0.5 + 0.5, 1.0) : surveyKind(uKinds, uv, max(1.0, exp2(lod) * 0.5));
+  if (kind < 0) return p;
+  Ground g = groundMade(kind, clamp(paint.rgb / paint.a, 0.0, 1.0), clamp((soft.rg * 2.0 - soft.a) / max(soft.a, 0.01), -1.0, 1.0), dir, footprint, uCell * float(textureSize(uPaint, 0).x) / 6.2831853, length(steep), wet, stone);
   p.color = g.color;
   p.cover = paint.a * uBiomeAlpha;
   p.wet = p.cover * wet;
