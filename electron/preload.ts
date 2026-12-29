@@ -1,7 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OverlaySettings, SettingsPatch } from './services/settings'
 import type { Grip } from './services/cardPlacement'
-import type { ChatState, SendResult } from './services/gameChat'
 import type { ParsedPosition } from './services/clipboardWatcher'
 import type { LogEvent } from './services/gameLogWatcher'
 import type { UpdateState } from './services/updater'
@@ -40,8 +39,14 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('update:state', handler)
     return () => { ipcRenderer.removeListener('update:state', handler) }
   },
+  live: (order: unknown) => ipcRenderer.invoke('live:order', order),
+  onLive: (cb: (event: unknown) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, event: unknown) => cb(event)
+    ipcRenderer.on('live:event', handler)
+    return () => { ipcRenderer.removeListener('live:event', handler) }
+  },
   canReview: (): Promise<boolean> => ipcRenderer.invoke('review:can'),
-  review: (step: unknown, of: 'places' | 'maps' = 'places'): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step, of),
+  review: (step: unknown, of: 'places' | 'maps' | 'approaches' = 'places'): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step, of),
   getSettings: (): Promise<OverlaySettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (partial: SettingsPatch): Promise<OverlaySettings> =>
     ipcRenderer.invoke('settings:set', partial),
@@ -49,14 +54,6 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.invoke('overlay:set-interactive', value),
   setCardPlacing: (value: boolean): Promise<void> => ipcRenderer.invoke('overlay:set-card-placing', value),
   dragCard: (drag: CardDrag) => ipcRenderer.send('overlay:drag-card', drag),
-  /** Starts or stops the helper that types /showlocation in game mode. */
-  autoChat: (on: boolean) => ipcRenderer.send('chat:auto', on),
-  sendShowLocation: (): Promise<SendResult> => ipcRenderer.invoke('chat:send'),
-  onChatState: (cb: (state: ChatState) => void) => {
-    const handler = (_: Electron.IpcRendererEvent, state: ChatState) => cb(state)
-    ipcRenderer.on('chat:state', handler)
-    return () => ipcRenderer.removeListener('chat:state', handler)
-  },
   getInteractive: (): Promise<boolean> => ipcRenderer.invoke('overlay:get-interactive'),
   assertTop: (): Promise<boolean> => ipcRenderer.invoke('overlay:assert-top'),
   wikiLookup: (placeName: string): Promise<unknown> =>
@@ -125,11 +122,12 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('nav:log-event', handler)
     return () => ipcRenderer.removeListener('nav:log-event', handler)
   },
-  onHint: (cb: (hint: { message: string }) => void) => {
-    const handler = (_: Electron.IpcRendererEvent, hint: { message: string }) => cb(hint)
+  onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, hint: { message: string; warn?: boolean }) => cb(hint)
     ipcRenderer.on('nav:hint', handler)
     return () => ipcRenderer.removeListener('nav:hint', handler)
   },
+  /** Types /showlocation into the game's chat once. Only for a button the player pressed. */
   promptShowLocation: (): Promise<{ ok: boolean; detail: string }> =>
     ipcRenderer.invoke('nav:prompt-showlocation'),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:open-external', url),

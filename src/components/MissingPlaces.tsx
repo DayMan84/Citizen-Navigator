@@ -9,7 +9,7 @@ import { NAME_MAX, NOTE_MAX, PLACE_TYPES, type PlaceReport, type PlaceToReview, 
 import './markers.css'
 
 const SOURCE = { measured: 'Measured with /showlocation', estimated: 'Estimated from the flight', map: 'Picked on the map' }
-const STATE: Record<MyPlace['state'], string> = { unsent: 'Not sent yet', waiting: 'Waiting for approval', live: 'On the map', refused: 'Not added' }
+const STATE: Record<MyPlace['state'], string> = { unsent: 'Not sent yet', waiting: 'Waiting for approval', live: 'On the map', refused: 'Not added', kept: 'Not sent: worked out from telemetry. Go there, use /showlocation and submit it again.' }
 
 function where(p: Pick<PlaceReport, 'system' | 'body' | 'frame' | 'km'>) {
   const body = p.body ? getBody(p.body)?.name ?? p.body : null
@@ -65,7 +65,7 @@ function Editor({ draft }: { draft: NonNullable<ReturnType<typeof usePlaces.getS
         <header><strong>Submit a missing location</strong></header>
         <small>{where(draft)}<br />{SOURCE[draft.source]} · {new Date(draft.at).toLocaleString()}</small>
         <Doubts place={{ ...draft, ...words }} />
-        {draft.source !== 'map' && Date.now() - draft.at > 30_000 && <b>This position is not fresh. If you have moved, cancel and use /showlocation again.</b>}
+        {draft.source !== 'map' && !draft.kept && Date.now() - draft.at > 30_000 && <b>This position is not fresh. If you have moved, cancel and use /showlocation again.</b>}
         <Words value={words} onChange={setWords} />
         <small>The name, notes and position are sent for approval. Your player name is not. If it is approved, everyone sees the place on their map.</small>
         {error && <b role="alert">{error}</b>}
@@ -93,7 +93,7 @@ export function MissingPlaces({ onLocate }: { onLocate?: () => void }) {
               <small>{p.type} · {where(p)}</small>
               <small>{STATE[p.state]}</small>
               <div className="pin-actions">
-                {p.state === 'live' ? null : <button type="button" onClick={() => void withdraw(p.id)}>{p.state === 'refused' ? 'Remove from list' : 'Take back'}</button>}
+                {p.state === 'live' ? null : <button type="button" onClick={() => void withdraw(p.id)}>{p.state === 'refused' || p.state === 'kept' ? 'Remove from list' : 'Take back'}</button>}
               </div>
             </article>
           ))}

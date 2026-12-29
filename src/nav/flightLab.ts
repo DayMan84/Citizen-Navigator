@@ -2,26 +2,11 @@ import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import type { PlayerFix } from '@/store/navStore'
 import type { SystemId } from '@/data/systems'
-import { HOVER_MPS, Tracker, resolve, type Confidence } from './telemetry'
+import { Tracker, resolve } from './telemetry'
 import type { Grid } from './terrainMatch'
+import { FlightWriter, type SavedFlight } from './flight'
 
-export function requestInterval(minimum: number, now: number, f: Frame | undefined,
-  confidence: Confidence, drift: number | undefined, close: boolean) {
-  if (!f || now-f.at > 1500) return minimum
-  if (!f.actor || f.qt?.state === 4) return Infinity
-  const i = f.flight
-  if (!i || confidence === 'LOST' || confidence === 'APPROXIMATE') return minimum
-  if (i.landed && i.speed < 0.5 && Math.abs(i.climb)<0.5 && i.radar>=0 && i.radar<100 &&
-      (confidence === 'TRACKING' || confidence === 'FIXED')) return Infinity
-  // Hovering in place, as when mining, a fix stays good.
-  if (!i.landed && i.speed < HOVER_MPS && confidence === 'TRACKING' && (drift ?? 0) < 250) return Math.max(minimum, 90000)
-  // In space nothing shows a turn, so only new fixes keep the course right.
-  if (i.altitude == null) return minimum
-  if (close || !i.coupled || i.landed || (drift ?? 0) >= 250) return minimum
-  return Math.max(minimum, 90000)
-}
-
-type Sample = { frame: Frame; fix?: PlayerFix }
+export type Sample = { frame: Frame; fix?: PlayerFix }
 const samples: Sample[] = []
 const limit = 36000
 export const useLab = create<{
@@ -54,6 +39,18 @@ export function recordSample(system: SystemId, f: Frame, player: PlayerFix | nul
 
 export function exportRecording() {
   return JSON.stringify({version:1,system:useLab.getState().system,samples})
+}
+
+/** Turns a Flight Lab recording into a saved flight, by tracking it again with every fix. */
+export function labFlight(data: Sample[] = samples, system: SystemId | undefined = useLab.getState().system, grid?: Grid): SavedFlight | null {
+  if (!system || !data.length) return null
+  const tracker = new Tracker()
+  tracker.setGrid(grid)
+  // The tracker takes a first fix from up to ten seconds before.
+  const start = data[0].frame.at, first = data[0].fix?.at ?? start
+  const writer = new FlightWriter(system, start-first < 10000 ? Math.min(start,first) : start)
+  for (const {frame,fix} of data) writer.add(frame, tracker.update(frame, fix ?? null, resolve(frame.qt?.target)), fix ?? null)
+  return writer.flight
 }
 
 // Evaluate against every other measured fix without feeding it to the tracker.

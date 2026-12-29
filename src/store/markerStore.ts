@@ -40,7 +40,7 @@ function load() {
 
 export const useMarkers = create<State>(() => ({ ...load(), draft: null }))
 const system = () => useSystemStore.getState().systemId
-registerPersonalLookup(id => useMarkers.getState().pins.find(p => p.id === id && p.system === system()))
+registerPersonalLookup('pin:', id => useMarkers.getState().pins.find(p => p.id === id && p.system === system()))
 
 /** How long a new weather sighting counts for. Weather moves, so it should not linger. */
 export const WEATHER_MINUTES = 60
@@ -95,6 +95,9 @@ export function fromFix(p: PlayerFix) {
     p.source === 'log' ? 'Approximate log location' : 'Estimated · ' + p.label
   return makePin([p.x,p.y,p.z],p.at,source)
 }
+
+/** Whether a marker was set from telemetry, also one made for a death. Such a place may not be sent to other players. */
+export const fromTelemetry = (place: MapPlace) => String((place as Partial<Pin>).source ?? '').startsWith('Estimated')
 
 export function editMarker(draft: Pin | null) { useMarkers.setState({ draft }) }
 export function markHere() {

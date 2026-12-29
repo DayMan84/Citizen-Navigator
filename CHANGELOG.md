@@ -1,5 +1,32 @@
 # Changes
 
+## 0.4.0 (2026-12-29)
+
+**New**
+
+- **Route planner:** compare ways to your destination by time, fuel and reported risk. When danger is reported on your route, the app offers a way round it.
+- **Landing approaches:** make or record an approach to a landing place, and follow its gates, glide slope and go-around on the flight card. They stay on your PC.
+- **Ship handling:** with telemetry on, the app learns how each of your ships brakes and says when to start slowing down. This stays on your PC.
+- **Operations:** plan a group operation with roles, survey sectors, rally points and hazards, and hand it out as a file.
+- **Live sessions:** host an operation from your own PC and invite your group with a code. Everything is encrypted, and your position stays private until you share it. The host can see the IP addresses of members.
+- **Discovery journal:** a record of the worlds and places you visit, with first arrivals, distances and expeditions of your own. It stays on your PC. Switch it off or delete it in the **Journal** tab.
+- **Fog of exploration:** a map layer that shows what you and other players have explored.
+- **Flight replay:** watch a kept flight again in 3D, get a short recap, and save it as a movie. There is a demonstration flight at the bottom of the **Journal** tab.
+- **Skies and worlds:** air and haze that reach down to the ground, new looks for Ita, Magda, Arial and Vuur, and rock slabs and spires in survey mode.
+
+**Changed**
+
+- **`/showlocation` is sent only when you press:** Auto /showlocation is gone. `Ctrl+Alt+L` or the new button on the map sends it once. The app says when the game did not answer, because its chat may then still be open and take your keys. Press `Esc` in the game to close it.
+- **Only `/showlocation` and map points are shared:** PvP reports, ore finds and submitted locations no longer use positions worked out from telemetry, to follow the game's terms. Unsent ones from 0.3.0 that may use telemetry stay on your PC.
+- Fixed: a route could skip an extra stop at a marker used twice, and miss a planet in the way right next to the start or end of a long jump.
+
+**Good to know**
+
+- None of the new features has been tried in the game yet. They were tested with simulated flights, so check braking and landing cues against what you see. Please [report problems](https://github.com/DayMan84/Citizen-Navigator/issues).
+- Live sessions have only been tested on one PC, never between two PCs or through a real router. They may not connect for some groups.
+- Version 0.3.0 can't read survey maps that use the new rock objects.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
+
 ## 0.3.0 (2026-12-29)
 
 **New**

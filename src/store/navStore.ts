@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import type { MapPlace } from '@/data/types'
-import { getBody } from '@/data/stanton'
+import { distanceMeters, getBody } from '@/data/stanton'
 import { isOrbitalAroundContainer, type FocusMode } from '@/map/localView'
 import { DEFAULT_POI_FILTERS, isSiteZoomable, type PoiFilterKey } from '@/map/poiFilters'
-import { planQtRoute, type QtRoutePlan } from '@/nav/qtRoute'
+import { planQtRoute, type QtHop, type QtRoutePlan } from '@/nav/qtRoute'
 import { useOverlayStore } from '@/store/overlayStore'
+import { currentGlobalPosition } from '@/nav/frames'
 import {
+  arrivalRadiusM,
   computeNavStatus,
   remainingTargets,
   trackPointFor,
@@ -43,6 +45,8 @@ type NavState = {
   logStatus: string | null
   dataNote: string | null
   qtPlan: QtRoutePlan | null
+  /** The route picked in the planner. `qtPlan` is what is left of it. */
+  chosen: QtRoutePlan | null
   infoOpen: boolean
   poiFilters: Record<PoiFilterKey, boolean>
   /** Recent player fixes (newest last) for speed, heading, trail and ETA. */
@@ -72,6 +76,10 @@ type NavState = {
   setRouteFromPlaces: (places: MapPlace[]) => void
   appendPlaceAsWaypoint: (place: MapPlace) => void
   recomputeQtPlan: () => void
+  /** Follow a route from the planner, or null for the app's own plan. */
+  chooseRoute: (plan: QtRoutePlan | null) => void
+  /** Leave out the next place on the chosen route. */
+  skipHop: () => void
   setInfoOpen: (open: boolean) => void
   setPoiFilter: (key: PoiFilterKey, enabled: boolean) => void
   setAllPoiFilters: (enabled: boolean) => void
@@ -87,7 +95,57 @@ function toWaypoint(place: MapPlace): Waypoint {
   }
 }
 
+/** What is left of the chosen route and its waypoints. Null when it no longer leads where the player wants to go. */
+function remaining(plan: QtRoutePlan, { player, destination, waypoints, autoAdvance }: NavState) {
+  if (!player || plan.hops.at(-1)?.id !== destination?.id) return null
+  const own = (hops: QtHop[]) => hops.filter((h) => h.stop === 'waypoint').map((h) => h.id)
+  let hops = plan.hops.slice(1)
+  // Waypoints gone from the start of the list were reached, along with everything before them.
+  const listed = own(hops), gone = listed.length - waypoints.length
+  if (gone < 0 || listed.slice(gone).join() !== waypoints.map((w) => w.id).join()) return null
+  if (gone) hops = hops.slice(hops.findIndex((h) => h.id === listed[gone - 1]) + 1)
+
+  const here: [number, number, number] = [player.x, player.y, player.z]
+  const at = (h: QtHop) => { const place = getBody(h.id); return place ? currentGlobalPosition(place, player.at) : h.position }
+  let reached = 0
+  if (player.label !== 'QUANTUM' && player.label !== 'LAST KNOWN') {
+    // Without auto-advance the player ticks off their own waypoints, so nothing past the next one counts.
+    const own = autoAdvance ? -1 : hops.findIndex((h) => h.stop === 'waypoint')
+    for (const [i, h] of hops.slice(0, own < 0 ? -1 : own).entries()) {
+      const radius = arrivalRadiusM(getBody(h.id))
+      if (distanceMeters(here, at(h)) > radius) continue
+      // Passing a later place does not count while a stop before it is still to come, as a route can use one marker twice.
+      // Only the player's own waypoint goes before extra stops, unless one of those is right there.
+      const early = hops.slice(reached, i).some((e) => e.stop === 'waypoint' || (e.stop && (h.stop !== 'waypoint' || distanceMeters(at(e), at(h)) <= radius)))
+      if (!early) reached = i + 1
+    }
+  }
+  const done = new Set(own(hops.slice(0, reached)))
+  let prev = here
+  hops = hops.slice(reached).map((h) => {
+    const position = at(h)
+    const hop = { ...h, position, distanceFromPrev: distanceMeters(prev, position) }
+    prev = position
+    return hop
+  })
+  return {
+    waypoints: done.size ? waypoints.filter((w) => !done.has(w.id)) : waypoints,
+    plan: { ...plan, computedAt: player.at, hops: [{ ...plan.hops[0], position: here }, ...hops], totalDistance: hops.reduce((sum, h) => sum + h.distanceFromPrev, 0) },
+  }
+}
+
 function recompute(state: NavState): Partial<NavState> {
+  if (!state.destination) return { qtPlan: null, chosen: null }
+  // The route waits while the position is unknown.
+  if (!state.player) return { qtPlan: null }
+  if (state.chosen) {
+    const left = remaining(state.chosen, state)
+    if (left) return { qtPlan: left.plan, chosen: left.plan, waypoints: left.waypoints }
+  }
+  return { chosen: null, ...automatic(state) }
+}
+
+function automatic(state: NavState): Partial<NavState> {
   if (!state.player || !state.destination) return { qtPlan: null }
   const destPlace: MapPlace = getBody(state.destination.id) ?? {
     id: state.destination.id,
@@ -153,6 +211,7 @@ export const useNavStore = create<NavState>((set, get) => ({
   logStatus: null,
   dataNote: null,
   qtPlan: null,
+  chosen: null,
   infoOpen: false,
   poiFilters: { ...DEFAULT_POI_FILTERS },
   track: [],
@@ -187,7 +246,7 @@ export const useNavStore = create<NavState>((set, get) => ({
       waypoints[next] = tmp
       return { waypoints, ...recompute({ ...s, waypoints }) }
     }),
-  clearRoute: () => set({ destination: null, waypoints: [], qtPlan: null, arrivedId: null }),
+  clearRoute: () => set({ destination: null, waypoints: [], qtPlan: null, chosen: null, arrivedId: null }),
   setSelectedBodyId: (selectedBodyId) => set({ selectedBodyId }),
   requestFocus: (id, opts) => {
     set((s) => {
@@ -296,6 +355,7 @@ export const useNavStore = create<NavState>((set, get) => ({
           destination: null,
           waypoints: [],
           qtPlan: null,
+          chosen: null,
           arrivedId: null,
           selectedBodyId: null,
         }
@@ -334,6 +394,13 @@ export const useNavStore = create<NavState>((set, get) => ({
       return { waypoints, selectedBodyId: place.id, ...recompute({ ...s, waypoints }) }
     }),
   recomputeQtPlan: () => set((s) => recompute(s)),
+  chooseRoute: (chosen) => set((s) => recompute({ ...s, chosen })),
+  skipHop: () => set((s) => {
+    if (!s.chosen || s.chosen.hops.length < 3) return s
+    const [you, skipped, ...rest] = s.chosen.hops
+    const waypoints = skipped.stop === 'waypoint' ? s.waypoints.filter((w) => w.id !== skipped.id) : s.waypoints
+    return { waypoints, ...recompute({ ...s, waypoints, chosen: { ...s.chosen, hops: [you, ...rest] } }) }
+  }),
   setInfoOpen: (infoOpen) => set({ infoOpen }),
   setPoiFilter: (key, enabled) =>
     set((s) => ({ poiFilters: { ...s.poiFilters, [key]: enabled } })),

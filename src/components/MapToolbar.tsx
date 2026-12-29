@@ -30,6 +30,15 @@ export function MapToolbar() {
         <button type="button" title="Mark my position · manage in Bookmarks" aria-label="Mark my position" onClick={markHere}>
           <PinIcon icon="Pin"/>
         </button>
+        {window.scNav?.promptShowLocation && (
+          <button type="button" title="Send /showlocation to the game once, to update my position" aria-label="Send /showlocation" onClick={() => void window.scNav.promptShowLocation()}>
+            <svg viewBox="0 0 20 20" aria-hidden>
+              <circle cx="10" cy="10" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <circle cx="10" cy="10" r="1.4" fill="currentColor" />
+              <path d="M10 2v3.4M10 14.6V18M2 10h3.4M14.6 10H18" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className={measuring ? 'active' : ''}

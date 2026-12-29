@@ -1,3 +1,4 @@
+import { handleApproaches } from './approaches'
 import { handleMaps } from './maps'
 import { handleOres } from './ores'
 import { handlePlaces } from './places'
@@ -97,10 +98,11 @@ async function undo(db: Database, reporter: string, id: string, now: number) {
 /** Every request is answered with the whole list, which is what a player's map needs next. */
 export async function handle(request: Request, db: Database, now = Date.now(), reviewKey = ''): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { headers: HEADERS })
-  const { pathname } = new URL(request.url)
+  const url = new URL(request.url), { pathname } = url
   if (/^\/v1\/ores(\/|$)/.test(pathname)) return handleOres(request, pathname, db, now)
   if (/^\/v1\/places(\/|$)/.test(pathname)) return handlePlaces(request, pathname, db, now, reviewKey)
   if (/^\/v1\/maps(\/|$)/.test(pathname)) return handleMaps(request, pathname, db, now, reviewKey)
+  if (/^\/v1\/approaches(\/|$)/.test(pathname)) return handleApproaches(request, url, db, now, reviewKey)
   if (request.method === 'GET' && pathname === '/v1/areas') return reply(200, await snapshot(db, now))
   if (request.method !== 'POST') return reply(404, { error: 'Not found' })
 

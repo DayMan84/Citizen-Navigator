@@ -3,6 +3,7 @@ import { OrePicker, ReportItems } from '@/components/ReportItems'
 import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
+import { OperationItems } from '@/components/OperationItems'
 import { submitSurface } from '@/store/placeStore'
 import { SERVICE } from '@/store/dangerStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
@@ -21,7 +22,9 @@ export function MapContextMenu() {
   const removePlace = useBookmarkStore((s) => s.removePlace)
 
   const [picking, setPicking] = useState(false)
-  useEffect(() => setPicking(false), [menu])
+  // Kept here, so that the menu finds room again when it grows.
+  const [adding, setAdding] = useState(false)
+  useEffect(() => { setPicking(false); setAdding(false) }, [menu])
   // Kept inside the window, however many entries there are.
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -90,6 +93,7 @@ export function MapContextMenu() {
           Add marker at {place.name}
         </button>
       )}
+      <OperationItems place={place} surface={menu.surface} open={adding} onOpen={setAdding} run={run} />
       {menu.surface && SERVICE && (
         <button type="button" title="Sends this spot in for approval, so that it can be added to everyone's map." onClick={run(() => submitSurface(menu.surface!))}>
           Submit a missing location here

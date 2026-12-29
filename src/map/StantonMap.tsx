@@ -23,7 +23,9 @@ import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
 import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
+import { FogGround } from '@/map/fog'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
+import { Friends, OperationGround, OperationMarks } from '@/map/operation'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { SystemAsteroidFeatures } from '@/map/asteroidBelts'
@@ -153,9 +155,9 @@ function useLocationHosts() {
 import { estimateMotion, extrapolate, remainingTargets } from '@/nav/liveNav'
 import { inDetailRange, overviewPlanetAt, showLocationName, thinPlaces } from './detailRange'
 import { PersonalPins, surfacePick } from './PersonalPins'
+import { ApproachPath } from './ApproachPath'
 import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
-import { Haze } from '@/map/haze'
 import { FramePace } from '@/map/framePace'
 import { useLiveConditions, useTelemetry } from '@/hooks/useTelemetry'
 import { useNavStore } from '@/store/navStore'
@@ -168,7 +170,8 @@ import { useMapTools, type SurfacePick } from '@/store/mapToolsStore'
 import { useBookmarkStore, useSystemBookmarks, visibleBookmarkColors } from '@/store/bookmarkStore'
 import { bodySpinRad, containerForPoint, currentGlobalPosition, pointAhead, surfaceDistanceM } from '@/nav/frames'
 import { distanceMeters, formatDistance, fromScene, toScene } from '@/data/stanton'
-import { AtmosphereShell, NightScanShell } from '@/map/bodyShaders'
+import { Sky, type Air } from '@/map/air'
+import { NightScanShell } from '@/map/bodyShaders'
 
 const AU_M = 149_597_870_700
 
@@ -257,6 +260,8 @@ function BodySurface({
   kind = 'rocky',
   relief = false,
   bodyId,
+  air,
+  sun,
   star = false,
   starColor = '#ffb347',
   starGlow = '#ff9a3c',
@@ -269,6 +274,9 @@ function BodySurface({
   kind?: string
   relief?: boolean
   bodyId?: string
+  /** The air over it, and where its light comes from. */
+  air?: Air
+  sun?: THREE.Vector3
   star?: boolean
   starColor?: string
   starGlow?: string
@@ -335,7 +343,7 @@ function BodySurface({
     )
   }
   return (
-    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} />
+    <ReliefBall bodyId={bodyId} radius={radius} map={map} kind={kind} enabled={relief} air={air} star={sun} />
   )
 }
 
@@ -838,6 +846,8 @@ function PlanetBody({
   const name = heat ? `${body.name}  ·  ${shareLabel(heat)}` : body.name
   const liveName = live ? `${name}  ·  LIVE ${live}` : name
   const lightDir = useMemo(() => starDirection(body), [body])
+  const { atmosphere, haze, glow } = body
+  const air = useMemo(() => (atmosphere && style === 'textured' && showAtmosphere ? { color: atmosphere, haze, glow } : undefined), [atmosphere, haze, glow, style, showAtmosphere])
 
   const [hovered, setHovered] = useState(false)
   const [familyLabel, setFamilyLabel] = useState(false)
@@ -897,28 +907,24 @@ function PlanetBody({
             kind={texKind}
             relief={showRelief}
             bodyId={body.id}
+            air={air}
+            sun={lightDir}
           />
-        )}
-        {body.atmosphere && body.haze && style === 'textured' && showAtmosphere && (
-          <Haze radius={Math.max(r, 0.00005)} color={body.atmosphere} amount={body.haze} clears />
         )}
         {heat?.zones && (
           <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
         )}
+        <FogGround body={body} radius={Math.max(r, 0.00005)} dots />
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
+        {body.shape !== 'asteroid' && <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}
         {showClouds && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
         )}
       </group>
       {heat && !heat.zones && mine.length < ENOUGH && body.shape !== 'asteroid' && <OreRing radius={Math.max(r, 0.00005)} color={heat.color} />}
-      {body.atmosphere && style === 'textured' && showAtmosphere && (
-        <AtmosphereShell
-          radius={Math.max(r, 0.00005)}
-          color={body.atmosphere}
-          lightDir={lightDir}
-          stellar={lighting === 'stellar'}
-        />
+      {air && (
+        <Sky radius={Math.max(r, 0.00005)} air={air} star={lightDir} even={lighting === 'survey'} />
       )}
       {lighting === 'stellar' && nightScan && style === 'textured' && body.shape !== 'asteroid' && (
         <NightScanShell radius={Math.max(r, 0.00005)} lightDir={lightDir} />
@@ -2752,7 +2758,10 @@ function SceneContent() {
       <PlayerTrail />
       <PlayerMarker />
       {ready && <PersonalPins />}
+      {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
+      {ready && <OperationMarks />}
+      {ready && <Friends />}
       <RouteLine />
       <MeasureLine />
       <OrbitControls

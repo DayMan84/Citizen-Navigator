@@ -66,7 +66,7 @@ async function send() {
     // Marked first: a find taken back while this is under way is then on the list of finds to forget.
     markFinds(ids, now)
     try {
-      await call('/v1/ores', { finds: batch.map((f) => ({ id: f.id, ore: f.ore, system: f.system, body: f.bodyId, km: f.localKm, at: f.at, turns: f.turns, patch: f.patch })) })
+      await call('/v1/ores', { finds: batch.map((f) => ({ id: f.id, ore: f.ore, system: f.system, body: f.bodyId, km: f.localKm, at: f.at, turns: f.turns, patch: f.patch, from: f.from })) })
     } catch (err) {
       // Refused for good, so they stay on this computer. Anything else is tried again later.
       markFinds(ids, (err as { status?: number }).status === 400 ? undefined : false)

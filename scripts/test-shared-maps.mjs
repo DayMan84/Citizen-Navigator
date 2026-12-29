@@ -593,6 +593,10 @@ test('a map says when it needs a newer app, and a crater never turns into a hill
     const base = { at: 0, radiusKm: 5, blend: 1, path: [1, 2] }
     const old = { ...base, id: ID(), kind: 'biome', biome: 'snow' }, crater = { ...base, id: ID(), kind: 'height', op: 'raise', metres: 9, profile: 'crater', flow: true }
     assert.equal((await text(await m.pack({ strokes: [old], objects: [] }))).needs, undefined)
+    const thing = (kind) => ({ id: ID(), at: 0, kind, lat: 1, lon: 2, long: 20, wide: 14, turn: 0 }), spire = thing('spire')
+    assert.equal((await text(await m.pack({ strokes: [old], objects: [thing('rock')] }))).needs, undefined)
+    assert.equal((await text(await m.pack({ strokes: [old], objects: [spire, thing('slab')] }))).needs, 6, 'older copies leave these out')
+    assert.deepEqual((await m.unpack(await m.pack({ strokes: [], objects: [spire] }), 1000)).objects, [spire])
     const sent = await m.pack({ strokes: [old, crater], objects: [] }), raw = await text(sent)
     assert.equal(raw.needs, 2)
     assert.equal(raw.strokes[1].kind, undefined, 'older copies skip it')

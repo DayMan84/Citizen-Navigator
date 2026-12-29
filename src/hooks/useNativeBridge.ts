@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
+import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
-import { answer, onDeath, onSeen, reportHere, useDanger } from '@/store/dangerStore'
+import { answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -39,6 +40,12 @@ function resolveRoutePlaces(destination: string, hops: string[]): {
   }
 
   return { places: [], label: destination, missionOnly }
+}
+
+/** A way round danger is only answered while the flight card shows it, which other warnings go before. */
+function offerShows() {
+  const { sighting, alert } = useDanger.getState()
+  return !sighting && !alert && !cancellable(useHolds.getState().items, false)
 }
 
 export function useNativeBridge() {
@@ -141,12 +148,15 @@ export function useNativeBridge() {
         else if (command === 'next-ore') void nextOre()
         else if (command === 'report-pvp') void reportHere('pvp')
         else if (command === 'report-griefing') void reportHere('griefing')
-        else if (command === 'area-active') void answer(true)
+        else if (command === 'area-active') {
+          if (!(offerShows() && answerOffer(true))) void answer(true)
+        }
         else if (command === 'area-quiet') {
           // The same key is "no" to a report just made.
           const { sighting, alert } = useDanger.getState()
           const held = cancellable(useHolds.getState().items, !sighting && Boolean(alert?.ask))
           if (held) cancelHold(held.id)
+          else if (offerShows() && answerOffer(false)) return
           else void answer(false)
         }
         else if (command === 'toggle-follow') {
@@ -156,6 +166,8 @@ export function useNativeBridge() {
       }),
       window.scNav.onHint((hint) => {
         setHint(hint.message)
+        // Also on the flight card, which is all there is in game mode.
+        if (hint.warn) say(hint.message, false, 10_000)
         window.setTimeout(() => {
           const latest = useNavStore.getState().hint
           if (latest === hint.message) setHint(null)

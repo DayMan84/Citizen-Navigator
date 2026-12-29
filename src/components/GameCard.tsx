@@ -7,8 +7,11 @@ import * as THREE from 'three'
 import { CARD, RING, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
 import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
+import { ApproachView } from '@/components/ApproachView'
+import { useApproaches } from '@/store/approachStore'
 import { Band } from '@/components/Band'
 import { VideoLink, VideoStatic } from '@/components/VideoStatic'
+import { BrakeCue } from '@/components/BrakeCue'
 import { useWindowStore } from '@/store/windowStore'
 import { ringPose } from '@/nav/ringFold'
 import { ShipMark, useMarkerIcon } from '@/components/ShipMark'
@@ -26,8 +29,10 @@ import { ENOUGH, OTHERS } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
+import { FogGround } from '@/map/fog'
 import { DangerGround } from '@/map/dangerZones'
-import { CardDanger, useCancellable, useDangerAlert } from '@/components/DangerAlert'
+import { OperationGround } from '@/map/operation'
+import { CardDanger, LOW, useCancellable, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { useSurvey } from '@/store/surveyStore'
@@ -39,11 +44,10 @@ import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerL
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
-import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, remainingTargets, shownDistanceM } from '@/nav/liveNav'
+import { fixReadout, FIX_LIFE_S, computeNavStatus, estimateMotion, extrapolate, formatEta, goalOf, remainingTargets, shownDistanceM } from '@/nav/liveNav'
 import { useNavStore } from '@/store/navStore'
 import { formatClock, formatWait, lightChangeS, sunAt, sunDirection } from '@/nav/sun'
 import { NightShade } from '@/components/NightShade'
-import { useChat } from '@/store/chatStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
 import { systemName } from '@/data/systems'
@@ -132,7 +136,7 @@ function useCard() {
     const elsewhere = Boolean(inSystem && inSystem !== systemId)
     // Away from the ground, a waypoint is steered for by eye instead of over a map.
     const low = here && !quantum ? sky.current.update(live, world, here) : true
-    const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now) : null
+    const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now, qtPlan?.chosen) : null
     // Reaching the station you were going to shows the station itself.
     const arrived = Boolean(station && steer?.leg.place && stationAt(steer.leg.place)?.name === station.name)
     let space = null
@@ -144,7 +148,7 @@ function useCard() {
     }
     const leg = space ? steer!.leg : active
     // On a jump that passes a destination in open space, count down to the moment to leave it.
-    const goal = status?.legs[0]?.role === 'waypoint' ? status.legs[0] : status?.legs.at(-1)
+    const goal = goalOf(status?.legs ?? [])
     const bound = quantum && !wormhole ? resolve(live?.qt?.target) : undefined
     const dropIn = bound && here && confidence === 'QUANTUM' && goal && goal.id !== bound.id && !goal.place?.qtMarker
       ? dropOutIn(here, currentGlobalPosition(bound, now), goal.place ? currentGlobalPosition(goal.place, now) : goal.position, trip?.speed ?? null)
@@ -165,12 +169,14 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, heading, sun, change, station: space ? null : station, space, now, dropIn,
+      body, player, target, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
       name: quantum ? trip?.name ?? undefined : leg?.name ?? destination?.name,
       trip,
+      /** What to slow down for. Not on a jump, nor for a world as a whole from far off. */
+      ahead: quantum || !leg ? null : { id: leg.id, metres: distance },
       position: fixReadout(now,fix,live ? confidence : undefined,measuredAt),
       signal: !here && !live ? 'none' : fresh ? 'good' : 'rough',
       rows: rowsFor(autoMode ? mode : null, {
@@ -273,9 +279,11 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {/* Zoomed in on a trail, the ground matters more than the view from orbit. */}
       {air && body.atmosphere && body.haze && <Haze radius={1} color={body.atmosphere} amount={view.scale > DISC.r * 3 ? body.haze * 0.4 : body.haze} />}
       {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
+      <FogGround body={body} radius={1} />
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
+      <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       {sun && <NightShade sun={sun} />}
     </>
   )
@@ -323,20 +331,6 @@ function Ring({ turn, text = 0 }: { turn: number; text?: number }) {
             stroke="#04080d" strokeOpacity={0.8 * inside} strokeWidth={4 * inside} paintOrder="stroke" strokeLinejoin="round">{letter}</text>
         )
       })}
-    </g>
-  )
-}
-
-/** Whether /showlocation is being typed by itself, or held back while the player chats. */
-function ChatMark() {
-  const on = useOverlayStore((s) => s.autoShowLocation)
-  const { active, paused, failed } = useChat()
-  if (!on) return null
-  const [label, colour] = failed ? ['AUTO OFF', '#ff6b6b'] : paused ? ['PAUSED', '#ffb02e'] : active ? ['AUTO', '#27e03a'] : ['WAITING', '#a3adb6']
-  return (
-    <g className="card-chat" fill={colour}>
-      {paused ? <path d="M20 40h3v10h-3zM26 40h3v10h-3z" /> : <path d="M20 40L29 45L20 50Z" />}
-      <text x={34} y={49.5} fontSize={12} fontWeight={600} letterSpacing={0.6}>{label}</text>
     </g>
   )
 }
@@ -406,14 +400,14 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
 }
 
 /** What the last press of the ore hotkeys did. */
-function OreNote() {
+function OreNote({ small }: { small?: boolean }) {
   const note = useOreFinds((s) => s.note)
   const held = useCancellable()
   // The report that can be cancelled is drawn in the same place.
   if (!note || held) return null
   const width = Math.min(312, note.text.length * 7.4 + 28)
   return (
-    <g className="card-ore-note">
+    <g className="card-ore-note" transform={small ? LOW : undefined}>
       <rect x={DISC.x - width / 2} y={DISC.y - 114} width={width} height={28} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={note.good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
       <text x={DISC.x} y={DISC.y - 95} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" textLength={width < 312 ? undefined : 296} lengthAdjust="spacingAndGlyphs">{note.text}</text>
     </g>
@@ -564,10 +558,11 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const motion = useOverlayStore((s) => s.cardMotion) || preview
   const hub = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
-  // A warning needs the open card.
+  // A warning needs the open card, and so does an approach.
+  const landing = useApproaches((s) => Boolean(s.guidance?.near && s.guidance.phase !== 'landed'))
   const danger = useDangerAlert()
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (hub && compact && !placing && !danger), motion, ring ? 1.6 : 1)
+  const fold = useFold(demo?.folded ?? (hub && compact && !placing && !danger && !landing), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const space = card.trip?.travelling ? null : card.space
   const sun = showSun && !station && !space && !card.trip?.travelling ? card.sun : null
@@ -580,6 +575,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     : cardMove(fold, side, edge)
   const icon = useMarkerIcon()
   const zone = useZone(preview)
+  const guidance = useApproaches((s) => s.guidance)
+  const approach = !preview && guidance?.near && !card.trip?.travelling ? guidance : null
   const markerColor = useOverlayStore((s) => s.markerColor)
   const root = useRef<HTMLDivElement>(null)
   const replay = demo?.replay
@@ -645,6 +642,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     return { view: globeView(centre, scale, turn), turn }
   }, [normal, scale, zoomMode, mode, visual, card.target])
 
+  // The approach is drawn with the ship's heading at the top.
+  const ringTurn = approach ? card.heading ?? 0 : turn
   const at = visual.player && toCard(view, visual.player)
   const goal = card.target && toCard(view, card.target)
   const path = useMemo(() => (visual.player && card.target ? arcPath(view, [visual.player, card.target]) : ''), [card, view, visual])
@@ -723,25 +722,24 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           </linearGradient>
         </defs>
         {pose.disc > 0 && <g className="card-face card-disc-overlay" opacity={fold ? (ring ? pose.marks : pose.disc) : undefined} transform={fold ? `translate(${DISC.x} ${DISC.y}) scale(${pose.disc}) translate(${-DISC.x} ${-DISC.y})` : undefined}>
-        {space && <SpaceView nav={space} now={card.now} motion={motion} />}
+        {approach ? <ApproachView g={approach} speed={card.speed} /> : space && <SpaceView nav={space} now={card.now} motion={motion} />}
         {/* A bearing means nothing away from a world. */}
-        {!card.body || station || travelling || space ? (
+        {!card.body || station || travelling || (space && !approach) ? (
           <circle cx={DISC.x} cy={DISC.y} r={169} fill="none" stroke="#c9d2da" strokeOpacity={0.75} strokeWidth={1.2} />
         ) : (
           <>
-            <circle cx={DISC.x} cy={DISC.y} r={DISC.r} fill="url(#limb)" />
-            <Ring turn={turn} text={!ring && !(showHint && hotkey) ? card.position.text.length * 8.2 : 0} />
+            {!approach && <circle cx={DISC.x} cy={DISC.y} r={DISC.r} fill="url(#limb)" />}
+            <Ring turn={ringTurn} text={!ring && !(showHint && hotkey) ? card.position.text.length * 8.2 : 0} />
           </>
         )}
         </g>}
         {pose.marks > 0 && <g className={`card-disc-overlay ${ring ? 'card-corners' : ''}`} opacity={fold ? pose.marks : undefined}>
-        <g transform={corner(-66, -35)}><ChatMark /></g>
         {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? 20 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}
         {!station && !travelling && !space && <OreMark bodyId={card.body?.id} corner={ring} />}
         {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <g transform={corner(75, 82)}><ClimbMark /></g>}
-        {sun && <SunMark bearing={sun.bearingDeg - turn} up={sun.up} />}
+        {sun && <SunMark bearing={sun.bearingDeg - ringTurn} up={sun.up} />}
         {sun && (
           <g className="card-sun">
             {ring ? (
@@ -772,7 +770,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
 
         </g>}
         {pose.disc > 0 && <g className="card-disc-overlay" opacity={fold ? pose.marks : undefined}>
-        {!travelling && !station && !space && <g clipPath="url(#disc)">
+        {!travelling && !station && !space && !approach && <g clipPath="url(#disc)">
           {trail && <path className="card-trail" d={trail} fill="none" stroke={trailColor} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
           {dots.map((p, i) => (
             <circle key={i} className="card-fix" cx={p.x} cy={p.y} r={5} fill={trailColor} stroke="#04141a" strokeWidth={1.5} />
@@ -813,15 +811,15 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             </g>
           )}
         </g>}
-        {!travelling && station && (
+        {!travelling && station && !approach && (
           <g key={station.name} className="card-station card-swap" textAnchor="middle">
             <rect x={DISC.x - 100} y={DISC.y + (station.code ? 88 : 104)} width={200} height={station.code ? 44 : 28} rx={5} fill="#04080d" fillOpacity={0.8} />
             {station.code && <text x={DISC.x} y={DISC.y + 104} fontSize={14} fontWeight={600} letterSpacing={1} fill="#7fd3f5">{station.code}</text>}
             <text x={DISC.x} y={DISC.y + 124} fontSize={station.name.length > 22 ? 14 : 17} fontWeight={600} fill="#fff">{station.name}</text>
           </g>
         )}
-        {heading && <TripPanel trip={card.trip} dropIn={card.dropIn} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
-        {label && !station && !space && !heading && (
+        {heading && !approach && <TripPanel trip={card.trip} dropIn={card.dropIn} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
+        {label && !station && !space && !approach && !heading && (
           <g key={label} className="card-swap">
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />
             <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill="#fff" textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{label}</text>
@@ -866,8 +864,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         })}
         {/* Beside the last readout once the card has folded. */}
         {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
-        {!preview && pose.marks > 0 && <OreNote />}
-        {!preview && pose.marks > 0 && <CardDanger />}
+        {!preview && pose.marks > 0 && (!danger || approach) && <BrakeCue id={card.ahead?.id} metres={card.ahead?.metres ?? null} now={card.now} small={!!approach} />}
+        {!preview && pose.marks > 0 && <OreNote small={!!approach} />}
+        {!preview && pose.marks > 0 && <CardDanger small={!!approach} />}
         {showHint && hotkey && (
           <g className="game-card-hint" opacity={fold ? pose.marks : undefined}>
             <rect x={DISC.x - 128} y={DISC.y + 148} width={256} height={30} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke="#2ff3f0" strokeOpacity={0.6} />

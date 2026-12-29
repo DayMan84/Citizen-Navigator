@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { useNear } from '@/map/surfaceRelief'
 
 const VERT = /* glsl */ `
 varying vec3 vNormal;
@@ -11,22 +12,6 @@ void main() {
   vView = normalize(-mv.xyz);
   vWorldNormal = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * mv;
-}
-`
-
-const ATMO_FRAG = /* glsl */ `
-uniform vec3 uColor;
-uniform vec3 uLight;
-uniform float uStellar;
-uniform float uIntensity;
-varying vec3 vNormal;
-varying vec3 vView;
-varying vec3 vWorldNormal;
-void main() {
-  float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), 2.4);
-  float day = mix(1.0, smoothstep(-0.3, 0.35, dot(vWorldNormal, uLight)), uStellar);
-  float a = rim * uIntensity * (0.18 + 0.82 * day);
-  gl_FragColor = vec4(uColor * (0.6 + 0.6 * day), a);
 }
 `
 
@@ -46,44 +31,6 @@ void main() {
 }
 `
 
-/** Fresnel atmosphere shell; in stellar lighting it fades toward the night side. */
-export function AtmosphereShell({
-  radius,
-  color,
-  lightDir,
-  stellar,
-  intensity = 0.95,
-}: {
-  radius: number
-  color: string
-  lightDir: THREE.Vector3
-  stellar: boolean
-  intensity?: number
-}) {
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: VERT,
-        fragmentShader: ATMO_FRAG,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms: {
-          uColor: { value: new THREE.Color(color) },
-          uLight: { value: lightDir.clone() },
-          uStellar: { value: stellar ? 1 : 0 },
-          uIntensity: { value: intensity },
-        },
-      }),
-    [color, lightDir, stellar, intensity],
-  )
-  return (
-    <mesh raycast={() => undefined} material={material}>
-      <sphereGeometry args={[radius * 1.05, 48, 32]} />
-    </mesh>
-  )
-}
-
 /** Teal survey-scan tint over the night hemisphere (stellar lighting only). */
 export function NightScanShell({ radius, lightDir }: { radius: number; lightDir: THREE.Vector3 }) {
   const material = useMemo(
@@ -101,9 +48,11 @@ export function NightScanShell({ radius, lightDir }: { radius: number; lightDir:
       }),
     [lightDir],
   )
+  const mesh = useRef<THREE.Mesh>(null)
+  const near = useNear(mesh, radius)
   return (
-    <mesh raycast={() => undefined} material={material}>
-      <sphereGeometry args={[radius * 1.004, 48, 32]} />
+    <mesh ref={mesh} raycast={() => undefined} material={material}>
+      <sphereGeometry args={[radius * 1.004, near ? 384 : 48, near ? 192 : 32]} />
     </mesh>
   )
 }

@@ -29,3 +29,21 @@
 .pins select { color:#def; background:#04161e; border:1px solid #316072; padding:4px }
 .map-ctx-note { display:block; opacity:.65; font-size:10px }
 .map-ctx { max-height:95vh; overflow:auto }
+.pins label > input,.pins label > textarea { flex:1 1 100% }
+.pins input[type=datetime-local],.pins input[type=number] { width:auto; flex:0 1 220px; color-scheme:dark }
+.op-person { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:5px; border-top:1px solid #345268; padding-top:8px }
+.op-person .op-task { grid-column:1/-1 }
+.pins .op-delete { margin-left:auto }
+.pins article input + input { margin-top:5px }
+.op-sectors { display:grid; gap:4px }
+.op-sectors > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px }
+.op-sectors > div button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.op-menu { padding-left:12px }
+.op-tag { pointer-events:auto; padding:2px 6px; border:1px solid currentColor; border-radius:3px; background:#041321e0; font:600 10px var(--font-body,sans-serif); white-space:nowrap; max-width:160px; overflow:hidden; text-overflow:ellipsis; cursor:pointer; transform:translate(-50%,-50%) }
+.op-tag.sector { border-color:transparent; background:#04132199 }
+.op-tag.hazard::before { content:'⚠ ' }
+.op-tag[data-selected=true] { background:#154764; border-color:currentColor }
+.op-tag.friend { border-radius:10px; border-width:2px; max-width:200px }
+.op-briefing { margin:0; white-space:pre-wrap; overflow-wrap:anywhere }
+.pins label > input[type=checkbox] { flex:0 0 auto; width:auto; margin-right:6px }
+.op-tag.friend > span { margin-right:4px }

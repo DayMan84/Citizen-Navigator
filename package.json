@@ -1,6 +1,6 @@
 {
   "name": "sc-nav-overlay",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "EAC-safe Star Citizen navigation overlay with a realistic Stanton map",
   "main": "dist-electron/main.js",
   "author": "sc-nav-overlay",
@@ -18,6 +18,7 @@
     "data:fetch": "node scripts/fetch-starmap.mjs",
     "data:starmap": "node scripts/fetch-starmap-space.mjs",
     "data:ores": "node scripts/build-ores.mjs",
+    "data:ships": "node scripts/build-ships.mjs",
     "data:build": "node scripts/build-system-dumps.mjs",
     "data:nyx1": "node scripts/build-nyx1-places.mjs",
     "textures:fetch": "node scripts/fetch-verseguide-textures.mjs",

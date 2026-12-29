@@ -241,9 +241,9 @@ const HOTKEY_LABELS: Record<HotkeyId, string> = {
   nextOre: 'Choose the next ore',
   reportPvp: 'Report PvP here',
   reportGriefing: 'Report griefing here',
-  areaActive: 'Reported area: still there',
-  areaQuiet: 'Reported area: not there / cancel a report',
-  showLocation: 'Paste /showlocation in chat',
+  areaActive: 'Reported area: still there / take the safer route',
+  areaQuiet: 'Reported area: not there / cancel a report / keep the route',
+  showLocation: 'Send /showlocation once',
 }
 
 const REPORT_KEYS: HotkeyId[] = ['reportPvp', 'reportGriefing', 'areaActive', 'areaQuiet']
@@ -327,7 +327,6 @@ function Slider({
     | 'gameCardOpacity'
     | 'routeWidth'
     | 'uiScale'
-    | 'followShowLocationSeconds'
     | 'skyBrightness'
     | 'titleDelaySeconds'
   min: number
@@ -762,6 +761,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Armistice icon" k="showArmistice" hint="Green bullets where weapons can be used. Red and crossed out in an armistice zone" />
               <Toggle label="System control icon" k="showLaw" hint="The emblem of whoever polices the place, or a grey skull in uncontrolled space" />
               <Toggle label="Climb / sink rate" k="showClimb" hint="In the bottom right corner of the card's map" />
+              <Toggle label="When to slow down" k="brakeCue" hint="Once the app knows how your ship brakes. See Ship handling under Telemetry" />
               <Toggle label="Station view" k="showStation" hint="At a space station, the card shows the station and its name instead of the globe" />
             </div>
             <p className="ovl-note">
@@ -819,12 +819,11 @@ export function OverlaySettingsPanel({ section, onSection }: {
     navigation: (
       <div className="set-columns">
         <div className="set-col">
-          <PanelSection title="Auto /showlocation" hint="Types /showlocation into the game's chat for you, on the map and in game mode.">
-            <Toggle label="Auto /showlocation" k="autoShowLocation" hint="Only types while Star Citizen is the active window" />
-            <Toggle label="Adaptive fixes" k="adaptiveFixes" hint="With telemetry, wait up to 90s in steady flight. Pause during quantum travel and confirmed parking." />
-            <Slider label={s.adaptiveFixes ? 'Minimum interval' : 'Every'} k="followShowLocationSeconds" min={10} max={60} step={5} format={(v) => `${Math.round(v)}s`} />
+          <PanelSection title="Send /showlocation" hint="Types /showlocation into the game's chat, once for each press.">
+            <KeyList ids={['showLocation']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+            {window.scNav?.promptShowLocation && <button type="button" className="ovl-chip" onClick={() => void window.scNav.promptShowLocation()}>Send it now</button>}
             <p className="ovl-note">
-              Only runs while Star Citizen is the active window. Press Enter in the game to chat and it pauses. Enter again to send, or Esc to cancel, and it carries on. It also waits while you hold a key.
+              Let go of all keys first, and finish or close any chat message you are typing. The app never sends it by itself.
             </p>
           </PanelSection>
 

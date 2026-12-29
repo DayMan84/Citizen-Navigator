@@ -35,9 +35,12 @@ export type ScNavApi = {
   installUpdate: () => Promise<import('../electron/services/updater').UpdateState>
   openReleases: () => Promise<void>
   onUpdate: (cb: (state: import('../electron/services/updater').UpdateState) => void) => () => void
+  /** The live session with other players, hosted here or joined. */
+  live?: (order: import('../electron/services/live').Order) => Promise<import('../electron/services/live').Answer>
+  onLive?: (cb: (event: import('../electron/services/live').LiveEvent) => void) => () => void
   /** Whether this PC holds the key for approving players' places. */
   canReview: () => Promise<boolean>
-  review: (step: import('../server/places').Review | import('../server/maps').MapReview, of?: 'places' | 'maps') => Promise<{ status: number; body: unknown }>
+  review: (step: import('../server/places').Review | import('../server/maps').MapReview | import('../server/approaches').ApproachReview, of?: 'places' | 'maps' | 'approaches') => Promise<{ status: number; body: unknown }>
   getSettings: () => Promise<OverlaySettings>
   setSettings: (
     partial: SettingsPatch,
@@ -48,9 +51,6 @@ export type ScNavApi = {
   setInteractive: (value: boolean) => Promise<boolean>
   setCardPlacing: (value: boolean) => Promise<void>
   dragCard: (drag: CardDrag) => void
-  autoChat: (on: boolean) => void
-  sendShowLocation: () => Promise<import('../electron/services/gameChat').SendResult>
-  onChatState: (cb: (state: import('../electron/services/gameChat').ChatState) => void) => () => void
   getInteractive: () => Promise<boolean>
   assertTop: () => Promise<boolean>
   setHudMode: (value: boolean) => Promise<WindowState>
@@ -65,7 +65,7 @@ export type ScNavApi = {
   onInteractive: (cb: (value: boolean) => void) => () => void
   onPosition: (cb: (pos: NavPosition) => void) => () => void
   onLogEvent: (cb: (event: LogEvent) => void) => () => void
-  onHint: (cb: (hint: { message: string }) => void) => () => void
+  onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => () => void
   promptShowLocation: () => Promise<{ ok: boolean; detail: string }>
   openExternal: (url: string) => Promise<void>
   textureStatus: () => Promise<HiResProgress>

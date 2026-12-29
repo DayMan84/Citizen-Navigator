@@ -3,6 +3,8 @@ import { useSystemStore } from '@/store/systemStore'
 import { getBody } from '@/data/stanton'
 import { discardRecording, exportRecording, replay, startRecording, stopRecording, useLab } from '@/nav/flightLab'
 import { parseGrid } from '@/nav/terrainMatch'
+import { downloadJson } from '@/nav/download'
+import { SavedFlights } from './SavedFlights'
 
 export function FlightLab({ live }: { live: boolean }) {
   const lab = useLab()
@@ -16,15 +18,8 @@ export function FlightLab({ live }: { live: boolean }) {
       'Mean ' + Math.round(r.mean) + ' m · P95 ' + Math.round(r.p95) + ' m · worst ' + Math.round(r.worst!) + ' m.'
     setReport(r.measured+' fixes · '+r.checked+' checked · '+r.missing+' unavailable. '+accuracy+' Terrain matches on '+r.terrain+' frames.')
   }
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([exportRecording()],{type:'application/json'}))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'sc-flight-'+Date.now()+'.json'
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(url),30000)
-  }
-  return <details open={lab.recording || undefined}>
+  const download = () => downloadJson(exportRecording(),'sc-flight-'+Date.now()+'.json')
+  return <><SavedFlights/><details open={lab.recording || undefined}>
     <summary>Flight recorder {lab.recording && ' · REC'} {lab.count || ''}</summary>
     <div className="sc-feed">
       <small>Local memory only, up to 36,000 frames. Includes locations, fixes, ship and flight instruments. Export before quitting.</small>
@@ -56,5 +51,5 @@ export function FlightLab({ live }: { live: boolean }) {
       {grid && <button onClick={()=>{useLab.setState({grid:undefined});setReport('')}}>Unload {grid.body} · {grid.build}</button>}
       {notice && <small role="alert">{notice}</small>}
     </div>
-  </details>
+  </details></>
 }

@@ -11,10 +11,12 @@ import {
 import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
 import { canReview, review } from './services/reviewKey'
+import { createLive } from './services/live'
+import { closeLeftovers, type Left } from './services/router'
 import { existsSync } from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { GameChat } from './services/gameChat'
 import { CARD_MIN, cardRect, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
 import { ClipboardWatcher } from './services/clipboardWatcher'
 import { GameLogWatcher } from './services/gameLogWatcher'
@@ -49,14 +51,12 @@ let showLocationBusy = false
 async function runShowLocationPrompt() {
   if (showLocationBusy) return { ok: false, detail: 'Showlocation already in progress' }
   showLocationBusy = true
-  gameChat.muted = true
   try {
     const result = await promptShowLocation()
-    win?.webContents.send('nav:hint', { message: result.detail })
+    win?.webContents.send('nav:hint', { message: result.detail, warn: !result.ok })
     return result
   } finally {
     showLocationBusy = false
-    setTimeout(() => { gameChat.muted = false }, 300)
   }
 }
 
@@ -73,9 +73,6 @@ const clipboardWatcher = new ClipboardWatcher()
 const gameLogWatcher = new GameLogWatcher()
 const jumpRecorder = new JumpRecorder(path.join(app.getPath('userData'), 'jumps'))
 gameLogWatcher.onLine = (line) => jumpRecorder.line(line)
-const gameChat = new GameChat((state) => {
-  if (win && !win.isDestroyed()) win.webContents.send('chat:state', state)
-})
 
 const isDev = !app.isPackaged
 /** The packaged pages come from scnav://app, so their root paths such as /data/... work as they do on the dev server. */
@@ -138,7 +135,6 @@ function setPlacing(next: boolean) {
   placing = next && !interactive
   const { gameCard } = loadSettings()
   if (!interactive && gameCard.shape === 'ring') win.setBounds(cardBounds(mapWindow?.bounds ?? win.getBounds(), gameCard))
-  if (placing) gameChat.stop()
   cardDragStart = null
   win.setIgnoreMouseEvents(!interactive && !placing, { forward: true })
   applyTopState()
@@ -509,7 +505,6 @@ app.on('will-quit', () => {
   clipboardWatcher.stop()
   jumpRecorder.save()
   gameLogWatcher.stop()
-  gameChat.stop()
 })
 
 app.on('window-all-closed', () => {
@@ -559,6 +554,28 @@ ipcMain.handle('update:check', async () => {
 ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
 
+const portsFile = () => path.join(app.getPath('userData'), 'router-ports.json')
+const ports = {
+  read: (): Left[] => { try { const v = JSON.parse(fs.readFileSync(portsFile(), 'utf8')); return Array.isArray(v) ? v : [] } catch { return [] } },
+  write: (list: Left[]) => { try { fs.writeFileSync(portsFile(), JSON.stringify(list.slice(-20))) } catch { /* The router closes it after a while. */ } },
+}
+void app.whenReady().then(() => closeLeftovers(ports)).catch(() => undefined)
+const live = createLive((event) => { if (win && !win.isDestroyed()) win.webContents.send('live:event', event) }, ports)
+ipcMain.handle('live:order', (event, order: unknown) => (event.sender === win?.webContents ? live.order(order) : {}))
+/** Long enough for the router to answer three times: opening the port, looking it up and closing it. */
+const ROUTER_MS = 15_000
+let closing: 'no' | 'busy' | 'done' = 'no'
+app.on('before-quit', (event) => {
+  if (closing === 'done') return
+  if (closing === 'no' && !live.open) return void live.stop()
+  // Close the port on the router first. If that fails, the next start tries again.
+  event.preventDefault()
+  if (closing === 'busy') return
+  closing = 'busy'
+  if (win && !win.isDestroyed()) win.hide()
+  void Promise.race([live.stop(), new Promise((done) => setTimeout(done, ROUTER_MS))]).finally(() => { closing = 'done'; app.quit() })
+})
+
 ipcMain.handle('review:can', () => canReview())
 ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, of))
 
@@ -600,18 +617,6 @@ ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
 ipcMain.on('title:show', (event, title: unknown) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !win.isVisible()) return
   showTitle(title, APP_PAGE, win.getBounds())
-})
-
-ipcMain.on('chat:auto', (_e, on: boolean) => (on && !placing ? gameChat.start() : gameChat.stop()))
-
-ipcMain.handle('chat:send', async () => {
-  if (placing || showLocationBusy) return 'busy'
-  showLocationBusy = true
-  try {
-    return await gameChat.send()
-  } finally {
-    showLocationBusy = false
-  }
 })
 
 ipcMain.handle('overlay:get-interactive', () => interactive)

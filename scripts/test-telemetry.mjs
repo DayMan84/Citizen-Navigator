@@ -56,7 +56,9 @@ test('surrounding air, vacuum, missing altitude and private vitals', () => {
   assert(Math.abs(planet.air.temperature+12.5)<1e-5)
   assert(Math.abs(planet.air.pressure-0.87)<1e-6)
   assert.equal(planet.air.breathable,true)
-  assert(!JSON.stringify(planet).includes('133') && !JSON.stringify(planet).includes('0.4'))
+  // The time of reading is left out, as its digits can hold 133 by chance.
+  const { at, ...sent } = planet
+  assert(!JSON.stringify(sent).includes('133') && !JSON.stringify(sent).includes('0.4'))
   assert.equal(mod.exports.conditions(planet),'-13 °C · 0.87 atm · Breathable'.replace('-13',planet.air.temperature.toFixed(0)))
   const space = frameWith([],[real(1,-273.15)],[msg(3,msg(2,msg(8,msg(3,real(1,10),real(6,3.4028234663852886e38),real(7,3.4028234663852886e38)))))])
   assert.equal(space.air.temperature,undefined)

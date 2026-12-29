@@ -88,9 +88,15 @@ export function decodeFrame(bytes: Buffer) {
     /** Whose law applies here. Left out where nobody's does. */
     jurisdiction: law && place(law),
     ship: ship?.str(1),
+    /** Internal name, which stays the same in every language. */
+    shipClass: ship?.str(2),
     /** Set while controlling a vehicle: 1 ship, 2 ground, 3 gravlev, 4 boat, 0 unclassified. */
     vehicle: ship?.num(4), hull: ship?.optional(11),
     shields: ship?.sub(10)?.num(1), master: ship?.sub(12)?.num(1),
+    /** False while changing master mode. */
+    modeReady: ship?.sub(12) && !!ship.sub(12)!.num(2),
+    /** Thrusters on the warning panel: 1 fine, 2 off, 3 and 4 minor fault, 5 and 6 major fault. */
+    thrusterLamp: ship?.sub(7)?.num(3),
     // Absolute zero is how the game says there is no atmosphere to measure.
     air: air && {
       temperature: air.num(1) > -273 ? air.num(1) : undefined, radiation: air.num(2),
@@ -99,6 +105,7 @@ export function decodeFrame(bytes: Buffer) {
     vitals: vitals && { oxygen: share(2), food: share(3), water: share(4), body: vitals.sub(5)?.num(1) },
     flight: i && {
       speed: i.num(1), hydrogen: i.num(2), quantum: i.optional(3), g: i.sub(4)?.num(1),
+      boost: !!i.sub(5)?.num(1),
       altitude: reading(i.optional(6)), radar: reading(i.optional(7) ?? (state?.num(1) ? 0 : undefined)) ?? -1, climb: i.num(8), density: i.num(9),
       heading: i.num(10), landed: !!state?.num(1), gear: state?.optional(2),
       coupled: coupled ? !!coupled.num(2) : undefined,
