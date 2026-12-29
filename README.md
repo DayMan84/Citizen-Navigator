@@ -346,7 +346,7 @@ On a world where the app does not know yet how it turns, such as Nyx I, a place 
 
 ![A flat map of part of Daymar with a painted ridge, crater, river and scrubland](docs/images/survey.jpg)
 
-Go to a planet or moon and turn on **Survey mode** at the top of the map. The world unrolls into a flat map with its latitude, longitude and orbital markers. Turn it off to go back to the globe, which then faces the same ground.
+Go to a planet or moon and turn on **Survey mode** at the top of the map. The world unrolls into a flat map with its latitude, longitude and orbital markers. Turn it off to go back to the globe, which then faces the same ground. In explorer mode the flat map has no fog, but places you have not discovered stay hidden here too.
 
 - **Place** puts a location on the map: click the ground, type a latitude and longitude, use your last `/showlocation`, or give the distances the game shows to three orbital markers. Save it as your own marker, move one of your markers there, or submit it for everyone's map.
 - **Measure** gives distances, headings and areas over the ground.

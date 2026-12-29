@@ -54,10 +54,23 @@ export function useOreSpots(bodyId: string) {
   return useMemo(() => (hiding ? spots.filter((s) => s.mine || (world?.cells && hasCell(world.cells, cellAt(s.localKm)))) : spots), [spots, hiding, world, km2])
 }
 
+/** Tells whether the fog covers a find of another player. Undefined while nothing is hidden. */
+function useCovered() {
+  const hiding = useHiding()
+  // The cells are changed in place, and `rev` tells when.
+  const rev = useJournal((s) => (hiding ? s.rev : 0))
+  return useMemo(() => {
+    if (!hiding) return undefined
+    const { worlds } = useJournal.getState().journal
+    return (system: string, body: string, km: [number, number, number]) => { const cells = worlds[`${system}/${body}`]?.cells; return !cells || !hasCell(cells, cellAt(km)) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hiding, rev])
+}
+
 /** Finds by other players, and the switches for sharing. */
 function OtherFinds({ ore }: { ore: string }) {
   const { shareOres, sharedOres, set } = useOverlayStore()
-  const { places, worlds, unplaced, unplacedOn } = useSharedCount(ore)
+  const { places, hidden, worlds, unplaced, unplacedOn } = useSharedCount(ore, undefined, useCovered())
   const listed = useOres()?.ores.flatMap((o) => o.places) ?? []
   if (!SERVICE) return null
   return (
@@ -72,6 +85,7 @@ function OtherFinds({ ore }: { ore: string }) {
       {sharedOres && (
         <small>
           {places ? `Players found ${ore} in ${places} ${places === 1 ? 'place' : 'places'} on ${worlds} ${worlds === 1 ? 'world' : 'worlds'}.` : `No ${ore} finds from players yet.`}
+          {hidden > 0 && ` The fog hides ${hidden === places ? (places === 1 ? 'it' : 'all of them') : `${hidden} of them`}.`}
           {unplaced > 0 && ` ${unplaced} more on ${unplacedOn.map((id) => listed.find((p) => p.id === id)?.name ?? getBody(id)?.name ?? id).join(', ')}, not on the map: the app doesn't know yet how that world turns.`}
         </small>
       )}
@@ -219,7 +233,7 @@ export function OreLegend() {
   const { on, ore } = useChosenOre()
   const system = useSystemStore((s) => s.systemId)
   const set = useOverlayStore((s) => s.set)
-  const { places } = useSharedCount(ore?.name ?? '', system)
+  const { places, hidden } = useSharedCount(ore?.name ?? '', system, useCovered())
   if (!on || !ore) return null
   const here = ore.places.some((p) => p.system === system)
   const mine = finds.filter((f) => f.ore === ore.name && f.system === system).length
@@ -232,7 +246,7 @@ export function OreLegend() {
       <Signature ore={ore} />
       {here ? <Scale top={topShare(ore)} /> : <small>Not found in {systemName(system)}</small>}
       {here && <small>Wiki: share of rocks · ring: place unknown</small>}
-      {!note && mine + places > 0 && <small className="ore-legend-finds">Players: shaded patches{mine > 0 && ` · ${mine} yours, white`}{places > 0 && ` · ${places} from others, pink`}</small>}
+      {!note && mine + places > 0 && <small className="ore-legend-finds">Players: shaded patches{mine > 0 && ` · ${mine} yours, white`}{places > hidden && ` · ${places - hidden} from others, pink`}{hidden > 0 && ` · ${hidden} from others under the fog`}</small>}
       {note && <small className="ore-legend-finds" role="status">{note.text}</small>}
     </div>
   )

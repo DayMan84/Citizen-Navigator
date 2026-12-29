@@ -4,11 +4,13 @@ import { colorOn, labelOn } from '@/data/worldTones'
 import { scatters } from '@/data/surveyObjects'
 import { SurveyPanel } from '@/components/SurveyPanel'
 import { FlatMap, flatX, flatY, type FlatView } from '@/map/flatMap'
+import { useShown } from '@/map/known'
 import { isLandmarkPoi, placePassesFilters } from '@/map/poiFilters'
 import { classifyPoi, getSymbolTexture } from '@/map/poiIcons'
 import { useBodyTexture } from '@/map/textures'
 import { globalToLocalKm, isSurfaceOffset, latLonOf } from '@/nav/frames'
 import { angleBetween, greatCircle, groundCircle, groundKm, onObject, surveyAt, wrapLon, type LatLon, type SurveyObject } from '@/nav/survey'
+import { useSystemBookmarks } from '@/store/bookmarkStore'
 import { useMapTools, type SurfacePick } from '@/store/mapToolsStore'
 import { editMarker, useMarkers } from '@/store/markerStore'
 import { measuredBetween } from '@/store/measuredStore'
@@ -53,6 +55,8 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
   const filters = useNavStore((s) => s.poiFilters)
   const placesRev = usePlaces((s) => s.rev)
   const pins = useMarkers((s) => s.pins)
+  const shown = useShown()
+  const bookmarks = useSystemBookmarks()
   const hiRes = useOverlayStore((s) => s.hiResTextures)
   const texture = useBodyTexture(body.texture ?? 'rocky', body.id, hiRes ? '8k' : 'standard')
   const [spot, setSpot] = useState<LatLon | null>(null)
@@ -61,9 +65,10 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
   const [route, setRoute] = useState<LatLon[]>([])
 
   const marks = useMemo(() => {
+    const kept = new Set(bookmarks.map((b) => b.placeId))
     const onGround = (p: MapPlace) => p.localKm && isSurfaceOffset(p.localKm, body)
     const mapped: Mark[] = getBodyPois(body.id).flatMap((p) => {
-      if (p.kind === 'orbital-marker' || !onGround(p) || !placePassesFilters(p, filters)) return []
+      if (p.kind === 'orbital-marker' || !onGround(p) || !placePassesFilters(p, filters) || (!shown(p) && !kept.has(p.id))) return []
       const { lat, lon } = latLonOf(p.localKm!)
       return [{ id: p.id, name: p.name, lat, lon, first: isLandmarkPoi(p), symbol: getSymbolTexture(classifyPoi(p), 'ground').image as HTMLCanvasElement }]
     })
@@ -76,7 +81,7 @@ function Flat({ body, radiusKm, paused }: { body: MapPlace; radiusKm: number; pa
     return [...own, ...mapped.sort((a, b) => Number(b.first) - Number(a.first))]
     // placesRev: players' places are kept outside React.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [body, filters, pins, systemId, placesRev])
+  }, [body, filters, pins, systemId, placesRev, shown, bookmarks])
 
   const latest = useRef({ marks, spot, route, tool, texture })
   latest.current = { marks, spot, route, tool, texture }

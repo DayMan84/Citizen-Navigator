@@ -157,13 +157,22 @@ export function useSpotsAt(ore: string | undefined, bodyId: string) {
   return useMemo(() => mergeSpots(mine, cells, map?.built ?? 0, patch), [mine, cells, map, patch])
 }
 
-/** What other players found of one ore: places on the map, and finds on worlds where they can't be placed yet. */
-export function useSharedCount(ore: string, system?: string) {
+/** What other players found of one ore: places on the map, how many of those `covered` hides, and finds on worlds where they can't be placed yet. */
+export function useSharedCount(ore: string, system?: string, covered?: (system: string, body: string, km: OreSpot['localKm']) => boolean) {
   const map = useSharedOres((s) => s.map)
   const on = useOverlayStore((s) => s.sharedOres)
+  const finds = useOreFinds((s) => s.finds)
+  const patch = usePatch()
   return useMemo(() => {
     const here = <T extends { ore: string; system: string }>(list: T[] | undefined) => (on && list ? list.filter((c) => c.ore === ore && (!system || c.system === system)) : [])
+    const worlds = new Map<string, OreCell[]>()
+    for (const c of here(map?.cells)) worlds.set(`${c.system}/${c.body}`, [...(worlds.get(`${c.system}/${c.body}`) ?? []), c])
+    // Merged as on the map, so that the numbers match it.
+    const spots = [...worlds.values()].flatMap((cells) => {
+      const { system: s, body } = cells[0]
+      return mergeSpots(finds.filter((f) => f.ore === ore && f.system === s && f.bodyId === body), cells, map?.built ?? 0, patch).filter((p) => !p.mine).map((p) => ({ system: s, body, km: p.localKm }))
+    })
     const unplaced = here(map?.unplaced)
-    return { places: here(map?.cells).length, worlds: new Set(here(map?.cells).map((c) => c.body)).size, unplaced: unplaced.reduce((n, c) => n + c.players, 0), unplacedOn: unplaced.map((c) => c.body) }
-  }, [on, map, ore, system])
+    return { places: spots.length, hidden: covered ? spots.filter((p) => covered(p.system, p.body, p.km)).length : 0, worlds: new Set(spots.map((p) => `${p.system}/${p.body}`)).size, unplaced: unplaced.reduce((n, c) => n + c.players, 0), unplacedOn: unplaced.map((c) => c.body) }
+  }, [on, map, ore, system, covered, finds, patch])
 }
