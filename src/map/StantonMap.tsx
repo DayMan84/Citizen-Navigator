@@ -916,6 +916,7 @@ function PlanetBody({
         <AtmosphereShell
           radius={Math.max(r, 0.00005)}
           color={body.atmosphere}
+          glow={body.glow}
           lightDir={lightDir}
           stellar={lighting === 'stellar'}
         />

@@ -19,12 +19,19 @@ uniform vec3 uColor;
 uniform vec3 uLight;
 uniform float uStellar;
 uniform float uIntensity;
+uniform float uGlow;
 varying vec3 vNormal;
 varying vec3 vView;
 varying vec3 vWorldNormal;
 void main() {
   float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), 2.4);
   float day = mix(1.0, smoothstep(-0.3, 0.35, dot(vWorldNormal, uLight)), uStellar);
+  if (uGlow > 0.0) {
+    // How far this line of sight passes from the middle of the world, in its radii.
+    float c = max(dot(vNormal, vView), 0.0), past = (1.0 + uGlow) * sqrt(max(1.0 - c * c, 0.0));
+    float over = clamp((past - 1.0) / uGlow, 0.0, 1.0);
+    rim = past > 1.0 ? (1.0 - over) * (1.0 - over) : 0.6 * pow(past, 14.0);
+  }
   float a = rim * uIntensity * (0.18 + 0.82 * day);
   gl_FragColor = vec4(uColor * (0.6 + 0.6 * day), a);
 }
@@ -53,12 +60,15 @@ export function AtmosphereShell({
   lightDir,
   stellar,
   intensity = 0.95,
+  glow = 0,
 }: {
   radius: number
   color: string
   lightDir: THREE.Vector3
   stellar: boolean
   intensity?: number
+  /** See `glow` of a body. */
+  glow?: number
 }) {
   const material = useMemo(
     () =>
@@ -73,13 +83,14 @@ export function AtmosphereShell({
           uLight: { value: lightDir.clone() },
           uStellar: { value: stellar ? 1 : 0 },
           uIntensity: { value: intensity },
+          uGlow: { value: glow },
         },
       }),
-    [color, lightDir, stellar, intensity],
+    [color, lightDir, stellar, intensity, glow],
   )
   return (
     <mesh raycast={() => undefined} material={material}>
-      <sphereGeometry args={[radius * 1.05, 48, 32]} />
+      <sphereGeometry args={[radius * (1 + (glow || 0.05)), glow ? 128 : 48, glow ? 96 : 32]} />
     </mesh>
   )
 }
