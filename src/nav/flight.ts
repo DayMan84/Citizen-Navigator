@@ -290,7 +290,8 @@ export function routeOf(f: SavedFlight): RoutePoint[] {
   }
   const bend = (fix: Fix) => {
     const end = run.at(-1)
-    if (!end || fix.t - end.t > JOIN_MS) return
+    const still = lastSpeed < 0.5
+    if (!end || fix.t - end.t > (still ? STILL_MS * 1.2 : JOIN_MS)) return
     const spots = run.map((p) => inFrame(p.spot, fix.spot, f.startedAt + p.t))
     if (spots.some((s) => !s)) return
     const line = spots as Vec[]
@@ -299,7 +300,7 @@ export function routeOf(f: SavedFlight): RoutePoint[] {
     // Carry the last estimate on to the moment of the fix.
     const [a, b] = [line.at(-2), line.at(-1)!]
     const step = run.length > 1 ? end.t - run.at(-2)!.t : 0
-    const ahead = a && step > 0 ? (fix.t - end.t) / step : 0
+    const ahead = a && step > 0 && !still ? (fix.t - end.t) / step : 0
     const miss = fix.spot.km.map((v, k) => v - (b[k] + (a ? (b[k] - a[k]) * ahead : 0))) as Vec
     // A miss larger than the whole flight is another place, not drift.
     if (!total || 1000 * Math.hypot(...miss) > total * 1.5 + 500) return

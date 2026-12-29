@@ -7,6 +7,8 @@ import * as THREE from 'three'
 import { CARD, RING, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
 import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
+import { ApproachView } from '@/components/ApproachView'
+import { useApproaches } from '@/store/approachStore'
 import { Band } from '@/components/Band'
 import { VideoLink, VideoStatic } from '@/components/VideoStatic'
 import { useWindowStore } from '@/store/windowStore'
@@ -165,7 +167,7 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, heading, sun, change, station: space ? null : station, space, now, dropIn,
+      body, player, target, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
@@ -580,6 +582,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     : cardMove(fold, side, edge)
   const icon = useMarkerIcon()
   const zone = useZone(preview)
+  const guidance = useApproaches((s) => s.guidance)
+  const approach = !preview && guidance?.near && !card.trip?.travelling ? guidance : null
   const markerColor = useOverlayStore((s) => s.markerColor)
   const root = useRef<HTMLDivElement>(null)
   const replay = demo?.replay
@@ -645,6 +649,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
     return { view: globeView(centre, scale, turn), turn }
   }, [normal, scale, zoomMode, mode, visual, card.target])
 
+  // The approach is drawn with the ship's heading at the top.
+  const ringTurn = approach ? card.heading ?? 0 : turn
   const at = visual.player && toCard(view, visual.player)
   const goal = card.target && toCard(view, card.target)
   const path = useMemo(() => (visual.player && card.target ? arcPath(view, [visual.player, card.target]) : ''), [card, view, visual])
@@ -723,14 +729,14 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           </linearGradient>
         </defs>
         {pose.disc > 0 && <g className="card-face card-disc-overlay" opacity={fold ? (ring ? pose.marks : pose.disc) : undefined} transform={fold ? `translate(${DISC.x} ${DISC.y}) scale(${pose.disc}) translate(${-DISC.x} ${-DISC.y})` : undefined}>
-        {space && <SpaceView nav={space} now={card.now} motion={motion} />}
+        {approach ? <ApproachView g={approach} speed={card.speed} /> : space && <SpaceView nav={space} now={card.now} motion={motion} />}
         {/* A bearing means nothing away from a world. */}
-        {!card.body || station || travelling || space ? (
+        {!card.body || station || travelling || (space && !approach) ? (
           <circle cx={DISC.x} cy={DISC.y} r={169} fill="none" stroke="#c9d2da" strokeOpacity={0.75} strokeWidth={1.2} />
         ) : (
           <>
-            <circle cx={DISC.x} cy={DISC.y} r={DISC.r} fill="url(#limb)" />
-            <Ring turn={turn} text={!ring && !(showHint && hotkey) ? card.position.text.length * 8.2 : 0} />
+            {!approach && <circle cx={DISC.x} cy={DISC.y} r={DISC.r} fill="url(#limb)" />}
+            <Ring turn={ringTurn} text={!ring && !(showHint && hotkey) ? card.position.text.length * 8.2 : 0} />
           </>
         )}
         </g>}
@@ -741,7 +747,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         </text>}
         {!station && !travelling && !space && <OreMark bodyId={card.body?.id} corner={ring} />}
         {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <g transform={corner(75, 82)}><ClimbMark /></g>}
-        {sun && <SunMark bearing={sun.bearingDeg - turn} up={sun.up} />}
+        {sun && <SunMark bearing={sun.bearingDeg - ringTurn} up={sun.up} />}
         {sun && (
           <g className="card-sun">
             {ring ? (
@@ -772,7 +778,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
 
         </g>}
         {pose.disc > 0 && <g className="card-disc-overlay" opacity={fold ? pose.marks : undefined}>
-        {!travelling && !station && !space && <g clipPath="url(#disc)">
+        {!travelling && !station && !space && !approach && <g clipPath="url(#disc)">
           {trail && <path className="card-trail" d={trail} fill="none" stroke={trailColor} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
           {dots.map((p, i) => (
             <circle key={i} className="card-fix" cx={p.x} cy={p.y} r={5} fill={trailColor} stroke="#04141a" strokeWidth={1.5} />
@@ -813,15 +819,15 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
             </g>
           )}
         </g>}
-        {!travelling && station && (
+        {!travelling && station && !approach && (
           <g key={station.name} className="card-station card-swap" textAnchor="middle">
             <rect x={DISC.x - 100} y={DISC.y + (station.code ? 88 : 104)} width={200} height={station.code ? 44 : 28} rx={5} fill="#04080d" fillOpacity={0.8} />
             {station.code && <text x={DISC.x} y={DISC.y + 104} fontSize={14} fontWeight={600} letterSpacing={1} fill="#7fd3f5">{station.code}</text>}
             <text x={DISC.x} y={DISC.y + 124} fontSize={station.name.length > 22 ? 14 : 17} fontWeight={600} fill="#fff">{station.name}</text>
           </g>
         )}
-        {heading && <TripPanel trip={card.trip} dropIn={card.dropIn} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
-        {label && !station && !space && !heading && (
+        {heading && !approach && <TripPanel trip={card.trip} dropIn={card.dropIn} name={card.trip?.name ?? card.name ?? null /* A jump never borrows the name of an older route. */} />}
+        {label && !station && !space && !approach && !heading && (
           <g key={label} className="card-swap">
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />
             <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill="#fff" textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{label}</text>

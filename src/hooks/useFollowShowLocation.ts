@@ -5,6 +5,7 @@ import { computeNavStatus, remainingTargets } from '@/nav/liveNav'
 import { useEffect } from 'react'
 import { useOverlayStore } from '@/store/overlayStore'
 import { applyChatState, dueForFix } from '@/store/chatStore'
+import { approachIsNear } from '@/store/approachStore'
 import { useTrail } from '@/store/trailStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -31,7 +32,7 @@ export function useFollowShowLocation() {
         const {frame, confidence, drift} = useTelemetry.getState()
         const {track,waypoints,destination,qtPlan} = useNavStore.getState()
         const leg = computeNavStatus(track,remainingTargets(waypoints,destination,qtPlan),now)?.active
-        const close = !!leg && leg.distanceM < Math.max(2500,(frame?.flight?.speed ?? 0)*30)
+        const close = approachIsNear() || !!leg && leg.distanceM < Math.max(2500,(frame?.flight?.speed ?? 0)*30)
         if (now-anchor < requestInterval(everyMs,now,frame,confidence,drift,close)) return
       }
       sending = true

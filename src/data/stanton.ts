@@ -144,13 +144,19 @@ export function getQtMarkers() {
 }
 
 // Personal targets participate in focus and routing, never in the public QT catalog.
-let personalLookup: (id: string) => MapPlace | undefined = () => undefined
-export function registerPersonalLookup(lookup: typeof personalLookup) {
-  personalLookup = lookup
+type PersonalLookup = (id: string) => MapPlace | undefined
+const personalLookups: PersonalLookup[] = []
+/** For places kept outside the catalog. Their ids start with "pin:". */
+export function registerPersonalLookup(lookup: PersonalLookup) {
+  personalLookups.push(lookup)
 }
 
 export function getBody(id: string) {
-  return id.startsWith("pin:") ? personalLookup(id) : byId.get(id)
+  if (!id.startsWith("pin:")) return byId.get(id)
+  for (const lookup of personalLookups) {
+    const found = lookup(id)
+    if (found) return found
+  }
 }
 
 export function findPlace(query: string): MapPlace[] {

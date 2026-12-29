@@ -18,6 +18,7 @@ import { OreFinder, OreLegend } from '@/components/OreFinder'
 import { SearchBar } from '@/components/SearchBar'
 import { TitleBar } from '@/components/TitleBar'
 import { WaypointPanel } from '@/components/WaypointPanel'
+import { ApproachPanel } from '@/components/ApproachPanel'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
 import { useFollowShowLocation } from '@/hooks/useFollowShowLocation'
@@ -35,6 +36,7 @@ import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
+import { startApproaches } from '@/store/approachStore'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
@@ -96,6 +98,7 @@ export default function App() {
   useEffect(startDanger, [])
   useEffect(startPlaces, [])
   useEffect(startSharedMaps, [])
+  useEffect(startApproaches, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -223,7 +226,10 @@ export default function App() {
           )}
           {chrome && tab === 'routes' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <WaypointPanel />
+              <div>
+                <WaypointPanel />
+                <div className="waypoint-panel"><ApproachPanel /></div>
+              </div>
             </div>
           )}
           {chrome && tab === 'display' && (
