@@ -12,6 +12,7 @@ import { useNavStore } from '@/store/navStore'
 import { useDiscovered } from '@/map/known'
 import { markDiscovered } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
+import { hostOf, planHere } from '@/photo/photoStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 
 /** Right-click menu for any map object: route start/destination, bookmarks, measuring, focus. */
@@ -94,6 +95,11 @@ export function MapContextMenu() {
       {!['planet','moon','star'].includes(place.kind) && (
         <button type="button" onClick={run(() => markPlace(place))}>
           Add marker at {place.name}
+        </button>
+      )}
+      {(menu.surface || hostOf(place)) && (
+        <button type="button" title="Golden hour, sunsets and worlds in the sky, seen from here" onClick={() => planHere(place, menu.surface)}>
+          Plan a photo here
         </button>
       )}
       <OperationItems place={place} surface={menu.surface} open={adding} onOpen={setAdding} run={run} />

@@ -1,5 +1,15 @@
 # Changes
 
+## Not released yet
+
+**New**
+
+- **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
+
+**Fixed**
+
+- The map no longer turns black without internet after you choose a moon. Only the name on the map is missing then.
+
 ## 0.6.0 (2026-12-29)
 
 **New**

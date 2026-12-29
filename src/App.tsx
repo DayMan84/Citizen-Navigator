@@ -57,6 +57,9 @@ import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
 import { ReplayView, useReplaying } from '@/replay/ReplayView'
 import { ReplayLibrary } from '@/replay/ReplayLibrary'
+import { PhotoView } from '@/photo/PhotoView'
+import { PhotoLibrary } from '@/photo/PhotoLibrary'
+import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
@@ -142,6 +145,7 @@ export default function App() {
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
   const replaying = useReplaying()
+  const planning = usePhoto((s) => s.open !== null)
   const placing = useWindowStore((s) => s.placing) && inGame
   // The window has to grow to fit the readouts beside the card.
   const strip = useOverlayStore(stripSide)
@@ -191,10 +195,11 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying || replaying} />
+            <StantonMap paused={inGame || surveying || replaying || planning} />
           </ErrorBoundary>
           {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
           {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame} /></ErrorBoundary>}
+          {planning && <ErrorBoundary label="Photo planner"><PhotoView paused={inGame} /></ErrorBoundary>}
           {interactive && <SurveySwitch />}
           {showBackground && !surveying && <div className="map-vignette" />}
           {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
@@ -260,6 +265,7 @@ export default function App() {
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
               <ReplayLibrary />
+              <PhotoLibrary />
             </FloatingPanel>
           )}
           {chrome && tab === 'display' && (

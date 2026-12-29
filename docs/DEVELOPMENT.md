@@ -356,6 +356,20 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 
 Run **node --test scripts/test-replay.mjs** for the tests.
 
+### Photo planner
+
+`src/nav/photo.ts` works out the light and the sky (no React, tested). `src/photo/` has the view, the globe, the drawing of the sky and the saved plans. Open it with `planHere(place, surface)` or `openPlan(plan)`.
+
+- **One turn is all there is.** Worlds keep their places on our maps and only turn. So everything seen from one spot repeats after one turn, and `again()` gives the next time. If the map data ever gets orbits, `alignments()` and `again()` must change.
+- Sunrise and sunset use the same horizon as `sunAt()`, so they agree with the info panel. Golden hour is the sun from -4° to 6° above the visible horizon, and blue hour from -6° to -4°.
+- `turning(body)` returns null without a known rotation. `timed: false` means the pace is known but not the angle (Nyx I): then show lengths and local time, never a clock time.
+- `gapsOf()` lists what is missing for a world. Add to it when a prediction gains a new assumption.
+- No terrain heights exist, so the horizon is level. The player gives the subject's height.
+- Suggested places and names go through `useShown()`, so explorer mode does not give away undiscovered ones.
+- Plans are in local storage (`sc-nav-photo-plans-v1`) and are never sent.
+
+Run **node --test scripts/test-photo.mjs** for the tests.
+
 ### Experimental decoupled flight
 
 Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.
