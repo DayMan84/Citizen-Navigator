@@ -107,6 +107,14 @@ The app also reads place names from the game's log. Arriving at a station or res
 
 The disc shows the planet or moon you are at, with its day and night sides. You can put the extra ship and cabin readouts on any side of the card.
 
+### When to slow down
+
+With telemetry on, the app learns how each of your ships brakes. Fly to a place you set as destination, and once the app has seen that ship brake hard at least twice from about the same speed, the card says **BEGIN DECELERATION** in time. It shows a range, such as **Stop 4.8 km–5.3 km · to go 5.2 km**, and whether it is a good, fair or rough estimate. On a straight drop it does the same for the ground.
+
+The game does not tell the app your thrust, mass or cargo, so a loaded ship can need more room than the card says. The cue stays off while your ship is damaged, when your position is too vague, and in air or at speeds this ship has not been seen braking in. Keep watching the ship's own instruments.
+
+**Settings → Telemetry → Ship handling** lists what was learned about each ship: stopping distances, speeding up, touchdown speed and fuel use. You can turn learning off or make the app forget a ship. All of it stays on your computer.
+
 ### At a station
 
 ![The flight card showing a station while landed](docs/images/station.jpg)

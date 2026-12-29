@@ -277,6 +277,18 @@ Use **Settings → Telemetry → Recordings & history → Flight recorder** to s
 
 Run **node --test scripts/test-saved-flights.mjs** for the tests.
 
+### Ship handling
+
+`src/nav/shipProfile.ts` learns from live telemetry how each ship flies, and `src/store/shipStore.ts` keeps it in `localStorage` under `sc-nav-ships-v1`. Profiles are telemetry, so they must never be sent to other players or to the service (section 5 of the SDK license).
+
+- **What the game gives:** ship name and class, speed, climb rate, altitude, height above ground, air density, hydrogen and quantum fuel as a share of a full tank, G, boost on or off, master mode, hull health and a warning lamp for the thrusters.
+- **What it does not give** (SDK sc-5.0.5): thrust, mass, cargo, tank size, pitch or roll, direction of travel, damage to single thrusters. So a dive on the nose and a drop on the belly look the same, and a full hold only shows as runs that disagree.
+- **Rates:** a run of steady braking or speeding up is split into speed bands. Each band keeps its last 12 rates, apart for space, thin air, thick air, boost, and straight up or down on each world. Runs with damage, hits, jumps or a change of master mode are left out.
+- **Estimate:** `wayFor` adds up the bands from the speed down to zero with the upper quarter of the rates, because gentle braking is the pilot's choice. `most` uses the lower quarter, or a margin of 10, 25 or 50% if that is more. It gives null for fewer than two runs, or when less than 70% of the way was ever seen. The limits, margins and air bounds are guesses until checked in the game.
+- **Cue on the flight card:** `brakeCue` needs a position that is known well enough, and a distance that really shrinks. It shows a range and the confidence, never a single exact figure.
+
+Run **node --test scripts/test-ship-profiles.mjs** for the tests. They use simulated flights.
+
 ### Experimental decoupled flight
 
 Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.

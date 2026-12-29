@@ -3,6 +3,7 @@
 ## Not released yet
 
 - **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
+- **Ship handling:** with telemetry on, the app learns how each of your ships brakes, speeds up, lands and uses fuel. Once it has seen enough, the flight card says when to start slowing down, with a range and how sure it is. This stays on your computer. See **Settings → Telemetry → Ship handling**.
 
 ## 0.3.0 (2026-12-29)
 

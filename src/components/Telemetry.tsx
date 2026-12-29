@@ -1,4 +1,5 @@
 import { FlightLab } from './FlightLab'
+import { ShipProfiles } from './ShipProfiles'
 import { groundHeight } from '@/nav/terrainMatch'
 import { useState } from 'react'
 import { PanelSection } from './PanelSection'
@@ -86,6 +87,9 @@ export function TelemetryPanel() {
           <label><input type="checkbox" checked={t.hud} onChange={e => useTelemetry.setState({ hud: e.target.checked })}/> Flight instruments in navigation HUD</label>
           <label><input type="checkbox" checked={autoSystem} onChange={e => useOverlayStore.getState().set({ autoSystem: e.target.checked })}/> Follow me to other star systems (arriving in one clears a route in the last)</label>
         </div>
+      </PanelSection>
+      <PanelSection title="Ship handling">
+        <ShipProfiles />
       </PanelSection>
       <PanelSection title="Recordings & history">
         <div className="sc-feed">
