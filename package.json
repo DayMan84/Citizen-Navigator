@@ -21,6 +21,7 @@
     "data:ships": "node scripts/build-ships.mjs",
     "data:build": "node scripts/build-system-dumps.mjs",
     "data:nyx1": "node scripts/build-nyx1-places.mjs",
+    "data:example": "node scripts/build-example-expedition.mjs",
     "textures:fetch": "node scripts/fetch-verseguide-textures.mjs",
     "textures:fetch:8k": "node scripts/fetch-verseguide-textures.mjs --8k"
   },

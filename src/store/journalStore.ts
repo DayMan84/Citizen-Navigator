@@ -110,7 +110,7 @@ function check() {
     const old = expeditions[i]
     if (e === old) return
     dirty.add('e:' + e.id)
-    hint(e.endedAt ? `Expedition complete: ${e.name}` : `${e.name}: ${e.objectives.filter((o) => o.doneAt).length} of ${e.objectives.length} done`)
+    hint(e.endedAt ? `Goals complete: ${e.name}` : `${e.name}: ${e.objectives.filter((o) => o.doneAt).length} of ${e.objectives.length} done`)
   })
   if (next.some((e, i) => e !== expeditions[i])) set({ expeditions: next })
 }
@@ -124,7 +124,7 @@ function change(id: string, step: (e: Expedition) => Expedition) {
   void saveNow()
 }
 export function addExpedition(name: string, objectives: NewObjective[] = []) {
-  const e: Expedition = { id: crypto.randomUUID(), name: name.trim().slice(0, 80) || 'Expedition', createdAt: Date.now(), objectives: objectives.map((o) => ({ ...o, id: crypto.randomUUID() })) }
+  const e: Expedition = { id: crypto.randomUUID(), name: name.trim().slice(0, 80) || 'Goals', createdAt: Date.now(), objectives: objectives.map((o) => ({ ...o, id: crypto.randomUUID() })) }
   set((s) => ({ expeditions: [e, ...s.expeditions] }))
   dirty.add('e:' + e.id)
   void saveNow()
@@ -236,7 +236,7 @@ async function open() {
 }
 
 /** Only positions that say where the player really was. A start picked on the map is a plan, and a place name is no position. */
-function positionOf(p: PlayerFix, drift?: number) {
+export function positionOf(p: PlayerFix, drift?: number) {
   const global: [number, number, number] = [p.x, p.y, p.z]
   if (p.source === 'clipboard' && p.label !== 'LAST KNOWN') return { global, at: p.at, by: 'fix' as const }
   if (p.source === 'telemetry' && (p.label === 'TRACKING' || p.label === 'ESTIMATED')) return { global, at: p.at, by: 'estimate' as const, drift }

@@ -15,7 +15,7 @@ import { submitKept } from '@/store/placeStore'
 import { useSystemStore } from '@/store/systemStore'
 import './journal.css'
 
-const PAGES = [['log', 'Journal'], ['expeditions', 'Expeditions'], ['data', 'Recording and data']] as const
+const PAGES = [['log', 'Journal'], ['expeditions', 'Goals'], ['data', 'Recording and data']] as const
 const day = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const n = (v: number, digits = 0) => v.toLocaleString(undefined, { maximumFractionDigits: digits })
 /** Flights are long and jumps are longer, so both need their own unit. */
@@ -162,9 +162,9 @@ function Expeditions() {
   const add = (e: FormEvent) => { e.preventDefault(); addExpedition(name); setName('') }
   return (
     <>
-      <PanelSection title="New expedition" hint="Name it, add objectives, then start. The journal ticks them off as you play.">
+      <PanelSection title="New goal list" hint="For yourself: name it, add objectives, then start. The journal ticks them off as you play. To write an adventure for others, open the Expeditions tab.">
         <form className="jr-form" onSubmit={add}>
-          <input type="text" value={name} maxLength={80} placeholder="Name of the expedition" aria-label="Name of the expedition" onChange={(e) => setName(e.target.value)} />
+          <input type="text" value={name} maxLength={80} placeholder="Name of the list" aria-label="Name of the list" onChange={(e) => setName(e.target.value)} />
           <button type="submit" className="ghost-btn" disabled={!name.trim()}>Create</button>
         </form>
         <button type="button" className="ghost-btn" disabled={!ready} onClick={() => addExpedition(`Grand tour of ${systemName(system)}`, grandTour(system))}>Grand tour of {systemName(system)}</button>
@@ -300,7 +300,7 @@ function Data() {
         <button type="button" className="ghost-btn" onClick={twice('flights', () => void act(deleteAutoFlights, 'Automatically kept flights are deleted. Flights you saved are still there.'))}>{sure === 'flights' ? 'Confirm: delete them' : 'Delete automatically kept flights'}</button>
       </PanelSection>
       <PanelSection title="Backup">
-        <p>A backup file holds your whole journal and your expeditions. It contains game telemetry, so keep it for yourself.</p>
+        <p>A backup file holds your whole journal and your goals. It contains game telemetry, so keep it for yourself.</p>
         <div className="ovl-chips">
           <button type="button" className="ghost-btn" disabled={state !== 'ready'} onClick={() => downloadJson(exportJournal(), `journal-${new Date().toISOString().slice(0, 10)}.json`)}>Save backup</button>
           <button type="button" className="ghost-btn" onClick={twice('import', () => file.current?.click())}>{sure === 'import' ? 'Confirm: replace this journal' : 'Restore backup'}</button>
@@ -308,7 +308,7 @@ function Data() {
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void act(async () => importJournal(await f.text()), 'Journal restored.') }} />
       </PanelSection>
       <PanelSection title="Delete">
-        <p>Deletes the journal, explored ground and expeditions from this computer. This can’t be undone.</p>
+        <p>Deletes the journal, explored ground and goals from this computer. This can’t be undone.</p>
         <button type="button" className="ghost-btn" onClick={twice('all', () => void act(deleteJournal, 'Journal deleted.'))}>{sure === 'all' ? 'Confirm: delete everything' : 'Delete my journal'}</button>
       </PanelSection>
       {note && <p role="status">{note}</p>}

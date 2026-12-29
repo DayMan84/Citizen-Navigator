@@ -3,6 +3,7 @@ import { OrePicker, ReportItems } from '@/components/ReportItems'
 import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
+import { ExpeditionItems } from '@/components/ExpeditionItems'
 import { OperationItems } from '@/components/OperationItems'
 import { submitSurface } from '@/store/placeStore'
 import { SERVICE } from '@/store/dangerStore'
@@ -71,6 +72,7 @@ export function MapContextMenu() {
   return (
     <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
       <div className="map-ctx-title">{place.name}</div>
+      <ExpeditionItems place={place} surface={menu.surface} run={run} />
       {menu.surface && (
         <button
           type="button"

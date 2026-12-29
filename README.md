@@ -18,6 +18,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Talks you down to the pad** with [gates and a glide slope](#landing-approaches).
 - **Finds ores** with a [heat map of what players found](#ore-finds).
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
+- **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
 - **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been.
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations) and [painted ground](#survey-mode).
 
@@ -52,7 +53,7 @@ The app then reconnects by itself each time it starts.
 
 ## Features
 
-[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Journal and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
@@ -293,6 +294,38 @@ The file holds only what you see in the plan.
 - **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. The app closes the port when the session ends. If the PC crashes first, it closes it the next time you start the app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
 - **The session ends** when the host ends it, 2 minutes after the host is gone, or after 12 hours. Everyone keeps the plan.
 
+## Expeditions
+
+An expedition is an adventure that one player writes and others play in the game: go somewhere, recognize a rock from a photo, work out coordinates, find a cave. Players see each stage only once they completed the one before it. Everything happens inside Citizen-Navigator. The game gets no input from it.
+
+Open the **Expeditions** tab and choose **Try the example** to play "The Lost Surveyor" on Daymar. It has five stages, an optional visit at night and two endings.
+
+### Play one
+
+Choose **Open a file**, then **Start the expedition**. Some begin at a starting location, which the map shows.
+
+- **Stages you have to reach** complete by themselves when you are there. That works with game telemetry, or with a `/showlocation` on the spot.
+- **Hidden destinations** are not on the map. You get a search area, or only the story and its clues.
+- **Coordinates:** type the latitude and longitude, or right-click the ground and choose **This is the place**.
+- **Clues** come one at a time, when you ask for them. The result at the end counts them.
+- **It doesn't register** marks a stage done by hand, for example on worlds whose rotation is not known yet. The result counts that too.
+
+### Create your own
+
+Choose **Create an expedition**. Then add:
+
+- **An introduction and one or more endings.**
+- **Starting locations,** if it should begin somewhere.
+- **Stages,** in order. For each one you choose what completes it: reach a place, work out coordinates, answer a question, do something the [journal](#discovery-journal) counts, or let the player mark it done.
+- **Conditions,** such as only at night, only on foot, or a time limit. You can also describe hazards in your own words.
+- **Clues and photos.** Photos are made smaller, and details such as the date or your camera are removed.
+- **Optional stages,** which open together with the stage above them. You can ask for a number of them before the ending.
+- **Choices,** which lead to different stages or endings.
+
+To set a place, choose **Pick on the map** and right-click it, or use your last `/showlocation`. **Test it** plays the expedition as others will see it. **Export file** saves it, so you can send it to other players.
+
+The file holds your story, your photos and the places you chose. It never holds telemetry or your progress. Its contents are packed so that nobody spoils the story by accident, but someone who really wants to can still unpack them.
+
 ## Your flights and travels
 
 ### Discovery journal
@@ -303,7 +336,7 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 
 - **Explorer mode** is on from the start. Fog covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. Places on planets and moons appear once you have been there, and ore zones show only on explored ground. Stations, Lagrange points, jump points and other places in space that the game's own map shows are always visible, and so is what you selected, bookmarked or put on your route. Turn on **Known places** to show the rest, or **Hide fog** to switch explorer mode off. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
 - **Discover places yourself:** in the **Journal** tab, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
-- **Expeditions:** set objectives, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
+- **Goals:** set objectives for yourself, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
 - **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
@@ -556,7 +589,7 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 `Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
-Your position, markers and notes stay on your computer. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 
