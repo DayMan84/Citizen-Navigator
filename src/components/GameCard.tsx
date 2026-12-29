@@ -29,7 +29,7 @@ import { ENOUGH, OTHERS } from '@/nav/findHeat'
 import { useOreFinds } from '@/store/oreFindStore'
 import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
-import { FogGround } from '@/map/fog'
+import { useFogMap } from '@/map/fog'
 import { DangerGround } from '@/map/dangerZones'
 import { OperationGround } from '@/map/operation'
 import { CardDanger, LOW, useCancellable, useDangerAlert } from '@/components/DangerAlert'
@@ -259,6 +259,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
   const heat = useOreHeat(body.id)
   const finds = useOreSpots(body.id)
   const map = useBodyTexture(kind, body.id, hiRes ? '8k' : 'standard')
+  const fog = useFogMap(body)
   const survey = useSurvey((s) => (s.shown ? s.rev : -1))
   const invalidate = useThree((s) => s.invalidate)
   // Painted maps finish in slices, so look again for a moment after they arrive.
@@ -275,11 +276,10 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
     <>
       <ambientLight intensity={sun ? 2 : 0.85} />
       <directionalLight position={light} intensity={sun ? 3 : 2.1} color="#fff6e8" />
-      <ReliefBall bodyId={body.id} radius={1} map={map} kind={kind} enabled={relief} evenLight />
+      <ReliefBall bodyId={body.id} radius={1} map={map} kind={kind} enabled={relief} evenLight fog={fog} />
       {/* Zoomed in on a trail, the ground matters more than the view from orbit. */}
       {air && body.atmosphere && body.haze && <Haze radius={1} color={body.atmosphere} amount={view.scale > DISC.r * 3 ? body.haze * 0.4 : body.haze} />}
-      {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} />}
-      <FogGround body={body} radius={1} />
+      {heat?.zones && <OreTint bodyId={body.id} radius={1} color={heat.color} fog={fog} />}
       {/* Close in, one shaded area can fill the disc, so let the ground show through. */}
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
