@@ -61,19 +61,54 @@ function Fog({ body, radius, dots }: { body: MapPlace; radius: number; dots: boo
   )
 }
 
+/**
+ * A round dot with a dark rim. It is transparent, so that it is drawn after the fog and not under it. It is moved
+ * towards the camera, which keeps its place on the screen, so that hills do not cover it. The far side stays hidden.
+ */
+const DOT = {
+  uniforms: { color: { value: new THREE.Color(WAITING) }, radius: { value: 1 }, size: { value: 13 } },
+  vertexShader: `
+    uniform float radius; uniform float size;
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    void main() {
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      vec3 centre = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      float away = length(mvPosition.xyz);
+      bool front = dot(mvPosition.xyz - centre, -mvPosition.xyz) > 0.0;
+      mvPosition.xyz *= 1.0 - min(0.5, 0.04 * radius / away);
+      gl_Position = front ? projectionMatrix * mvPosition : vec4(2.0, 2.0, 2.0, 1.0);
+      // Smaller on a globe that is itself small.
+      gl_PointSize = size * clamp(radius / length(centre) * 8.0, 0.3, 1.0);
+      #include <logdepthbuf_vertex>
+    }`,
+  fragmentShader: `
+    uniform vec3 color;
+    #include <common>
+    #include <logdepthbuf_pars_fragment>
+    void main() {
+      #include <logdepthbuf_fragment>
+      float r = length(gl_PointCoord - 0.5) * 2.0;
+      float soft = fwidth(r);
+      gl_FragColor = vec4(mix(color, vec3(0.01, 0.02, 0.04), smoothstep(0.7 - soft, 0.7, r)), 1.0 - smoothstep(1.0 - soft, 1.0, r));
+      #include <colorspace_fragment>
+    }`,
+}
 function Waiting({ bodyId, system, radius }: { bodyId: string; system: string; radius: number }) {
   const mine = usePlaces((s) => s.mine)
   const review = usePlaces((s) => s.toReview)
   const points = useMemo(() => {
     const own = mine.filter((p) => p.state === 'waiting' || p.state === 'unsent'), known = new Set(own.map((p) => p.id))
     const all = [...own, ...review.filter((p) => p.state === 'waiting' && !known.has(p.id))].filter((p) => p.system === system && p.body === bodyId && p.frame === 'ground')
-    return new Float32Array(all.flatMap((p) => toGlobe(p.km).multiplyScalar(radius * 1.004).toArray()))
+    return new Float32Array(all.flatMap((p) => toGlobe(p.km).multiplyScalar(radius).toArray()))
   }, [mine, review, bodyId, system, radius])
+  const dpr = useThree((s) => s.viewport.dpr)
+  const dot = useMemo(() => ({ ...DOT, uniforms: THREE.UniformsUtils.clone(DOT.uniforms) }), [])
   if (!points.length) return null
   return (
     <points key={points.join()} raycast={() => undefined} renderOrder={7} frustumCulled={false}>
       <bufferGeometry><bufferAttribute attach="attributes-position" args={[points, 3]} /></bufferGeometry>
-      <pointsMaterial color={WAITING} size={8} sizeAttenuation={false} depthWrite={false} toneMapped={false} />
+      <shaderMaterial args={[dot]} uniforms-radius-value={radius} uniforms-size-value={13 * dpr} transparent depthWrite={false} toneMapped={false} />
     </points>
   )
 }
