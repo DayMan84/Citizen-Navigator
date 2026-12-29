@@ -23,6 +23,7 @@ import { useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
 import { shareLabel } from '@/data/ores'
 import { ENOUGH } from '@/nav/findHeat'
 import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
+import { FogGround } from '@/map/fog'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { OperationGround, OperationMarks } from '@/map/operation'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
@@ -912,6 +913,7 @@ function PlanetBody({
         {heat?.zones && (
           <OreTint bodyId={body.id} radius={Math.max(r, 0.00005)} color={heat.color} />
         )}
+        <FogGround body={body} radius={Math.max(r, 0.00005)} dots />
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}

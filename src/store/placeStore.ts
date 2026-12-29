@@ -13,7 +13,7 @@ import { isId, type Km } from '../../server/rules'
 export type MyPlace = PlaceReport & { state: PlaceState | 'unsent' }
 type Saved = { reporter: string; mine: MyPlace[]; live: PlaceReport[] }
 /** `how` is offered as the first words of the note. */
-type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'> & { how?: string }
+type Draft = Omit<PlaceReport, 'name' | 'type' | 'note'> & { how?: string; /** Measured at the place earlier, so its age does not matter. */ kept?: true }
 type State = Saved & {
   /** Goes up when the places on the map change. */
   rev: number
@@ -96,6 +96,11 @@ const draftOf = (d: Omit<Draft, 'id' | 'system'>): Draft => ({ id: crypto.random
 /** Starts a place at the ground under a right-click. */
 export function submitSurface(pick: SurfacePick, how?: string) {
   usePlaces.setState({ draft: draftOf({ body: pick.bodyId, frame: 'ground', km: pick.localKm, source: 'map', at: pick.at, how }) })
+}
+
+/** Starts a place that was measured with /showlocation on an earlier visit. */
+export function submitKept(system: string, { at, spot }: { at: number; spot: Pick<PlaceReport, 'body' | 'frame' | 'km'> }) {
+  usePlaces.setState({ draft: { id: crypto.randomUUID(), system, ...spot, source: 'measured', at, kept: true } })
 }
 
 /** Starts a place where the player is. */

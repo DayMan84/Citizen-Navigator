@@ -65,7 +65,7 @@ function Editor({ draft }: { draft: NonNullable<ReturnType<typeof usePlaces.getS
         <header><strong>Submit a missing location</strong></header>
         <small>{where(draft)}<br />{SOURCE[draft.source]} · {new Date(draft.at).toLocaleString()}</small>
         <Doubts place={{ ...draft, ...words }} />
-        {draft.source !== 'map' && Date.now() - draft.at > 30_000 && <b>This position is not fresh. If you have moved, cancel and use /showlocation again.</b>}
+        {draft.source !== 'map' && !draft.kept && Date.now() - draft.at > 30_000 && <b>This position is not fresh. If you have moved, cancel and use /showlocation again.</b>}
         <Words value={words} onChange={setWords} />
         <small>The name, notes and position are sent for approval. Your player name is not. If it is approved, everyone sees the place on their map.</small>
         {error && <b role="alert">{error}</b>}

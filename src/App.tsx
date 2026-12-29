@@ -37,6 +37,8 @@ import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
+import { startJournal } from '@/store/journalStore'
+import { FogLegend, JournalPanel } from '@/components/Journal'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
@@ -54,7 +56,7 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { stripSide } from '@/components/InfoStrip'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'journal' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -102,6 +104,7 @@ export default function App() {
   useEffect(startOps, [])
   useEffect(startRouting, [])
   useEffect(startSharedMaps, [])
+  useEffect(startJournal, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -188,6 +191,7 @@ export default function App() {
           {chrome && interactive && !surveying && <MapToolbar />}
           {interactive && <MapContextMenu />}
           {interactive && tab !== 'display' && <OreLegend />}
+          {interactive && !surveying && <FogLegend />}
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
@@ -238,6 +242,11 @@ export default function App() {
               <OperationsPanel />
             </FloatingPanel>
           )}
+          {chrome && tab === 'journal' && (
+            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
+              <JournalPanel />
+            </FloatingPanel>
+          )}
           {chrome && tab === 'display' && (
             <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
               <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
@@ -274,6 +283,7 @@ export default function App() {
                     ['notes', 'NOTES'],
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
+                    ['journal', 'JOURNAL'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const

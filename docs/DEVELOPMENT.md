@@ -296,6 +296,18 @@ Run **node --test scripts/test-saved-flights.mjs** for the tests.
 
 Run **node --test scripts/test-ship-profiles.mjs** for the tests. They use simulated flights.
 
+### Discovery journal
+
+The journal records what the player did, from telemetry frames and `/showlocation` fixes. `src/nav/journal.ts` turns those into worlds, places, legs and totals, `src/store/journalStore.ts` saves them, and `src/components/Journal.tsx` shows them.
+
+- **It never leaves the PC.** The game's terms keep telemetry on the player's device, so nothing here is sent or pooled. A place that is not on the map can be submitted, but only with a `/showlocation` position. The telemetry name is not filled in either: the player types it.
+- Recording is on at first. Keeping whole flights for replay is a second switch, off at first. Those flights carry `auto: true`, and only the newest 20 are kept. Flights saved by hand are never removed.
+- A start picked on the map, log positions, jumps, and approximate or last known positions are not recorded.
+- Many places share a name. If a name fits several places and the world does not settle it, the place is left out. It is never called a discovery.
+- Explored ground is a grid of 512 × 256 cells, one bit each, for every world (`src/nav/ground.ts`). Row 0 is the south pole, as on a three.js sphere. Worlds without rotation data (the Nyx worlds and Fuego) and worlds with a radius above 3000 km have no explored ground.
+- Community ground in the fog comes from the shared survey maps, never from other players' journals.
+- The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
+
 ### Experimental decoupled flight
 
 Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.
