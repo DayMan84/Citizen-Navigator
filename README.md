@@ -309,7 +309,7 @@ The journal stays on your computer and is never sent. Distances, heights, landin
 
 ### Flight recording and replay
 
-![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude](docs/images/flight-replay.jpg)
+![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
 
 Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
 
@@ -325,7 +325,7 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 
 ![The recap of a flight arriving at Hurston](docs/images/replay-recap.jpg)
 
-Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where nothing was recorded, the replay says so and moves on. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
+Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where the recording paused, for example because the game or the app was closed, the timeline and graphs are hatched and say for how long. Playback skips most of a pause. Quantum travel is purple in the graphs, because speed and height mean little there. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
 
 ## Adding to the map
 

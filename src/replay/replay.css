@@ -27,7 +27,18 @@
 .replay-ask { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:9px 10px; border:1px solid var(--line-dim); background:#071a28 }
 .replay-ask small { flex:1 1 100%; color:#9dbccd; font-size:12.5px }
 .replay-strip { position:relative; height:34px; margin-left:148px }
-.replay-strip svg,.replay-plot svg { display:block; width:100%; height:100%; cursor:pointer; touch-action:none }
+/* Hatched is only for time without a recording, so that it never looks like quantum travel. */
+.replay-band { position:absolute; top:0; bottom:0; min-width:3px; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; container-type:inline-size }
+.replay-band.paused { background:repeating-linear-gradient(135deg,rgba(207,222,232,.26) 0 4px,rgba(207,222,232,.06) 4px 10px); border-inline:1px solid #a9bcc8 }
+.replay-band.quantum { background:rgba(188,155,255,.13) }
+.replay-band em { padding:1px 8px; font:600 12.5px/1.3 var(--font-body); white-space:nowrap; color:#e6f1f7; background:#0b1c28 }
+.replay-band.quantum em { padding:1px 4px; color:#cdb6ff; background:none }
+.replay-strip .replay-band em { margin-top:9px }
+@container (max-width:205px) { .replay-band.paused em span { display:none } }
+@container (max-width:105px) { .replay-band.quantum em span { display:none } }
+@container (max-width:62px) { .replay-band em { display:none } }
+.replay-panel .m-pause { color:#e6f1f7; font-size:9px }
+.replay-strip svg,.replay-plot svg { position:relative; display:block; width:100%; height:100%; cursor:pointer; touch-action:none }
 .replay-panel .replay-strip svg:focus-visible { outline:1px solid var(--accent); outline-offset:0; box-shadow:none }
 .replay-fix { position:absolute; top:16px; width:10px; height:10px; margin-left:-5px; background:#39ff9c; border:1px solid #04141a; transform:rotate(45deg); pointer-events:none }
 .replay-panel .replay-mark { position:absolute; top:0; width:16px; height:15px; margin-left:-8px; padding:0; border:0; background:none; color:#cfe6f2; font-size:11px; line-height:15px; text-align:center }
@@ -49,6 +60,7 @@
 .replay-key i { width:20px; border-top:4px dashed currentColor }
 .replay-key .k-measured { width:9px; height:9px; border:0; background:currentColor; transform:rotate(45deg) }
 .replay-key .k-estimated { border-top-style:dotted }
+.replay-key .k-pause { height:11px; border:1px solid #a9bcc8; background:repeating-linear-gradient(135deg,rgba(207,222,232,.6) 0 2px,transparent 2px 5px) }
 .replay-key .k-unknown { border-top:1px dotted currentColor }
 .replay-list { display:grid; gap:6px; margin:0; padding:0; list-style:none }
 .replay-list li { display:flex; align-items:center; gap:6px }

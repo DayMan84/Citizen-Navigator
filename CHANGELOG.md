@@ -5,6 +5,7 @@
 - **Draw routes for an operation:** hold `Shift` and drag with the left mouse button from one point on the map to another. Where there is no point yet, you get a new destination.
 - **Several people on one route:** assign as many members as you like to each route. They see it in green and can follow it, also in live sessions. Version 0.4.0 can't open operation files that have routes.
 - **Darker fog of exploration:** ground you have not explored is now covered completely, and places you have not discovered are hidden. Turn on **Known places** in the fog's legend to show them.
+- **Pauses in a flight replay:** the timeline and graphs now show clearly where the recording paused, and for how long. Quantum travel has its own purple mark in the graphs.
 
 ## 0.4.0 (2026-12-29)
 

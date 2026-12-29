@@ -16,7 +16,7 @@ import { groundOf, facetAt, ReplayScene, siteAt, toView, type Stage } from './Re
 import { clock, closeReplay, prepare, tick, useReplay } from './replayStore'
 import { ReplayControls } from './ReplayControls'
 import { shapeOf } from './ships'
-import { add, legAt, len, poseAt, readingAt, smooth, spanAt, unit, type Track } from './track'
+import { add, legAt, len, poseAt, readingAt, lengthOf, pauseAt, smooth, unit, type Track } from './track'
 import './replay.css'
 
 /** One picture: a moment, a camera, and what is written over it. */
@@ -49,7 +49,6 @@ function plainFilm(track: Track, from: number, to: number, rate: number, camera:
   return filmOf(scenes.length ? scenes : [{ from, to: from, rate, camera, hold: 2000 }])
 }
 
-const gone = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`)
 const EVENTS = new Set(['takeoff', 'landing', 'damage', 'jump-start', 'jump-end'])
 
 /** Draws single pictures of a flight. The view on screen and the film file both come from here. */
@@ -111,15 +110,16 @@ class Painter {
     const { track } = this
     const now = statusAt(track, look.t)
     const leg = legAt(track, look.t)
-    const span = spanAt(track, look.t)
+    const pause = pauseAt(track, look.t)
     const edge = leg ? Math.min(look.t - leg.from, leg.to - look.t) : Infinity
     const mps = (v: number) => `${Math.round(v)} m/s`
     drawPicture(flat, w, h, {
       title: look.title && look.title.ms >= 0 && look.title.ms < 5500 ? look.title : null, caption: look.caption, dark: look.dark, bars: look.bars, still,
       flash: still ? 0 : 0.75 * (1 - smooth(edge, 0, 420)),
       certainty: pose.certainty, drift: pose.drift,
-      note: pose.certainty === 'unknown' && span ? (leg ? 'in quantum travel, the last known place is shown' : `nothing recorded for ${gone(span.to - span.from)}, the last known place is shown`) : undefined,
-      instruments: !readouts ? [] : [
+      note: pose.certainty !== 'unknown' ? undefined : `${pause ? `nothing recorded for ${lengthOf(pause.to - pause.from)}` : leg ? 'in quantum travel' : 'no position recorded'}, the last known place is shown`,
+      paused: !!pause && pose.certainty === 'unknown',
+      instruments: !readouts || pause ? [] : [
         { name: 'SPEED', value: leg ? 'QUANTUM' : now.speed == null ? '' : mps(now.speed) },
         { name: 'ALTITUDE', value: now.altitude == null || leg ? '' : near(Math.max(1, now.altitude)) },
         { name: 'ABOVE GROUND', value: now.radar == null || leg ? '' : near(now.radar) },
