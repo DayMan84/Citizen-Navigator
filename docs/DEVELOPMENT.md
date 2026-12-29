@@ -142,6 +142,21 @@ A live session runs between the players' own PCs. `node scripts/test-live-sessio
 - **On the map**, points and sectors have ids that start with `pin:op:`. They are found through `registerPersonalLookup`, like personal markers, so routes and the camera work with them.
 - **Telemetry** must not go to other players: section 5 of the [Star Citizen Developer Terms](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) keeps it on the player's device. Keep that in mind for anything that shares positions.
 
+## Expeditions
+
+In the code an expedition that players share is an **adventure**, because `src/nav/expedition.ts` already holds the journal's own objectives. The journal calls those **Goals**.
+
+`src/nav/adventure.ts` holds the shape, the rules and the file format. `src/store/adventureStore.ts` saves, checks positions and gives the map its marks. The screens are `ExpeditionsPanel.tsx` (list and playing), `ExpeditionCreator.tsx` and `ExpeditionItems.tsx` (right-click menu). `node --test scripts/test-expeditions.mjs` tests it.
+
+- **An `Adventure` can be shared, a `Run` can't.** A run says how far this player is, and comes partly from telemetry. It is never exported. `readAdventure` copies only the fields it knows, both on export and on import.
+- **Places** come from the map or from `measuredBetween`. `refused` turns down markers that may hold an estimate from telemetry, and the positions of other players.
+- **The file** is JSON with a name, an author, a summary and a `pack`: the rest as gzip in base64. That stops spoilers by accident and is not a secret. Sizes are limited while unpacking. Raise `FORMAT` when an older version would read a new file wrongly.
+- **It always ends.** Ways lead only to a later stage or an ending. `problems` lists what the creator has to put right.
+- **A planet or moon as a whole** is kept as its centre, and distances count from its ground (`isWhole`). That also works on worlds without rotation data. Other places on those worlds can't be checked, so players mark them done by hand.
+- **On the map** the marks have ids that start with `pin:exp:`. Hidden destinations are never among them.
+- **Storage** is IndexedDB `sc-nav-expeditions`, with photos in rows of their own.
+- **The example** is `public/data/expeditions/the-lost-surveyor.expedition.json`. `npm run data:example` writes it. Its photo is a drawing, and its places come from the map data. Nobody has played it in the game yet.
+
 ## Route planner
 
 `src/nav/routePlan.ts` works out one route for each preference and joins equal ones. It looks for the cheapest way (Dijkstra) between the quantum markers of the system. Each leg costs seconds, plus fuel, reported danger and people, weighted by the preference (`weightsOf`). Explorer and mining first add the stops that are worth most for the time they take. `src/store/routeStore.ts` holds the settings, watches the followed route for new reports, and learns the jump speed and range of each ship. `useNavStore.chosen` is the route being followed, and `qtPlan` is what is left of it.

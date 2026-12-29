@@ -31,6 +31,7 @@ import { clusterReadings, shareLabel } from '@/data/ores'
 import { FoundOre, OreTint } from '@/map/oreTint'
 import { useFogMap } from '@/map/fog'
 import { DangerGround } from '@/map/dangerZones'
+import { ExpeditionGround } from '@/map/expedition'
 import { OperationGround } from '@/map/operation'
 import { CardDanger, LOW, useCancellable, useDangerAlert } from '@/components/DangerAlert'
 import { Haze } from '@/map/haze'
@@ -284,6 +285,7 @@ function GlobeSurface({ body, view }: { body: MapPlace; view: GlobeView }) {
       {finds.length > 0 && <FoundOre finds={finds} radius={1} opacity={view.scale > DISC.r * 3 ? 0.3 : 0.6} />}
       <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
+      <ExpeditionGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={1} />
       {sun && <NightShade sun={sun} />}
     </>
   )

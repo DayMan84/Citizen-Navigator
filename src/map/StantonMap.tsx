@@ -26,6 +26,7 @@ import { FoundOre, OreRing, OreTint } from '@/map/oreTint'
 import { FogShell, Waiting, useFogMap } from '@/map/fog'
 import { useShown } from '@/map/known'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
+import { ExpeditionGround, ExpeditionMarks } from '@/map/expedition'
 import { Friends, OperationGround, OperationMarks } from '@/map/operation'
 import { groundUnder, RouteDraw, type Pick } from '@/map/routeDraw'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
@@ -913,6 +914,7 @@ function PlanetBody({
         {finds.length > 0 && body.shape !== 'asteroid' && <FoundOre finds={finds} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <DangerGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} dots />}
         {body.shape !== 'asteroid' && <OperationGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}
+        {body.shape !== 'asteroid' && <ExpeditionGround bodyId={body.id} bodyKm={body.radiusKm ?? 1000} radius={Math.max(r, 0.00005)} />}
         {/* Clouds would only float over the dark. */}
         {showClouds && !fog && !heat?.zones && !finds.length && style === 'textured' && hasClouds(body.id) && (
           <CloudShell bodyId={body.id} radius={Math.max(r, 0.00005)} starDirection={lightDir} />
@@ -2762,6 +2764,7 @@ function SceneContent() {
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
       {ready && <OperationMarks />}
+      {ready && <ExpeditionMarks />}
       {ready && <RouteDraw />}
       {ready && <Friends />}
       <RouteLine />

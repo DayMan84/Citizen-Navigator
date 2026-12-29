@@ -45,7 +45,7 @@ export const isNumber = (v: unknown, low: number, high: number): v is number => 
 export const isBody = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
 export const line = (v: unknown, most: number) => (typeof v === 'string' ? plain(v).slice(0, most) : null)
 /** Plain text that keeps its lines. */
-const lines = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most * 2).split(/\r?\n/).map(plain).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, most) : null)
+export const lines = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, most * 2).split(/\r?\n/).map(plain).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, most) : null)
 
 export function readSpot(v: Spot): Spot | null {
   if (!SYSTEMS.includes(v.system) || (v.body !== null && !isBody(v.body))) return null
@@ -75,7 +75,7 @@ function readRoute(v: Route, points: Set<string>, members: Set<string>): Route |
   return { id: v.id, name, stops: tidyStops(v.stops, points), members: [...new Set(v.members)].filter((id) => members.has(id)) }
 }
 /** Every entry, or null when one is wrong, comes twice, or there are too many. */
-function readAll<T extends { id: string }>(v: unknown, most: number, read: (item: T) => T | null): T[] | null {
+export function readAll<T extends { id: string }>(v: unknown, most: number, read: (item: T) => T | null): T[] | null {
   if (!Array.isArray(v) || v.length > most) return null
   const list = v.map((item) => (item && typeof item === 'object' ? read(item as T) : null))
   return list.every((item) => item !== null) && new Set(list.map((item) => item!.id)).size === list.length ? (list as T[]) : null

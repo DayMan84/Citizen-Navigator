@@ -3,6 +3,7 @@ import { OrePicker, ReportItems } from '@/components/ReportItems'
 import { markPlace, markSurface } from '@/store/markerStore'
 import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
+import { ExpeditionItems } from '@/components/ExpeditionItems'
 import { OperationItems } from '@/components/OperationItems'
 import { canMapInside, mapInside } from '@/store/caveStore'
 import { submitSurface } from '@/store/placeStore'
@@ -81,6 +82,7 @@ export function MapContextMenu() {
           <small className="map-ctx-note">for the entry in your field guide</small>
         </button>
       )}
+      <ExpeditionItems place={place} surface={menu.surface} run={run} />
       {menu.surface && (
         <button
           type="button"

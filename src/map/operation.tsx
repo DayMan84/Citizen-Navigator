@@ -68,7 +68,7 @@ export function zoneEdge(zone: Pick<Zone, 'km' | 'radiusKm'>, bodyKm: number) {
   return Array.from({ length: 96 }, (_, i) => [...at(i), ...at(i + 1)]).flat()
 }
 
-function Lines({ points, color, scale, opacity = 0.9 }: { points: number[]; color: string; scale: number; opacity?: number }) {
+export function Lines({ points, color, scale, opacity = 0.9 }: { points: number[]; color: string; scale: number; opacity?: number }) {
   const geometry = useMemo(() => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), [points])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
@@ -109,7 +109,7 @@ export function OperationGround({ bodyId, bodyKm, radius }: { bodyId: string; bo
   )
 }
 
-function Tag({ mark, mine, note }: { mark: Mark; mine: boolean; note?: string }) {
+export function Tag({ mark, mine, note }: { mark: Mark; mine: boolean; note?: string }) {
   const selected = useNavStore((s) => s.selectedBodyId === mark.id)
   const group = useRef<THREE.Group>(null)
   const tag = useRef<HTMLButtonElement>(null)
