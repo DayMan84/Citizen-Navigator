@@ -28,7 +28,7 @@ export function changeLayer(key: SheetName, patch: Partial<Display>) {
   set({ controls: { ...controls, [key]: { ...controls[key], ...patch } }, rev: rev + 1 })
 }
 
-export type SurveyTool = 'move' | 'place' | 'measure' | 'biome' | 'height' | 'object'
+export type SurveyTool = 'move' | 'place' | 'measure' | 'photo' | 'trace' | 'biome' | 'height' | 'object'
 export type { HeightMode } from '@/nav/survey'
 type Strokes = Record<string, Stroke[]>
 /** One step that can be taken back. */
@@ -565,22 +565,33 @@ export function undoStroke() {
   else swapObjects(bodyId, step.after, step.before)
   set({ past: past.slice(0, -1), redo: [...redo, step], rev: get().rev + 1 })
 }
+/** Draws strokes that were worked out from an outline, as one step that can be undone. */
+export function addPlanned(planned: (Brush & { path: number[] })[]) {
+  const { bodyId } = get()
+  if (!bodyId || !planned.length || live) return false
+  const at = Date.now()
+  paintBatch(bodyId, planned.map((s) => ({ ...s, id: crypto.randomUUID(), at }) as Stroke))
+  return true
+}
+/** Paints strokes on top of what is there and keeps them. */
+function paintBatch(bodyId: string, batch: Stroke[]) {
+  const layer = surveyLayer(bodyId, true)!, count = drawnOn(bodyId).strokes.length
+  if (heavy(batch, layer.raster.radiusKm)) {
+    addStroke(bodyId, batch[0], batch)
+    // One that is under way takes it along when it is done.
+    if (!asides.has(bodyId)) drawAside(bodyId, { cells: layer.raster.cells, patches: layer.patches, count })
+  } else {
+    for (const stroke of batch) paintOn(layer, stroke)
+    refresh(layer, batch[0].kind)
+    addStroke(bodyId, batch[0], batch)
+  }
+}
 export function redoStroke() {
   const { bodyId, redo } = get()
   const step = redo[redo.length - 1]
   if (!bodyId || !step || live || !editable('stroke' in step ? step.stroke.kind : 'object')) return
   if ('stroke' in step) {
-    const layer = surveyLayer(bodyId, true)!
-    const batch = step.batch ?? [step.stroke], count = drawnOn(bodyId).strokes.length
-    if (heavy(batch, layer.raster.radiusKm)) {
-      addStroke(bodyId, step.stroke, batch)
-      // One that is under way takes it along when it is done.
-      if (!asides.has(bodyId)) drawAside(bodyId, { cells: layer.raster.cells, patches: layer.patches, count })
-    } else {
-      for (const stroke of batch) paintOn(layer, stroke)
-      refresh(layer, step.stroke.kind)
-      addStroke(bodyId, step.stroke, batch)
-    }
+    paintBatch(bodyId, step.batch ?? [step.stroke])
   } else {
     swapObjects(bodyId, step.before, step.after)
     set({ past: [...get().past, step] })

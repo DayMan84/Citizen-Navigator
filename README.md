@@ -350,6 +350,8 @@ Go to a planet or moon and turn on **Survey mode** at the top of the map. The wo
 
 - **Place** puts a location on the map: click the ground, type a latitude and longitude, use your last `/showlocation`, or give the distances the game shows to three orbital markers. Save it as your own marker, move one of your markers there, or submit it for everyone's map.
 - **Measure** gives distances, headings and areas over the ground.
+- **Picture** lays your own screenshot over the map, so that you can trace it. See [below](#trace-your-own-screenshots).
+- **Trace** turns outlines into ground: a **Coastline** with sea on one side, a **Lake**, **Mountains** along a crest, or a **Biome area**. Click the points or hold the mouse button and draw, then press `Enter`. It also works without a picture.
 - **Biome** paints 31 kinds of ground, starting with the ones of the world you are on, in the colors of its surface map. Hurston has its six biomes: Acidic, Desert, Trash, Strip Mined, Savannah and Polluted Coast. Each has its own surface, such as tree crowns, dunes or cracked ice, and it replaces the ground that was there. Water gets shallows and a beach, and steep ground shows bare rock. **Blend** sets how far the colors fade into the ground next to it, and **Edge roughness** makes that border more broken and less faded. Water keeps a shore. With **Follow the terrain** on, water stays low, plants stop at high ridges and snow stays high. It follows terrain that is already shaped, so shape the land first and paint after. **Hue variation**, **Brightness variation** and **Patch size** keep large areas from looking flat. Every player sees the same patches.
 - **Terrain** raises, lowers, smooths and shapes the ground. The buttons at the top, such as **Mountains** or **Canyon**, set up a brush for the land of that world. The brushes reshape the relief that the map already has, and light and shadow come from the result. **Raise**, **Lower**, **Ridge** and **Escarpment** leave soft slopes that run out into the land, and **Gullies** sets how deep the furrows down their sides are. **Escarpment** also sinks the ground on one side of the stroke, for one half of a crater rim or a cliff above a basin. **Level to**, **Smooth**, **Flatten** and **Erode** wear the map's own relief down, and **Restore** brings it back. That relief is worked out from the surface picture and is not measured. Contour lines are under **Terrain view**.
 - **Generated bumps**, in the survey panel, is off at the start. Turn it on to also shade fine roughness that the app makes up. They are not measured. It also changes surveyed worlds on the globe and the flight card, and the Nyx I atlas.
@@ -363,6 +365,18 @@ Details you draw line up with each other to a few centimeters. A position from `
 What you paint also shows on the globe and the flight card. It stays on your computer until you share it. **Export** saves it as a file that another player can **Import**.
 
 **Share with all players** sends your edits in. They are checked first, and then become part of the map everyone sees. No name is sent. Under **Look → Shared map** you can hide the players' map or pick an older version of it.
+
+#### Trace your own screenshots
+
+1. Under **Picture**, choose **Import a screenshot**. Use the whole picture, not cut off.
+2. Click something in the picture that you can also find on the map, such as a crater or an outpost. Then click the same place on the map, or choose it from the list. Do this for at least three landmarks, spread over the picture.
+3. The app works out where the picture was taken from and lays it over the ground. It says how far off it may be. Three landmarks always fit, so only a fourth one can check them. If a landmark looks wrong, the list says which.
+4. Set the **Opacity**, or slide **Compare with the map** to see the map with and without the picture.
+5. Choose **Trace it**, draw the outlines and select **Add to my map**.
+
+The app has to know how wide the camera sees. If you don't know the field of view of your screenshot, mark five landmarks and turn on **Work it out**. You can line up several pictures of one world.
+
+Pictures stay on your PC. They are not part of exported or shared maps, which hold only what you drew. Pictures bent by a lens are not straightened, and several pictures are not joined into one.
 
 ## Settings and shortcuts
 
