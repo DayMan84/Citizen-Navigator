@@ -25,6 +25,17 @@ node scripts/test-space-view.mjs
 
 The other `scripts/test-*.mjs` files run the same way.
 
+## Branches and versions
+
+| Branch | What it holds |
+| --- | --- |
+| `main` | The released app. Each release is a tag here. |
+| `develop` | Work for the next release. Changes are tried here first. |
+
+Put a larger change on a short-lived branch from `develop`, merge it back and delete the branch. For a release, merge `develop` into `main`, then tag that commit.
+
+Versions are `major.minor.patch`: a new feature raises the middle number, and a release with only fixes raises the last. The tag is always `v` plus the version in `package.json`, such as `v0.3.0`. The app's update check needs that exact form.
+
 ## Package a release
 
 ```bash
