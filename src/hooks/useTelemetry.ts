@@ -7,6 +7,7 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
+import { logFrame } from '@/store/flightLog'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -132,6 +133,7 @@ export function useTelemetryBridge() {
       if (mapped) recordSample(sys.systemId, f, player)
       else if (useLab.getState().recording) stopRecording()
       const result = tracker.update(f, player, target)
+      if (mapped) logFrame(sys.systemId, f, result, player)
       const overlay = useOverlayStore.getState()
       if (mapped && overlay.followPlayer) {
         const body = [...f.locations].reverse().map(resolve).find(p => p?.kind === 'moon' || p?.kind === 'planet')

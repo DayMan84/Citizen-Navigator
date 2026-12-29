@@ -254,6 +254,21 @@ Use **Settings → Telemetry → Recordings & history → Flight recorder** to s
 
     node scripts/replay-flight.mjs flight.json [grid.json]
 
+### Saved flights
+
+`src/nav/flight.ts` has the one format for saved flights. Landing approaches use it, and the discovery journal, flight replay and ship profiles are meant to.
+
+- **Measured and estimated are separate lists.** `fixes` holds positions from /showlocation (or typed in), each once and at its own time. `samples` holds telemetry, with the app's own position under `est` and how far out it may be (`drift`). An estimate has no place in `fixes`, so it can't be shown as measured by mistake.
+- **Telemetry stays on the PC.** Section 5 of the [SDK license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE) forbids pooling it across players. Everything in `samples` and `events` is telemetry. Anything for other players starts from `measuredOnly(flight)`, which holds only the /showlocation positions.
+- **Positions** (`Spot`) are in km with a `frame`, as for submitted places: `ground` turns with its world, `space` does not, and `unturned` is near a world whose rotation is unknown. `spotGlobal(spot, at)` gives star metres.
+- **Reading a route:** `routeOf(flight)` joins fixes and estimates in order of time and bends each stretch of estimates to end at the next fix. `routeAt(flight, route, t)` gives a position, says whether it is a `fix` or an `estimate`, and gives null in a hole. `sampleAt(flight, t)` gives the instruments.
+- **Events:** ship, place, takeoff, landing, jump start and end, and gaps in the telemetry.
+- **Live:** `src/store/flightLog.ts` always writes the flight in progress to memory: a sample every quarter second low down or while speed or heading change, every second otherwise, and every ten seconds when parked or out of the ship. A flight ends on death or another reset, on a change of star system (`after` then names the flight before) or after five minutes of silence. `onFlightEnd` is called with it. Nothing is stored until `keepFlight()`, which writes to IndexedDB, database `sc-nav-flights` (`src/store/flightDb.ts`).
+- `labFlight()` in `src/nav/flightLab.ts` turns a Flight Lab recording into a saved flight. The recording itself stays as it was, because it keeps whole frames for testing the tracker.
+- Raise `FLIGHT_VERSION` only for a change that older copies would read wrongly. New optional fields don't need it.
+
+Run **node --test scripts/test-saved-flights.mjs** for the tests.
+
 ### Experimental decoupled flight
 
 Load a regional elevation grid in the recorder panel before taking a fresh fix. Only load calibrated data for your current build. The overlay checks the system and world ID. It cannot verify the build, accuracy or altitude datum. Grids are held in memory until unloaded or the application closes. No measured terrain grid ships with the app. Visual relief is unsuitable.
