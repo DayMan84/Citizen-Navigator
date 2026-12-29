@@ -43,3 +43,16 @@ CREATE TABLE IF NOT EXISTS map_versions (
   PRIMARY KEY (system, body, n)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS map_versions_live ON map_versions (system, body) WHERE live = 1;
+-- Landing approaches players sent in. `data` never holds anything from telemetry. `votes` is counted from the table below.
+CREATE TABLE IF NOT EXISTS approaches (
+  id TEXT PRIMARY KEY, reporter TEXT NOT NULL, system TEXT NOT NULL, data TEXT NOT NULL, votes TEXT NOT NULL,
+  state TEXT NOT NULL, saved INTEGER NOT NULL, decided INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS approaches_state ON approaches (state, system, decided);
+CREATE INDEX IF NOT EXISTS approaches_reporter ON approaches (reporter, saved);
+-- One vote for each copy of the app, approach and ship size. Voting again replaces it.
+CREATE TABLE IF NOT EXISTS approach_votes (
+  approach TEXT NOT NULL, reporter TEXT NOT NULL, size TEXT NOT NULL, good INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (approach, reporter, size)
+);
+CREATE INDEX IF NOT EXISTS approach_votes_reporter ON approach_votes (reporter, at);

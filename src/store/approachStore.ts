@@ -21,9 +21,9 @@ function load(): Approach[] {
   } catch { return [] }
 }
 
-type State = { list: Approach[]; /** The one being flown. */ active: string | null; guidance: Guidance | null }
+type State = { list: Approach[]; /** The one being flown. */ active: string | null; guidance: Guidance | null; /** Only looked at, and not in the list. */ preview: Approach | null }
 /** Landing approaches, kept on this computer. */
-export const useApproaches = create<State>(() => ({ list: load(), active: null, guidance: null }))
+export const useApproaches = create<State>(() => ({ list: load(), active: null, guidance: null, preview: null }))
 
 function persist(list: Approach[]) {
   try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { return false }
@@ -46,7 +46,8 @@ export function approachPlace(a: Approach, point: Offset = TOUCHDOWN, id = place
   }
 }
 registerPersonalLookup('pin:approach:', (id) => {
-  const a = useApproaches.getState().list.find((v) => placeIdOf(v.id) === id && v.system === system())
+  const { list, preview } = useApproaches.getState()
+  const a = [...list, ...(preview ? [preview] : [])].find((v) => placeIdOf(v.id) === id && v.system === system())
   return (a && approachPlace(a)) ?? undefined
 })
 
@@ -136,11 +137,18 @@ export function flyApproach(a: Approach) {
   guide = new ApproachGuide(a)
   flown = false
   landedAt = undefined
-  useApproaches.setState({ active: a.id, guidance: null })
+  useApproaches.setState({ active: a.id, guidance: null, preview: null })
   const nav = useNavStore.getState()
   const place = getBody(placeIdOf(a.id))
   if (place) nav.setDestinationFromPlace(place)
   nav.setHint(`Approach set · ${a.name}`)
+}
+/** Draws an approach on the map without flying it, and goes there. */
+export function previewApproach(a: Approach) {
+  useApproaches.setState({ preview: a })
+  const nav = useNavStore.getState()
+  nav.setSelectedBodyId(placeIdOf(a.id))
+  nav.requestFocus(placeIdOf(a.id), { mode: 'site' })
 }
 export function stopApproach() {
   guide = null
@@ -170,6 +178,11 @@ export function guideNow(now = Date.now()): Guidance | null {
 export const approachIsNear = () => { const g = useApproaches.getState().guidance; return !!g?.near && g.phase !== 'landed' }
 
 export function startApproaches() {
+  // Looking at something else puts a preview away.
+  const stop = useNavStore.subscribe((s, was) => {
+    const { preview } = useApproaches.getState()
+    if (preview && s.selectedBodyId !== was.selectedBodyId && s.selectedBodyId !== placeIdOf(preview.id)) useApproaches.setState({ preview: null })
+  })
   const timer = window.setInterval(() => {
     const { active, guidance } = useApproaches.getState()
     if (!active) return
@@ -179,5 +192,5 @@ export function startApproaches() {
     if (next?.phase !== 'landed' || !flown) landedAt = undefined
     else if (now - (landedAt ??= now) > 10_000) stopApproach()
   }, 200)
-  return () => window.clearInterval(timer)
+  return () => { stop(); window.clearInterval(timer) }
 }

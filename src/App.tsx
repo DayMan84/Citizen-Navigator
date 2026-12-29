@@ -19,6 +19,7 @@ import { SearchBar } from '@/components/SearchBar'
 import { TitleBar } from '@/components/TitleBar'
 import { WaypointPanel } from '@/components/WaypointPanel'
 import { ApproachPanel } from '@/components/ApproachPanel'
+import { SharedApproaches } from '@/components/SharedApproaches'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
 import { useFollowShowLocation } from '@/hooks/useFollowShowLocation'
@@ -37,6 +38,7 @@ import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
 import { startApproaches } from '@/store/approachStore'
+import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
@@ -102,6 +104,7 @@ export default function App() {
   useEffect(startOps, [])
   useEffect(startSharedMaps, [])
   useEffect(startApproaches, [])
+  useEffect(startSharedApproaches, [])
   useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -231,7 +234,7 @@ export default function App() {
             <div className="ark-float-panel ark-overlay-panel ark-display-panel">
               <div>
                 <WaypointPanel />
-                <div className="waypoint-panel"><ApproachPanel /></div>
+                <div className="waypoint-panel"><ApproachPanel /><SharedApproaches onLocate={() => setTab('search')} /></div>
               </div>
             </div>
           )}

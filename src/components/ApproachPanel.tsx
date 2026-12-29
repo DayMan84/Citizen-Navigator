@@ -7,6 +7,7 @@ import { downloadJson } from '@/nav/download'
 import { approachFromLanding, deleteApproach, flyApproach, importApproach, keepApproach, siteHere, siteOfPlace, stopApproach, useApproaches, type LandingSite } from '@/store/approachStore'
 import { useFlightLog } from '@/store/flightLog'
 import { useNavStore } from '@/store/navStore'
+import { alreadySent, isWithdrawn, shareApproach, useSharedApproaches } from '@/store/sharedApproachStore'
 import { useSystemStore } from '@/store/systemStore'
 import './markers.css'
 
@@ -38,7 +39,9 @@ function Editor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
     }
     const climb = Number(values.climb), heading = Number(values.leave)
     if (!(climb >= 10 && climb <= 20_000) || !values.leave.trim() || !(heading >= 0 && heading <= 360)) return setError('Climb to between 10 and 20000 m, on a heading from 0 to 360.')
-    const words = { ...a, name: a.name.trim(), note: a.note.trim(), missed: { climb, heading: heading % 360 } }
+    // A changed community approach is the player's own from here on, so votes stay with the one they were given for.
+    const id = useSharedApproaches.getState().taken.includes(a.id) ? crypto.randomUUID() : a.id
+    const words = { ...a, id, name: a.name.trim(), note: a.note.trim(), missed: { climb, heading: heading % 360 } }
     const plan = Object.fromEntries(FIELDS.map(([k]) => [k, Number(values[k])])) as Plan
     if (!keepApproach(straight ? straightApproach(words, plan) : words)) return setError('This approach can’t be saved. Check the free space on this computer.')
     onClose()
@@ -65,8 +68,20 @@ function Row({ a, onEdit, onNotice }: { a: Approach; onEdit: () => void; onNotic
   const active = useApproaches((s) => s.active === a.id)
   const guidance = useApproaches((s) => (s.active === a.id ? s.guidance : null))
   const [confirm, setConfirm] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const taken = useSharedApproaches((s) => s.taken.includes(a.id))
+  const withdrawn = useSharedApproaches((s) => isWithdrawn(a.id, a.system, s))
+  const canShare = useSharedApproaches((s) => s.available) && !taken
+  const mine = useSharedApproaches((s) => s.mine)
+  const ask = () => {
+    const copy = shareable(a)
+    if (typeof copy === 'string') return onNotice(copy)
+    if (alreadySent(a, mine)) return onNotice('You have already shared this one.')
+    onNotice('')
+    setAsking(true)
+  }
   const clear = a.own?.clear?.filter((n): n is number => n != null)
-  const share = () => {
+  const save = () => {
     const copy = shareable(a)
     if (typeof copy === 'string') return onNotice(copy)
     downloadJson(JSON.stringify(copy, null, 1), `approach-${a.name.replace(/[^\w-]+/g, '-').slice(0, 40)}.json`)
@@ -77,14 +92,23 @@ function Row({ a, onEdit, onNotice }: { a: Approach; onEdit: () => void; onNotic
       <span className="pin-name" style={{ color: active ? '#7dffb2' : undefined }}>{a.name}</span>
       <small>{a.placeName && a.placeName !== a.name ? `${a.placeName} · ` : ''}{a.kind === 'recorded' ? 'Recorded landing' : 'Straight approach'} · heading {a.plan.course}° · slope {a.plan.slope}° · {metresText(a.plan.length)}{a.size ? ` · up to ${SIZE_NAMES[a.size].toLowerCase()} ships` : ''}</small>
       <small>{clear?.length ? `Lowest ground clearance on your way in: ${metresText(Math.min(...clear))}` : 'Terrain not checked'}</small>
+      {withdrawn && <b>This one is no longer on the community list. It may not be safe.</b>}
       {a.note && <p>{a.note}</p>}
       {active && <small style={{ color: '#7dffb2' }}>{guidance ? adviceFor(guidance).text : 'Waiting for your position. Use /showlocation.'}</small>}
       <div className="pin-actions">
         <button className="pin-primary" onClick={() => (active ? stopApproach() : flyApproach(a))}>{active ? 'Stop' : 'Fly'}</button>
         <button onClick={onEdit}>Edit</button>
-        <button title="Saves a file you can give to other players" onClick={share}>Export</button>
+        <button title="Saves a file you can give to other players" onClick={save}>Export</button>
+        {canShare && !asking && <button title="Sends it for approval, and then everyone can fly it" onClick={ask}>Share</button>}
         <button className="pin-delete" onClick={() => (confirm ? deleteApproach(a.id) : setConfirm(true))}>{confirm ? 'Confirm delete' : 'Delete'}</button>
       </div>
+      {asking && <>
+        <small>The name, notes, ship size, landing spot and gates are sent for approval, without anything from telemetry. Your player name is not. If it is approved, everyone can fly it.</small>
+        <div className="pin-actions">
+          <button className="pin-primary" onClick={() => { setAsking(false); onNotice(shareApproach(a) ?? '') }}>Send for approval</button>
+          <button onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      </>}
     </article>
   )
 }

@@ -1,5 +1,6 @@
 import { getBody } from '@/data/stanton'
 import { isSystemId, type SystemId } from '@/data/systems'
+import { LIMITS, MAX_GATES, SIZES, type LiveApproach, type Plan, type SharedApproach, type Size } from '../../server/approaches'
 import { globalToLocalKm } from './frames'
 import { isSpot, routeOf, spotGlobal, type SavedFlight, type Spot, type Vec } from './flight'
 
@@ -20,11 +21,9 @@ export type Origin = 'fix' | 'map' | 'typed' | 'estimate'
  */
 export type Offset = { e: number; n: number; u: number }
 export type Gate = Offset & { from: Origin }
-export const SIZES = ['small', 'medium', 'large', 'capital'] as const
-export type Size = (typeof SIZES)[number]
+/** Shared with the service, so both check the same limits. */
+export { LIMITS, MAX_GATES, SIZES, type Plan, type Size }
 
-/** What the player sets for a straight approach. Speeds are in metres a second. */
-export type Plan = { course: number; slope: number; length: number; hover: number; speed: number }
 export type Approach = {
   format: typeof APPROACH_FORMAT
   version: number
@@ -57,9 +56,7 @@ export type Approach = {
   }
 }
 
-export const MAX_GATES = 12
 export const DEFAULT_PLAN: Plan = { course: 0, slope: 10, length: 6000, hover: 40, speed: 130 }
-export const LIMITS: Record<keyof Plan, [number, number]> = { course: [0, 360], slope: [1, 80], length: [500, 30_000], hover: [5, 1000], speed: [10, 500] }
 /** Over the pad, and on the way straight down. */
 const HOVER_MPS = 8
 const DOWN_MPS = 3
@@ -346,4 +343,21 @@ export function parseApproach(v: unknown): Approach {
     missed: { climb: missed.climb, heading: ((missed.heading % 360) + 360) % 360 },
     ...(own ? { own: Object.fromEntries((['ship', 'altitude', 'speeds', 'clear', 'drift'] as const).flatMap((k) => (own[k] === undefined ? [] : [[k, own[k]]]))) } : {}),
   }
+}
+
+/** What is sent to the community, under an id of its own. Gives the reason instead when it can't be shared. */
+export function toShared(a: Approach): SharedApproach | string {
+  const copy = shareable(a)
+  if (typeof copy === 'string') return copy
+  const { name, note, system, placeName = '', site, siteFrom, siteHeight, kind, plan, gates, missed, size } = copy
+  return {
+    id: crypto.randomUUID(), name, note, system, placeName, site: site as SharedApproach['site'], siteFrom: siteFrom as SharedApproach['siteFrom'], siteHeight,
+    kind, plan, gates: kind === 'straight' ? [] : (gates as SharedApproach['gates']), missed, size,
+  }
+}
+
+/** A community approach as one to fly. Throws when it is damaged. */
+export function fromShared(s: SharedApproach | LiveApproach, at = Date.now()): Approach {
+  const { placeName, gates, ...rest } = s
+  return parseApproach({ ...rest, format: APPROACH_FORMAT, version: APPROACH_VERSION, at, ...(placeName ? { placeName } : {}), gates: s.kind === 'straight' ? straightGates(s.plan) : gates })
 }

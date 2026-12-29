@@ -1,6 +1,8 @@
-# Design: approaches shared with the community
+# Approaches shared with the community
 
-Status: **a design. Nothing here is built or deployed.** It adds tables and addresses to the live service, so it needs the map owner's yes first. Until then, players can pass approaches on as files (**Routes → Landing approaches → Export**).
+Status: **built, but not live.** It adds tables and addresses to the live service, so putting it there needs the map owner's yes. Until then the app finds out that the service does not have approaches (404) and shows nothing about them. Players can still pass approaches on as files (**Routes → Landing approaches → Export**).
+
+The service part is `server/approaches.ts`, the app's part `src/store/sharedApproachStore.ts` and `src/components/SharedApproaches.tsx`. `node scripts/test-shared-approaches.mjs` tests both against a local database.
 
 ## What may be shared
 
@@ -10,7 +12,7 @@ Section 5 of the [SDK license](https://github.com/cig-oss/starcitizen-sdk/blob/m
 - places and points picked on the map,
 - what the player typed: heading, slope, length, hover height, speed, missed approach, ship size, name and notes.
 
-`shareable()` in `src/nav/approach.ts` already makes that copy and drops the rest: tracked positions, altitude, flown speeds, radar clearance, ship name and the time of day. The service checks it again and refuses an approach with an `own` part or an `estimate`. A changed app could still lie about where a point came from, which no server can see.
+`toShared()` in `src/nav/approach.ts` makes that copy and drops the rest: tracked positions, altitude, flown speeds, radar clearance, ship name and the time. `readApproach()` in the service checks it again, keeps only the fields it knows, and refuses an approach with an `own` part or an `estimate`. Numbers from a ship profile are telemetry too, so they must not get into the plan of a shared approach. A changed app could still lie about where a point came from, which no server can see.
 
 What follows from that:
 
@@ -20,21 +22,7 @@ What follows from that:
 
 ## What the service keeps
 
-```sql
-CREATE TABLE IF NOT EXISTS approaches (
-  id TEXT PRIMARY KEY, reporter TEXT NOT NULL, system TEXT NOT NULL, body TEXT, cell TEXT NOT NULL,
-  data TEXT NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL, decided INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS approaches_state ON approaches (state, system);
-CREATE INDEX IF NOT EXISTS approaches_reporter ON approaches (reporter, saved);
--- One vote for each copy of the app, approach and ship size. Voting again replaces it.
-CREATE TABLE IF NOT EXISTS approach_votes (
-  approach TEXT NOT NULL, reporter TEXT NOT NULL, size TEXT NOT NULL, good INTEGER NOT NULL, at INTEGER NOT NULL,
-  PRIMARY KEY (approach, reporter, size)
-);
-```
-
-`data` is the approach as JSON, at most 4,000 letters. An approach never changes once sent. A better one is a new one.
+The tables `approaches` and `approach_votes` are in `server/schema.sql`. `data` is the approach as JSON, and `votes` the count of its votes, so that the list reads one row for each approach. An approach never changes once sent. A better one is a new one.
 
 | Address | What it does |
 | --- | --- |
@@ -48,24 +36,30 @@ This follows `server/places.ts`: the same key, the same waiting, live and refuse
 
 ## Rating by ship size
 
-- After landing on a shared approach, the card says nothing. Under **Routes** the player sees "Did this work for a small, medium, large or capital ship?" and picks a size and yes or no.
-- For each size the list shows the share of yes votes, and the number of votes. Below three votes it says "Few votes".
+- The player picks a ship size at the top of the list, which sorts it. An approach they have flown from the list then asks whether it worked for that size, yes or no. Voting again replaces the vote.
+- For each size the list shows the share of yes votes and the number of votes. Below three votes it says "few votes".
 - Sorting uses the lower end of what the votes support (Wilson score), so that one yes does not beat nineteen out of twenty.
-- An approach with at least five votes and under 30% yes is hidden, and shown to the owner for review.
+- An approach leaves the list once it has five votes and no ship size with at least 30% yes. So a pad too small for capital ships stays for the ones that fit. The owner sees it under **Approaches to approve**, and can remove it or clear its votes.
+- Nobody can vote on an approach they shared themselves.
 
 ## Limits
 
-- 10 approaches a day for each copy of the app, at most 300 waiting, and 5,000 live ones.
+- 10 approaches a day for each copy of the app, at most 300 waiting, and 1,000 live ones in each star system.
 - 50 votes a day for each copy. Someone determined can still make new ids, as with reports.
-- The app fetches the list when the panel is opened, at most every six hours. The answer is one finished row for each star system, as with ore finds, which keeps to the free plan's limits.
+- The app fetches the list of a star system when **Routes** is opened, at most every six hours.
 
-## Order of work, once approved
+## Decided
 
-1. `server/approaches.ts` with tests against a local database. It uses `parseApproach`, which must then lose its import of map data.
-2. Create the tables, then deploy from code that contains everything already live.
-3. A **Community** list in the panel, sending and voting.
+- Every shared approach is approved by hand, because a bad one can lead a ship into a mountain.
+- A yes or no for each ship size, not stars.
 
-## Questions for the map's owner
+Both are easy to change before it goes live.
 
-1. Should every shared approach be approved by hand, as places are? This design says yes, because a bad one can lead a ship into a mountain.
-2. Is a yes or no vote for each ship size enough, or should it be stars?
+## Putting it live
+
+Only with the owner's yes, and from code that contains everything already live:
+
+1. In `server/`, create the tables: `npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql`.
+2. Deploy: `npx wrangler deploy`.
+
+Approving uses the same key as missing locations. The app's main process has to know the kind `approaches` (`electron/services/reviewKey.ts`), so the owner needs a version of the app with this in it.

@@ -5,10 +5,10 @@ import { approachPlace, useApproaches } from '@/store/approachStore'
 import { useSystemStore } from '@/store/systemStore'
 import { projectPlace } from './localView'
 
-/** The approach being flown, as a line through its gates. */
+/** The approach being looked at or flown, as a line through its gates. */
 export function ApproachPath() {
   const system = useSystemStore((s) => s.systemId)
-  const a = useApproaches((s) => s.list.find((v) => v.id === s.active))
+  const a = useApproaches((s) => s.preview ?? s.list.find((v) => v.id === s.active))
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!a) return
