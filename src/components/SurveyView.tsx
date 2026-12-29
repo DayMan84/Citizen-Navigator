@@ -11,6 +11,7 @@ import { globalToLocalKm, isSurfaceOffset, latLonOf } from '@/nav/frames'
 import { angleBetween, greatCircle, groundCircle, groundKm, onObject, surveyAt, wrapLon, type LatLon, type SurveyObject } from '@/nav/survey'
 import { useMapTools, type SurfacePick } from '@/store/mapToolsStore'
 import { editMarker, useMarkers } from '@/store/markerStore'
+import { measuredBetween } from '@/store/measuredStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePlaces } from '@/store/placeStore'
@@ -556,11 +557,11 @@ function sketch(ctx: CanvasRenderingContext2D, o: {
   text(formatDistance(nice * 1000), x + w / 2, y - 10, '#e8f6ff')
 }
 
-/** The player's place on this world, or why it can't be told. */
+/** Where the player's last /showlocation was on this world, or why it can't be told. A place from here can be submitted for everyone's map. */
 export function playerSpot(body: MapPlace): LatLon | string {
-  const fix = useNavStore.getState().player
+  const fix = measuredBetween(0)
   if (!body.rotationSpeedHours) return `The app does not know yet how ${body.name} turns, so /showlocation can't be placed on it. Use distances to orbital markers.`
-  if (!fix || fix.source === 'log' || ['APPROXIMATE', 'QUANTUM', 'LOST'].includes(fix.label ?? '')) return 'Use /showlocation in the game first.'
+  if (!fix) return 'Use /showlocation in the game first.'
   const km = globalToLocalKm([fix.x, fix.y, fix.z], body, fix.at)
   return isSurfaceOffset(km, body) ? latLonOf(km) : `You are not on ${body.name}.`
 }

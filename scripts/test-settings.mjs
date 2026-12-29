@@ -31,7 +31,7 @@ const { OverlaySettingsPanel } = mod.exports
 const groups = {
   map: ['Background &amp; orbits', 'Renderer', 'Planet surfaces', 'Optional downloads'],
   overlay: ['Overlay style', 'Rectangle', 'Circle', 'Telemetry location', 'Game mode', 'Flight card behaviour', 'Card readouts', 'Test transitions', 'Zoom by surface height', 'Zoom card to trail', 'Daylight', 'Arrival titles', 'Title exit', 'Preview title'],
-  navigation: ['Auto /showlocation', 'Player marker', 'Nav trail', 'Route drawing', 'Destination HUD'],
+  navigation: ['Send /showlocation', 'Player marker', 'Nav trail', 'Route drawing', 'Destination HUD'],
   telemetry: ['Live instruments', 'Recordings &amp; history'],
   reports: ['Show PvP and griefing heatmap', 'Warn me near reported areas and players', 'Report when another player kills me', 'Share my reports with other players', 'Show finds from other players', 'Share the finds I log'],
   hotkeys: ['Navigation and mini map'],
@@ -55,7 +55,7 @@ test('every display option is still on some settings page', () => {
     'Map background', 'Backdrop', 'Skybox image', 'Sky brightness', 'Orbit lines', 'Overview labels', 'Auto-open info panel', 'Title colour', 'Lighting', 'Night-side scan tint',
     'Surface relief', 'Clouds', 'Volumetric clouds', 'Atmospheres', 'Use 8K up close', 'Enter game mode', 'Move and resize card', 'Corner', 'Screen', 'Card size', 'Background',
     'Automatic modes', 'Animated transitions', 'Compact at stations', 'Local time &amp; sun', 'Night side on card', 'Ship model', 'Temperature', 'Air quality', 'Pressure', 'Outside air density',
-    'Armistice icon', 'System control icon', 'Climb / sink rate', 'Station view', 'Adaptive fixes', 'Minimum interval', 'Follow player', 'Top-down follow', 'Map heading', 'Sync game route',
+    'Armistice icon', 'System control icon', 'Climb / sink rate', 'Station view', 'Follow player', 'Top-down follow', 'Map heading', 'Sync game route',
     'Match my ship', 'Marker colour', 'Trail line', '/showlocation dots', 'Trail colour', 'Clear trail', 'Route colour', 'Route width', 'Frame &amp; panels', 'Always on top (framed)', 'Opacity',
     'Check for updates', 'Location titles', 'Title delay', 'HUD layout',
   ]) assert.ok(html.includes('>' + label + '<'), label)

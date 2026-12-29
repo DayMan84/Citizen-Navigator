@@ -110,11 +110,19 @@ export function CardDanger() {
 /** Squeezes a line that would run out of the box, such as one with a long player name. */
 const fit = (text: string) => (text.length > 36 ? { textLength: 266, lengthAdjust: 'spacingAndGlyphs' as const } : {})
 
+/** Breaks a longer note into lines that fit the box. */
+const wrap = (text: string) => text.split(' ').reduce<string[]>((lines, word) => {
+  const last = lines.at(-1)
+  return last !== undefined && last.length + word.length < 36 ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word]
+}, [])
+
 function CardNote({ text, good }: { text: string; good: boolean }) {
+  const lines = wrap(text), more = (lines.length - 1) * 19
+  const top = DISC.y - 114 - more / 2
   return (
     <g className="card-danger-note">
-      <rect x={DISC.x - 146} y={DISC.y - 114} width={292} height={28} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
-      <text x={DISC.x} y={DISC.y - 95} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" {...fit(text)}>{text}</text>
+      <rect x={DISC.x - 146} y={top} width={292} height={28 + more} rx={6} fill="#0a0f15" fillOpacity={0.95} stroke={good ? '#27e03a' : '#ffb02e'} strokeOpacity={0.8} />
+      {lines.map((line, i) => <text key={i} x={DISC.x} y={top + 19 + i * 19} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff" {...fit(line)}>{line}</text>)}
     </g>
   )
 }

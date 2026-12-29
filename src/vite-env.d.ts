@@ -48,9 +48,6 @@ export type ScNavApi = {
   setInteractive: (value: boolean) => Promise<boolean>
   setCardPlacing: (value: boolean) => Promise<void>
   dragCard: (drag: CardDrag) => void
-  autoChat: (on: boolean) => void
-  sendShowLocation: () => Promise<import('../electron/services/gameChat').SendResult>
-  onChatState: (cb: (state: import('../electron/services/gameChat').ChatState) => void) => () => void
   getInteractive: () => Promise<boolean>
   assertTop: () => Promise<boolean>
   setHudMode: (value: boolean) => Promise<WindowState>
@@ -65,7 +62,7 @@ export type ScNavApi = {
   onInteractive: (cb: (value: boolean) => void) => () => void
   onPosition: (cb: (pos: NavPosition) => void) => () => void
   onLogEvent: (cb: (event: LogEvent) => void) => () => void
-  onHint: (cb: (hint: { message: string }) => void) => () => void
+  onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => () => void
   promptShowLocation: () => Promise<{ ok: boolean; detail: string }>
   openExternal: (url: string) => Promise<void>
   textureStatus: () => Promise<HiResProgress>

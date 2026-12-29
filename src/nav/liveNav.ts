@@ -13,7 +13,7 @@ import type { QtRoutePlan } from '@/nav/qtRoute'
 
 type Vec3 = [number, number, number]
 
-/** How long a position stays in use without a new one. Matches the maximum adaptive interval. */
+/** How long a position stays in use without a new one. */
 export const FIX_LIFE_S = 90
 
 /** An estimate refreshes its own timestamp, never the age of the last measurement. */

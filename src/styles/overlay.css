@@ -3503,7 +3503,7 @@ button.ark-system-title:hover {
   50% { opacity: 0.45; }
 }
 .map-danger, .map-danger-note { position: absolute; top: 54px; left: 50%; z-index: 60; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; max-width: 90%; padding: 10px 18px; background: rgba(2, 12, 24, 0.94); border: 2px solid var(--line); color: var(--text); font: 500 13px/1.35 var(--font-body); text-align: center; }
-.map-danger-note { border-width: 1px; border-color: #ffb02e; }
+.map-danger-note { pointer-events: none; border-width: 1px; border-color: #ffb02e; }
 .map-danger-note[data-good="true"] { border-color: #27e03a; }
 .map-danger strong { font-size: 16px; }
 .map-danger > i { position: absolute; inset: 0; z-index: -1; pointer-events: none; }

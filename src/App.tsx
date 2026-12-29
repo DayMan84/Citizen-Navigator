@@ -22,7 +22,6 @@ import { startRouting } from '@/store/routeStore'
 import { WaypointPanel } from '@/components/WaypointPanel'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
-import { useFollowShowLocation } from '@/hooks/useFollowShowLocation'
 import { useNativeBridge } from '@/hooks/useNativeBridge'
 import { useStantonData } from '@/hooks/useStantonData'
 import { getBody } from '@/data/stanton'
@@ -102,7 +101,6 @@ export default function App() {
   useEffect(startOps, [])
   useEffect(startRouting, [])
   useEffect(startSharedMaps, [])
-  useFollowShowLocation()
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
   const focusRequest = useNavStore((s) => s.focusRequest)

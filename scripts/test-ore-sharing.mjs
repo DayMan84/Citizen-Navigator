@@ -160,7 +160,9 @@ test('a find can be cancelled, undone or cleared before it is sent', async () =>
   a.clearFinds('Quantainium')
   await settle()
   assert.equal(s.asked.filter((q) => q === 'POST /v1/ores').length, 1, 'only the first was ever sent')
-  a.useNavStore.getState().setPlayer({ ...at(), at: Date.now() - 60_000 })
+  const old = { ...at(), at: Date.now() - 60_000 }
+  a.useNavStore.getState().setPlayer({ ...at(), source: 'telemetry', label: 'QUANTUM' })
+  a.useNavStore.getState().setPlayer(old)
   await a.logOre()
   const [wait] = a.useHolds.getState().items
   assert.equal(wait.waiting, true)

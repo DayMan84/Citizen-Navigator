@@ -6,7 +6,7 @@ import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
-import { answer, onDeath, onSeen, reportHere, useDanger } from '@/store/dangerStore'
+import { answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -166,6 +166,8 @@ export function useNativeBridge() {
       }),
       window.scNav.onHint((hint) => {
         setHint(hint.message)
+        // Also on the flight card, which is all there is in game mode.
+        if (hint.warn) say(hint.message, false, 10_000)
         window.setTimeout(() => {
           const latest = useNavStore.getState().hint
           if (latest === hint.message) setHint(null)
