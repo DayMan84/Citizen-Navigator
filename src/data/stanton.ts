@@ -144,13 +144,19 @@ export function getQtMarkers() {
 }
 
 // Personal targets participate in focus and routing, never in the public QT catalog.
-let personalLookup: (id: string) => MapPlace | undefined = () => undefined
-export function registerPersonalLookup(lookup: typeof personalLookup) {
-  personalLookup = lookup
+type Lookup = (id: string) => MapPlace | undefined
+const personalLookups = new Map<string, Lookup>()
+/** Finds places whose id starts with `prefix`, which itself starts with `pin:`. The longest prefix wins. */
+export function registerPersonalLookup(prefix: string, lookup: Lookup) {
+  personalLookups.set(prefix, lookup)
+}
+function personalPlace(id: string) {
+  const prefix = [...personalLookups.keys()].filter((p) => id.startsWith(p)).sort((a, b) => b.length - a.length)[0]
+  return prefix === undefined ? undefined : personalLookups.get(prefix)!(id)
 }
 
 export function getBody(id: string) {
-  return id.startsWith("pin:") ? personalLookup(id) : byId.get(id)
+  return id.startsWith("pin:") ? personalPlace(id) : byId.get(id)
 }
 
 export function findPlace(query: string): MapPlace[] {

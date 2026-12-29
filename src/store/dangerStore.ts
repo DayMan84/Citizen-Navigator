@@ -97,7 +97,8 @@ function update(patch: Partial<Pick<State, 'own' | 'kills' | 'shared'>>, now = D
 }
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined
-function say(text: string, good = false, ms = NOTE_MS) {
+/** One line on the flight card and the map for a moment. */
+export function say(text: string, good = false, ms = NOTE_MS) {
   clearTimeout(noteTimer)
   useDanger.setState({ note: { text, good } })
   noteTimer = setTimeout(() => useDanger.setState({ note: null }), ms)
