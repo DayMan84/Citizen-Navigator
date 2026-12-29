@@ -16,6 +16,7 @@
 - **Themes:** the overlay in the game takes the colours and panel shapes of your ship's maker. There are 17 manufacturers and 21 ships with a look of their own. Choose **Match my ship**, one fixed theme or the standard look under **Settings → Overlay → Theme**.
 - **Separate pieces:** a third overlay style that splits the flight card into its map and three panels, so you can spread them over the free parts of a dash. Drag and resize each one, or turn it off.
 - **Ship setups:** give a ship its own place, style and theme. The overlay moves there by itself when you take the seat, and back when you change ships or get up.
+- **Force feedback test:** under **Settings → Telemetry → Recordings & history**, to find out whether the game's force feedback can tell pitch and roll. The app shows neither.
 - **Tabs in a small window:** they now take a second row when there is no room for all of them.
 
 **Fixed**

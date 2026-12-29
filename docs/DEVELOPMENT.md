@@ -317,6 +317,7 @@ Use **Settings → Telemetry → Recordings & history → Flight recorder** to s
 - **Events:** ship, place, takeoff, landing, jump start and end, and gaps in the telemetry.
 - **Live:** `src/store/flightLog.ts` always writes the flight in progress to memory: a sample every quarter second low down or while speed or heading change, every second otherwise, and every ten seconds when parked or out of the ship. A flight ends on death or another reset, on a change of star system (`after` then names the flight before) or after five minutes of silence. `onFlightEnd` is called with it. Nothing is stored until `keepFlight()`, which writes to IndexedDB, database `sc-nav-flights` (`src/store/flightDb.ts`).
 - `labFlight()` in `src/nav/flightLab.ts` turns a Flight Lab recording into a saved flight. The recording itself stays as it was, because it keeps whole frames for testing the tracker.
+- **Force feedback** (`src/nav/feedbackTest.ts`) is recorded at full rate in its own test, because saved flights keep too few samples. The [SDK guide](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/) lists it as "Not filled yet". Its values have no sign. Don't show a pitch or roll from it unless a real flight proves that it works.
 - Raise `FLIGHT_VERSION` only for a change that older copies would read wrongly. New optional fields don't need it.
 
 Run **node --test scripts/test-saved-flights.mjs** for the tests.

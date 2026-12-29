@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { PanelTrim } from '@/components/PanelTrim'
 import { ZoneIcons, useZone } from '@/components/ZoneMarks'
 import { FlightCard, type CardData } from '@/components/GameCard'
@@ -18,16 +18,18 @@ type Cell = { key: string; label: string; value: string; unit?: string; colour?:
 const UNIT = 1000
 
 /** A few readouts on a panel of any shape. They line up in whichever rows and columns leave the text largest. */
-export function DashPanel({ cells, piece, theme, fill }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number }) {
+export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 64 by 40, and the readouts make room for it. */ icons?: ReactNode }) {
   const W = piece.width * UNIT, H = piece.height * UNIT
   const cut = Math.min(12, H * 0.2)
-  const columns = columnsFor(cells.length, W, H)
+  const aside = icons ? Math.min(W * 0.26, H * 1.1) : 0
+  const columns = columnsFor(cells.length, W - aside, H)
   const rows = Math.ceil(cells.length / columns)
-  const w = W / columns, h = H / rows
+  const w = (W - aside) / columns, h = H / rows
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="dash-panel" aria-hidden>
       <path d={themedPath(theme.shape, { x: 0, y: 0, width: W, height: H, cut })} fill={theme.plate} fillOpacity={fill} stroke={theme.edge} strokeOpacity={0.6} strokeWidth={1.3} />
       <PanelTrim theme={theme} width={W} height={H} cut={cut} />
+      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside * 0.625} viewBox="-60 -20 64 40">{icons}</svg>}
       {cells.map((c, i) => {
         const x = (i % columns) * w, y = Math.floor(i / columns) * h
         const pad = Math.min(14, w * 0.09)
@@ -94,8 +96,7 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
     <div className={`dash ${motion ? '' : 'still'}`} role="status" aria-label="Flight card">
       {pieces.map((id) => (
         <div key={`${ship?.key}-${id}`} className={`dash-piece ${id === 'map' && mapAway ? 'away' : ''}`} style={lies(layout[id])}>
-          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} />}
-          {id === 'main2' && (mapAway || !layout.map.on) && <svg className="dash-zone" viewBox="-60 -20 64 40" aria-hidden><ZoneIcons zone={zone} /></svg>}
+          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} icons={id === 'main2' && (mapAway || !layout.map.on) && (zone.law || zone.armistice !== undefined) ? <ZoneIcons zone={zone} /> : undefined} />}
         </div>
       ))}
       {placing && <DashPlacer key={ship?.key} layout={layout} lies={lies} aspect={aspect} onDraft={setDraft} />}

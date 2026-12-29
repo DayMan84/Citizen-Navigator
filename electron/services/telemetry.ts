@@ -55,6 +55,11 @@ export class Message {
 /** The game reports a missing altitude as the largest float instead of leaving it out. */
 function reading(n?: number) { return n != null && Math.abs(n) < 1e30 ? n : undefined }
 
+/** Force feedback for pitch, roll and yaw, or sideways, forward and up. Each from 0 to 1, without a direction. */
+function axes(m?: Message) {
+  return [1, 2, 3].map((id) => { const a = m?.sub(id); return { resistance: a?.num(1) ?? 0, damping: a?.num(2) ?? 0 } })
+}
+
 function place(m: Message) { return { id: m.str(1), name: m.str(2) } }
 
 export function decodeFrame(bytes: Buffer) {
@@ -62,6 +67,7 @@ export function decodeFrame(bytes: Buffer) {
   const header = frame.sub(1)
   if (!header) throw Error('Missing telemetry header')
   const actorFrame = frame.sub(6)
+  const force = frame.sub(7)
   const actor = actorFrame?.sub(2)
   const air = actorFrame?.sub(3)
   // Health, heart rate and intoxication stay in the game.
@@ -97,6 +103,8 @@ export function decodeFrame(bytes: Buffer) {
     modeReady: ship?.sub(12) && !!ship.sub(12)!.num(2),
     /** Thrusters on the warning panel: 1 fine, 2 off, 3 and 4 minor fault, 5 and 6 major fault. */
     thrusterLamp: ship?.sub(7)?.num(3),
+    /** For testing only. The SDK says "Not filled yet", so it is normally left out. */
+    feedback: force && { angular: axes(force.sub(2)), linear: axes(force.sub(3)) },
     // Absolute zero is how the game says there is no atmosphere to measure.
     air: air && {
       temperature: air.num(1) > -273 ? air.num(1) : undefined, radiation: air.num(2),
