@@ -1,3 +1,4 @@
+import { CardSlot } from '@/components/CardSlot'
 import { useEffect, useMemo, useState } from 'react'
 import { PanelSection } from '@/components/PanelSection'
 import { formatDistance } from '@/data/stanton'
@@ -149,10 +150,11 @@ export function MapReroute() {
 const fit = (text: string) => (text.length > 36 ? { textLength: 266, lengthAdjust: 'spacingAndGlyphs' as const } : {})
 
 /** The same on the flight card, where clicks go to the game, so it names the shortcuts. */
-export function CardReroute({ yes, no }: { yes?: string; no?: string }) {
+export function CardReroute({ yes, no, small }: { yes?: string; no?: string; /** While an approach is on the card. */ small?: boolean }) {
   const offer = useRoutes((s) => s.offer)
   if (!offer) return null
   const keys = (offer.route ? [yes && `${yes} takes it`, no && `${no} no`] : [no && `${no} closes this`]).filter(Boolean).join(' · ')
+  if (small) return <CardSlot key={offer.at} className="card-danger" at="bottom" colour={DANGER.yellow} title={offer.title.toUpperCase()} lines={[...offer.lines.slice(0, 2), ...(keys ? [keys] : [])]} />
   const height = 40 + offer.lines.length * 19 + (keys ? 19 : 0)
   const top = DISC.y - 34 - height
   return (

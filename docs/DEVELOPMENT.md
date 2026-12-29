@@ -296,6 +296,21 @@ Use **Settings → Telemetry → Recordings & history → Flight recorder** to s
 
 Run **node --test scripts/test-saved-flights.mjs** for the tests.
 
+### Landing approaches
+
+- `src/nav/approach.ts` has the format, straight approaches, and `approachFromFlight`, which turns the last landing of a saved flight into gates. `src/nav/approachGuide.ts` follows a ship down one. `src/store/approachStore.ts` keeps them in `localStorage` (`sc-nav-approaches-v1`).
+- Gates are metres east, north and up from the touchdown, along the curve of the ground. In open space they are on the axes of the map, and there is no compass heading.
+- `own` holds everything from telemetry: altitude at the touchdown, speeds, clearance and ship. `shareable` drops it, along with every estimated gate. Keep it that way: see [sharing approaches](COMMUNITY_APPROACHES.md), which is built but not live yet.
+- Saving a landing needs one /showlocation while parked. The way in is bent to end there, which takes out most of the drift near the pad.
+- Height comes from the game's altitude when the landing was recorded, which does not drift. For a point clicked on the globe the height of the ground is unknown, so the radar height is used.
+- The gates on the card are drawn with the horizon level and the ship's heading in the middle. Telemetry has no pitch or roll, so it is not the view from the cockpit.
+- Clearance is the lowest radar height measured along that stretch on the player's own recorded landing. Straight approaches always say that the terrain is unknown.
+- **To my position** uses the last /showlocation while the ship has hardly moved since, so the spot counts as measured. A place from telemetry has `siteFrom: 'estimate'`: it can't be shared, and `fromTelemetry` keeps it out of reports.
+- The slow-down cue, danger warnings and the offer of a safer route use small boxes (`CardSlot.tsx`) while an approach is on the card, so that they never cover its advice. The card also stays open at stations then.
+- Provisional, not checked in the game: how wide the needles are (5% of the distance left to the side, 3% in height), the speeds of a straight approach, and when to go around.
+
+Run **node --test scripts/test-approaches.mjs** for the tests.
+
 ### Ship handling
 
 `src/nav/shipProfile.ts` learns from live telemetry how each ship flies, and `src/store/shipStore.ts` keeps it in `localStorage` under `sc-nav-ships-v1`. Profiles are telemetry, so they must never be sent to other players or to the service (section 5 of the SDK license).

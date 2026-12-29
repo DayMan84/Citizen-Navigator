@@ -154,6 +154,18 @@ Search for any place to see its details and set a route.
 
 Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
 
+### Landing approaches
+
+An approach leads you down to a landing spot through a row of gates on the flight card, like an instrument landing. You find them under **Routes → Landing approaches**.
+
+- **Save a landing you flew:** land with telemetry connected, run `/showlocation` while still parked in the ship, and press **Save my last landing**. Run it once on the way in too if you want to share the approach.
+- **Set one up:** select a place on the map, or stand where you want to land, and choose the heading, glide slope, length, hover height and speed.
+- **Fly it:** press **Fly** and go to game mode. The card leads you to the first gate, then shows how far you are to the side and above or below the path, the heading and speed to fly, and the distance to touchdown. Over the pad it changes to a view from above.
+- **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
+- **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
+
+The app has no terrain heights. It says **TERRAIN UNKNOWN**, unless you are on a landing of your own, where it shows the clearance your ship measured. Keep looking outside. When the card says **POSITION ROUGH**, run `/showlocation`.
+
 With a destination set, **Routes → Route planner** compares ways to get there before you leave, with the time, quantum fuel and reported risk of each. Pick what matters to you:
 
 | Preference | What it does |

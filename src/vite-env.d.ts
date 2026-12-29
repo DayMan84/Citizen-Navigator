@@ -40,7 +40,7 @@ export type ScNavApi = {
   onLive?: (cb: (event: import('../electron/services/live').LiveEvent) => void) => () => void
   /** Whether this PC holds the key for approving players' places. */
   canReview: () => Promise<boolean>
-  review: (step: import('../server/places').Review | import('../server/maps').MapReview, of?: 'places' | 'maps') => Promise<{ status: number; body: unknown }>
+  review: (step: import('../server/places').Review | import('../server/maps').MapReview | import('../server/approaches').ApproachReview, of?: 'places' | 'maps' | 'approaches') => Promise<{ status: number; body: unknown }>
   getSettings: () => Promise<OverlaySettings>
   setSettings: (
     partial: SettingsPatch,

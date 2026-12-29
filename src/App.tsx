@@ -20,6 +20,8 @@ import { TitleBar } from '@/components/TitleBar'
 import { MapReroute } from '@/components/RoutePlanner'
 import { startRouting } from '@/store/routeStore'
 import { WaypointPanel } from '@/components/WaypointPanel'
+import { ApproachPanel } from '@/components/ApproachPanel'
+import { SharedApproaches } from '@/components/SharedApproaches'
 import { useTelemetryBridge } from '@/hooks/useTelemetry'
 import { useArrivalTitles } from '@/hooks/useArrivalTitles'
 import { useNativeBridge } from '@/hooks/useNativeBridge'
@@ -36,6 +38,8 @@ import { startSharedOres } from '@/store/sharedOreStore'
 import { startDanger } from '@/store/dangerStore'
 import { startPlaces } from '@/store/placeStore'
 import { startSharedMaps } from '@/store/sharedMaps'
+import { startApproaches } from '@/store/approachStore'
+import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { startJournal } from '@/store/journalStore'
 import { FogLegend, JournalPanel } from '@/components/Journal'
 import { PlaceEditor } from '@/components/MissingPlaces'
@@ -107,6 +111,8 @@ export default function App() {
   useEffect(startRouting, [])
   useEffect(startLive, [])
   useEffect(startSharedMaps, [])
+  useEffect(startApproaches, [])
+  useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -238,7 +244,10 @@ export default function App() {
           )}
           {chrome && tab === 'routes' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <WaypointPanel />
+              <div>
+                <WaypointPanel />
+                <div className="waypoint-panel"><ApproachPanel /><SharedApproaches onLocate={() => setTab('search')} /></div>
+              </div>
             </div>
           )}
           {chrome && tab === 'ops' && (

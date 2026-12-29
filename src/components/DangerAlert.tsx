@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CardReroute } from '@/components/RoutePlanner'
+import { CardSlot } from '@/components/CardSlot'
 import { DANGER, record } from '@/nav/danger'
 import { DISC } from '@/nav/globeView'
 import { answer, nameAttacker, skipName, undoReport, useDanger } from '@/store/dangerStore'
@@ -79,20 +80,32 @@ function MapHold({ item }: { item: Hold }) {
   )
 }
 
+/** Moves a short note from the top of the card to just over the approach's side needle. */
+export const LOW = 'translate(0 170)'
+
 /** Warning on the flight card, in the card's own units. It flashes briefly, then stays still while it asks. */
-export function CardDanger() {
+export function CardDanger({ small }: { /** While an approach is on the card, whose advice has to stay in sight. */ small?: boolean }) {
   const shown = useDangerAlert()
   const note = useDanger((s) => s.note)
   const keys = useAnswerKeys()
   const held = useCancellable()
   const rerouting = useRoutes((s) => Boolean(s.offer))
-  if (held && (!held.waiting || !shown)) return <CardHold item={held} cancelKey={keys.no} />
-  if (!shown && rerouting) return <CardReroute {...keys} />
-  if (!shown) return note && <CardNote {...note} />
+  if (held && (!held.waiting || !shown)) return <g transform={small ? LOW : undefined}><CardHold item={held} cancelKey={keys.no} /></g>
+  if (!shown && rerouting) return <CardReroute {...keys} small={small} />
+  if (!shown) return note && <g transform={small ? LOW : undefined}><CardNote {...note} /></g>
   const { key, colour, title, lines, ask } = shown
   const rows = [...lines, ...(ask ? ['Still there?'] : [])]
   const answers = [keys.yes && `${keys.yes} yes`, keys.no && `${keys.no} no`].filter(Boolean).join(' · ')
   const height = 44 + rows.length * 19 + (ask && answers ? 19 : 0)
+  if (small) {
+    return (
+      <g key={key}>
+        <circle className="danger-flash" cx={DISC.x} cy={DISC.y} r={DISC.r} fill={colour} />
+        <circle cx={DISC.x} cy={DISC.y} r={163} fill="none" stroke={colour} strokeWidth={7} />
+        <CardSlot className="card-danger" at="bottom" colour={colour} title={title.toUpperCase()} lines={[...rows.slice(0, 1), ...(ask && answers ? [`Still there? ${answers}`] : [])]} />
+      </g>
+    )
+  }
   // Clear of the middle, where the player is looking for the way out.
   const top = DISC.y - 34 - height
   return (

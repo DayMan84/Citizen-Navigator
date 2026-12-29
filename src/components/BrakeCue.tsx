@@ -3,11 +3,14 @@ import { DISC } from '@/nav/globeView'
 import { currentWorld } from '@/nav/telemetry'
 import { Closing, brakeCue, shipId, type Cue, type Level } from '@/nav/shipProfile'
 import { useTelemetry } from '@/hooks/useTelemetry'
+import { CardSlot } from '@/components/CardSlot'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useRoutes } from '@/store/routeStore'
 import { useShips } from '@/store/shipStore'
 
 const TITLES: Record<Cue['stage'], string> = { soon: 'SLOW DOWN SOON', now: 'BEGIN DECELERATION', late: 'MAY NOT STOP IN TIME' }
+/** Beside an approach, which has its own advice. */
+const SHORT: Record<Cue['stage'], string> = { soon: 'SLOW DOWN SOON', now: 'SLOW DOWN', late: 'MAY NOT STOP' }
 const COLOURS: Record<Cue['stage'], string> = { soon: '#8aeaff', now: '#ffb02e', late: '#ff5a4f' }
 export const LEVELS: Record<Level, string> = { good: 'Good estimate', fair: 'Fair estimate', rough: 'Rough estimate' }
 
@@ -19,7 +22,7 @@ export function about(m: number) {
 }
 
 /** Tells the player when to start slowing down for the destination or the ground, once this ship's braking is known. */
-export function BrakeCue({ id, metres, now }: { id?: string; metres: number | null; now: number }) {
+export function BrakeCue({ id, metres, now, small }: { id?: string; metres: number | null; now: number; /** While an approach is on the card. */ small?: boolean }) {
   const on = useOverlayStore((s) => s.brakeCue)
   const frame = useTelemetry((s) => s.frame)
   const confidence = useTelemetry((s) => s.confidence)
@@ -32,13 +35,14 @@ export function BrakeCue({ id, metres, now }: { id?: string; metres: number | nu
   if (!on || !frame) return null
   const placed = confidence === 'FIXED' || confidence === 'TRACKING' || confidence === 'ESTIMATED'
   const cue = brakeCue(profile, frame, currentWorld(frame)?.id, placed && metres != null ? { metres, closing: speed, drift: drift ?? 0 } : null)
-  return cue && <BrakeCueView cue={cue} low={low} />
+  return cue && <BrakeCueView cue={cue} low={low} small={small} />
 }
 
-export function BrakeCueView({ cue: { stage, stop, away, ground }, low = false }: { cue: Cue; /** Below the middle of the card instead of above it. */ low?: boolean }) {
+export function BrakeCueView({ cue: { stage, stop, away, ground }, low = false, small }: { cue: Cue; /** Below the middle of the card instead of above it. */ low?: boolean; small?: boolean }) {
   const colour = COLOURS[stage]
   // A range, so that a thin profile can't pass for a calculation.
   const range = [about(stop.metres), about(stop.most)]
+  if (small) return <CardSlot className="card-brake" at="top" colour={colour} title={`${SHORT[stage]} · ${range[0] === range[1] ? `≈ ${range[0]}` : range.join('–')}`} />
   return (
     <g className="card-brake" textAnchor="middle" transform={low ? 'translate(0 148)' : undefined}>
       <rect x={DISC.x - 128} y={DISC.y - 114} width={256} height={62} rx={6} fill="#0a0f15" fillOpacity={0.92} stroke={colour} strokeWidth={1.6} />

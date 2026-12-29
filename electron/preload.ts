@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('scNav', {
     return () => { ipcRenderer.removeListener('live:event', handler) }
   },
   canReview: (): Promise<boolean> => ipcRenderer.invoke('review:can'),
-  review: (step: unknown, of: 'places' | 'maps' = 'places'): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step, of),
+  review: (step: unknown, of: 'places' | 'maps' | 'approaches' = 'places'): Promise<{ status: number; body: unknown }> => ipcRenderer.invoke('review:step', step, of),
   getSettings: (): Promise<OverlaySettings> => ipcRenderer.invoke('settings:get'),
   setSettings: (partial: SettingsPatch): Promise<OverlaySettings> =>
     ipcRenderer.invoke('settings:set', partial),

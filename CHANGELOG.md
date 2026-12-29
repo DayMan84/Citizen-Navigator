@@ -3,6 +3,7 @@
 ## Not released yet
 
 - **Operations:** plan a group operation with roles, survey sectors, rally points, hazards and an area, and hand it out as a file.
+- **Landing approaches:** make or record an approach to a landing place, and follow its gates, glide slope and go-around on the flight card. Flights can be saved and played back. Both stay on your PC.
 - **Route planner:** compare ways to your destination by time, fuel and reported risk before you leave. Pick from fastest, efficient, cautious, daylight, explorer, mining, stealth or your own mix.
 - **Safer way round:** when danger is reported on the route you are flying, the app offers a way round it.
 - **Discovery journal:** the app keeps a record of the worlds and places you visit, first arrivals, distance, highest and lowest ground, longest flight, sunrises and sunsets, and places the map does not have yet. It stays on your PC and survives game wipes. Switch it off, back it up or delete it in the new **Journal** tab.
