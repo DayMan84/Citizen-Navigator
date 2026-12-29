@@ -19,8 +19,9 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Finds ores** with a [heat map of what players found](#ore-finds).
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
-- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been.
-- **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations) and [painted ground](#survey-mode).
+- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
+- **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
+- **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
 ## Get started
 
@@ -53,7 +54,7 @@ The app then reconnects by itself each time it starts.
 
 ## Features
 
-[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
@@ -121,7 +122,17 @@ The disc is a small map of the world below you. The dotted line leads to your de
 
 ![The circular flight card in a cockpit](docs/images/circle-card.jpg)
 
-The circle shows the same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose **Rectangle** or **Circle** under **Settings → Overlay → Overlay style**.
+The circle shows the same information in a ring that fits a round cockpit display. At stations and cities it opens into a thin line. Choose the style under **Settings → Overlay → Overlay style**.
+
+### Separate pieces, themes and ship setups
+
+![The overlay's pieces in six ships, over a drawn cockpit](docs/images/ship-layouts.jpg)
+
+The third style, **Separate pieces**, splits the card into its map, two pairs of readouts and a panel for the ship and the air. Choose **Arrange pieces** to drag each one to a free part of the dash, resize it at a corner or turn it off. The starting arrangements are estimates and have not been tried in the game yet. The picture shows made-up flights.
+
+The overlay takes the colours of the ship you fly. Under **Settings → Overlay → Theme** you can choose a manufacturer or ship yourself, or go back to the standard look. Warnings and your destination keep their colours in every theme.
+
+**A place for each ship:** open **Move and resize card** or **Arrange pieces** while you fly, and choose whether the new place is for that ship only or for every ship. The overlay then moves by itself when you change ships. Under **Ship setups** you can do the same without flying, and give a ship its own style and theme. This needs game telemetry, and stays on your computer.
 
 ### Quantum travel
 
@@ -341,6 +352,20 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
 
+### Field guide
+
+The journal records where you have been. The **Field guide** tab is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
+
+- **Write an entry:** press **New entry**, or right-click the ground or a place on the map and choose **Describe in my field guide**. The app fills in the date, the game build and where you are, as far as it knows them. You can change all of it.
+- **Add photos:** choose, drop or paste up to 24 screenshots for each entry. The app keeps its own copies, so you can move or delete the originals.
+- **Give it a position:** use your last `/showlocation`, a place, or a point you pick on the map. Each entry says where its position came from.
+- **Keep its history:** press **Seen again** or **No longer there** when you come back. After a new version of the game, the entry says that you have not checked it there yet.
+- **Find it again:** search everything you wrote, show one category, open an entry from its marker on the map, or set a route to it.
+- **See what is left:** each world shows its empty chapters and the places from your journal that you have not described.
+- **Backup** saves one file with all entries and photos. Restoring adds to your guide and keeps the newer version of an entry that is in both.
+
+The field guide stays on your computer and is never sent. It has been tried with made-up entries, not in the game yet.
+
 ### Flight recording and replay
 
 ![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
@@ -361,6 +386,20 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 
 Green diamonds are positions the game gave you through `/showlocation`. The dashed line between them is worked out from the instruments, and the picture says how far out it may be. Where the recording paused, for example because the game or the app was closed, the timeline and graphs are hatched and say for how long. Playback skips most of a pause. Quantum travel is purple in the graphs, because speed and height mean little there. The game sends no pitch or roll, so the ship's tilt is worked out from its path. The ground shows little detail up close, so a grid shows how fast you move over it.
 
+### Photo planner
+
+![The photo planner on Daymar: the light on the globe, the view with the sun behind a mountain, and the time slider](docs/images/photo-planner.jpg)
+
+Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photo plans → New plan**.
+
+- **Time slider:** drag it, or press play, and watch the light move over the globe. Golden and blue hour are colored.
+- **Where to stand:** choose a subject, and the app finds places with the sun behind it, beside it or behind you. Give its height to time the sun at the top.
+- **View from the camera:** shows the sun, the planets and moons, and your subject. Drag it to turn. Directions and sizes are true, but colors are not.
+- **In the sky:** when planets and moons rise and set, and when they or the sun line up with your view.
+- **Save plan** keeps the place, the direction and when to be there. The list shows when the light returns next. Plans stay on your computer.
+
+The planner lists what is not certain. It has no terrain heights, so hills can hide the sun sooner than it says. On the map the worlds turn but don't move around their star, so the same sky returns every turn. For Nyx I it can't give clock times, and for Nyx II, Nyx III, Delamar and Fuego it predicts nothing, because their rotation is not known. The times have not been checked in the game yet.
+
 ## Adding to the map
 
 ### Markers
@@ -374,6 +413,30 @@ Found a place that is not on the map? Stand there, send `/showlocation`, and cho
 The place is checked before anyone else sees it. Once it is approved, it appears on everyone's map, usually within six hours. The same list shows whether yours is waiting, on the map or not added. You can send 10 places a day.
 
 On a world where the app does not know yet how it turns, such as Nyx I, a place you measured with `/showlocation` has to wait until it does.
+
+### Caves and interiors
+
+![A made-up cave with two levels, its breadcrumbs and the way back](docs/images/cave.jpg)
+
+The map ends at a cave's entrance. Under **Caves** you can draw the inside yourself: passages, tunnels, crawlspaces, climbs and shafts on as many levels as you need, with entrances, exits, intersections and hazards. You can also right-click a cave or building on the map and choose **Map the inside**. These maps stay on your computer.
+
+- **Breadcrumbs:** in the game, press `Ctrl+Alt+B` at each spot you want to remember, and `Ctrl+Alt+V` each time you go back one. The next breadcrumb after that starts a new branch. The app only knows where you are from these presses, so it can't follow you by itself.
+- **Way back:** the steps to the nearest way out, with the distances, turns and hazards you recorded. Mark a drop as **One way only** and it never leads you back up it. The route diagram shows every branch.
+- **Measurements:** give a passage a distance, a direction and how far it goes up or down. You can also enter the direction as a turn, such as 3 o'clock, from the way you came in.
+- **Sketches and photos:** draw walls and water by hand, put a sketch or screenshot under the map to draw over, and add photos to a point. Set a picture's size from two spots you know the distance between.
+- **Side view** shows the shafts and how deep each point is.
+
+Every point shows how sure it is, by its shape as well as its color:
+
+| Mark | Meaning |
+| --- | --- |
+| **Confirmed**, green diamond | You used `/showlocation` there, or it is an entrance the map has a position for |
+| **Measured**, blue, solid line | Worked out from the distances and directions you entered, with a guess of how far off it may be |
+| **Sketched**, yellow, dashed line | Drawn by hand, only roughly right |
+
+A point only becomes measured when an unbroken chain of measurements leads to it. If you measured a way round that does not meet, the app says by how much. Two confirmed points show where north is on your map.
+
+**Save as a file to share** gives other players your map with its confirmed positions, but never the spot you are at. Your pictures are left out unless you choose to add them.
 
 ### Survey mode
 
@@ -451,6 +514,8 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+G` | Report griefing where you are |
 | `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Answer whether an attack is still going on |
 | `Ctrl+Alt+N` | Cancel the report or ore find you just made |
+| `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
+| `Ctrl+Alt+V` | Go back one breadcrumb |
 
 Change them under **Settings → Hotkeys**.
 

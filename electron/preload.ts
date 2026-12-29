@@ -10,7 +10,7 @@ export type NavPosition = ParsedPosition & { source: 'clipboard' | 'log' }
 
 export type OverlayCommand = 'toggle-chrome' | 'toggle-background' | 'toggle-follow'
   | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset' | 'log-ore' | 'next-ore'
-  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet'
+  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet' | 'cave-crumb' | 'cave-back'
 
 export type CardDrag = { phase: 'start' | 'move' | 'end'; grip: Grip; dx: number; dy: number }
 
@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('scNav', {
   setInteractive: (value: boolean): Promise<boolean> =>
     ipcRenderer.invoke('overlay:set-interactive', value),
   setCardPlacing: (value: boolean): Promise<void> => ipcRenderer.invoke('overlay:set-card-placing', value),
+  fitCard: (fit: unknown) => ipcRenderer.send('overlay:fit-card', fit),
+  setCardOnly: (only: boolean) => ipcRenderer.send('overlay:card-only', only),
+  forgetShip: (ship: string) => ipcRenderer.send('overlay:forget-ship', ship),
   dragCard: (drag: CardDrag) => ipcRenderer.send('overlay:drag-card', drag),
   getInteractive: (): Promise<boolean> => ipcRenderer.invoke('overlay:get-interactive'),
   assertTop: (): Promise<boolean> => ipcRenderer.invoke('overlay:assert-top'),

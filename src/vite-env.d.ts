@@ -50,6 +50,12 @@ export type ScNavApi = {
   onCommand: (cb: (command: OverlayCommand) => void) => () => void
   setInteractive: (value: boolean) => Promise<boolean>
   setCardPlacing: (value: boolean) => Promise<void>
+  /** Shape and place of the flight card for the ship being flown. In game mode the card moves there at once. */
+  fitCard?: (fit: import('../electron/main').CardFit) => void
+  /** While placing: whether the place is for this ship only. */
+  setCardOnly?: (only: boolean) => void
+  /** Drops the card's own place in this ship. */
+  forgetShip?: (ship: string) => void
   dragCard: (drag: CardDrag) => void
   getInteractive: () => Promise<boolean>
   assertTop: () => Promise<boolean>

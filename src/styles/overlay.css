@@ -195,6 +195,10 @@ body,
   transform: translateX(-50%);
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: 96%;
   cursor: default;
 }
 
@@ -211,6 +215,27 @@ body,
 .card-placer-bar button:hover {
   background: #0e4454;
 }
+
+/* The flight card as separate pieces over the cockpit. */
+.dash { position: absolute; inset: 0; font-family: 'Saira', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+.dash-piece { position: absolute; }
+.dash-piece > .dash-panel { position: absolute; inset: 0; }
+.dash-panel { width: 100%; height: 100%; }
+.dash-zone { position: absolute; right: 2%; top: 4%; height: 34%; }
+.dash:not(.still) .dash-piece { animation: card-open 520ms cubic-bezier(.2,.75,.25,1); transition: opacity 400ms ease; }
+.dash-piece.away { opacity: 0; }
+.dash-placer { position: absolute; inset: 0; pointer-events: auto; user-select: none; background: rgba(0, 8, 16, 0.25); }
+.dash-grab { position: absolute; cursor: move; touch-action: none; border: 1px dashed var(--accent); }
+.dash-grab > span { position: absolute; left: 0; bottom: 100%; padding: 2px 6px; background: #06222b; color: #fff; font: 600 12px/1.2 var(--font-body); white-space: nowrap; }
+.dash-bar { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; padding: 14px 18px; background: rgba(2, 12, 24, 0.94); border: 1px solid var(--accent); color: var(--text); font: 500 14px/1.3 var(--font-body); }
+.dash-bar p { margin: 0; }
+.dash-bar > div, .scope-pick { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.dash-bar button, .scope-pick button { border: 1px solid var(--line); border-radius: 3px; background: #06222b; color: #fff; font: 600 13px/1 var(--font-body); padding: 7px 12px; cursor: pointer; }
+.dash-bar button:hover:enabled, .scope-pick button:hover { background: #0e4454; }
+.dash-bar button[aria-pressed="true"], .scope-pick button[aria-pressed="true"] { border-color: var(--accent); background: #0e4454; }
+.dash-bar button[aria-pressed="false"], .scope-pick button[aria-pressed="false"] { opacity: 0.65; }
+.dash-bar button:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .dash .dash-piece { animation: none; transition: none; } }
 
 @keyframes game-card-hint {
   85% {
@@ -542,7 +567,6 @@ body,
   align-items: end;
   gap: 12px;
   min-height: 64px;
-  max-height: 78px;
   padding: 4px 12px 8px;
   background: linear-gradient(180deg, rgba(6, 24, 42, 0.92), rgba(2, 10, 20, 0.97));
   border-top: 1px solid var(--line);
@@ -613,8 +637,10 @@ body,
   min-width: 0;
 }
 
+/* A second row in a small window, so that no tab falls off the side. */
 .ark-tabs {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 2px;
 }
@@ -636,6 +662,7 @@ body,
   transform: var(--unslant);
   font: 600 10px/1 var(--font-display);
   letter-spacing: 0.12em;
+  white-space: nowrap;
 }
 
 .ark-tab::after {
@@ -3456,7 +3483,7 @@ button.ark-system-title:hover {
 /* The fold sets these itself on every step. */
 .game-card.round[data-folding] :is(.game-card-disc, .card-disc-overlay) { transition: none; }
 
-.style-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.style-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .style-pick label {
   display: flex;
   flex-direction: column;
@@ -3474,6 +3501,14 @@ button.ark-system-title:hover {
 .style-pick span { display: flex; align-items: center; gap: 8px; }
 .style-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .style-pick small { font-weight: 500; opacity: 0.7; }
+
+.theme-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 6px 0; color: var(--text); font: 500 13px/1.3 var(--font-body); }
+.theme-row select, .ship-setup select { width: 100%; min-width: 0; padding: 6px 8px; background: #0a1826; border: 1px solid var(--line); color: var(--text); font: 500 13px/1.2 var(--font-body); }
+.theme-sample { display: block; width: 100%; max-height: 74px; margin: 8px 0; }
+.ship-setup { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line-dim); color: var(--text); font: 500 13px/1.3 var(--font-body); }
+.ship-setup > header { display: flex; justify-content: space-between; gap: 8px; }
+.ship-setup > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ship-setup > footer { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .update-prompt {
   width: min(460px, calc(100vw - 24px));

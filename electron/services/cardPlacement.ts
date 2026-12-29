@@ -3,8 +3,12 @@ export type Rect = { x: number; y: number; width: number; height: number }
 export type Grip = 'move' | 'tl' | 'tr' | 'bl' | 'br'
 /** Side of the card the extra readouts sit on. */
 export type Strip = 'off' | 'top' | 'bottom' | 'left' | 'right'
-/** The card with its readouts beside it, or the round one with them in a ring. */
-export type Shape = 'card' | 'ring'
+/** The card with its readouts beside it, the round one with them in a ring, or separate pieces over the cockpit. */
+export type Shape = 'card' | 'ring' | 'dash'
+/** Part of a screen, in screen heights, with x from the middle of the screen. */
+export type Area = { x: number; y: number; width: number; height: number }
+/** Where the card goes in one ship. */
+export type Spot = { place: { x: number; y: number }; width: number }
 /** What the card's box is made of: the card with its strip, or the ring alone. */
 export type Frame = Strip | 'ring'
 export type CardSettings = {
@@ -16,6 +20,10 @@ export type CardSettings = {
   place: { x: number; y: number } | null
   strip: Strip
   shape: Shape
+  /** Box round the separate pieces. */
+  area?: Area | null
+  /** Places chosen for one ship, by ship key. They go before `place` and `width`. */
+  ships?: Record<string, Spot>
 }
 
 /** The card's own layout units, and the strip beside it with a small gap. */
@@ -74,6 +82,25 @@ function keepInside(rect: Rect, area: Rect): Rect {
     x: Math.round(clamp(rect.x, area.x, area.x + area.width - rect.width)),
     y: Math.round(clamp(rect.y, area.y, area.y + area.height - rect.height)),
   }
+}
+
+/** Card settings with the place chosen for this ship, if there is one. */
+export function forShip(card: CardSettings, ship: string | null): CardSettings {
+  const spot = ship && card.ships && Object.hasOwn(card.ships, ship) ? card.ships[ship] : null
+  return spot ? { ...card, place: spot.place, width: spot.width } : card
+}
+
+/** Saves a place for one ship, or for every ship without its own. The latter drops this ship's own place. */
+export function withSpot(card: CardSettings, ship: string | null, only: boolean, spot: Spot): CardSettings {
+  const { [ship ?? '']: _, ...others } = card.ships ?? {}
+  return ship && only ? { ...card, ships: { ...others, [ship]: spot } } : { ...card, ...spot, ships: others }
+}
+
+/** The window for separate pieces that lie in this part of the screen. */
+export function dashRect(screen: Rect, box: Area): Rect {
+  const h = screen.height
+  const x = Math.floor(screen.x + screen.width / 2 + box.x * h), y = Math.floor(screen.y + box.y * h)
+  return keepInside({ x, y, width: Math.min(Math.ceil(box.width * h), screen.width), height: Math.min(Math.ceil(box.height * h), h) }, screen)
 }
 
 export function cardRect(area: Rect, card: CardSettings): Rect {

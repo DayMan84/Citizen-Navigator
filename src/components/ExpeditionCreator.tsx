@@ -4,7 +4,7 @@ import { Twice, pointOf } from '@/components/ExpeditionsPanel'
 import { getBody } from '@/data/stanton'
 import { MOST, canCheck, hideIn, isWhole, leadsOn, newGoal, problems, type Adventure, type Ending, type Goal, type Place, type Stage } from '@/nav/adventure'
 import { label, type NewObjective } from '@/nav/expedition'
-import { shrink } from '@/nav/photo'
+import { shrink } from '@/nav/shrinkPhoto'
 import {
   addEnding, addPhoto, addStage, change, changeEnding, changePhoto, changeStage, deleteAdventure, exportAdventure, moveStage, openAdventure, pick, placeFrom, placeFromFix, putPlace, removeEnding, removeStage, useAdventures,
 } from '@/store/adventureStore'

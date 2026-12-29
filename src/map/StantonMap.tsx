@@ -158,6 +158,7 @@ function useLocationHosts() {
 import { estimateMotion, extrapolate, remainingTargets } from '@/nav/liveNav'
 import { inDetailRange, overviewPlanetAt, showLocationName, thinPlaces } from './detailRange'
 import { PersonalPins, surfacePick } from './PersonalPins'
+import { GuidePins } from './GuidePins'
 import { ApproachPath } from './ApproachPath'
 import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
@@ -619,18 +620,21 @@ function BodyLabel({
   return (
     <Billboard follow>
       <group ref={group}>
-        <Text
-          fontSize={LABEL_BASE}
-          color={color ?? labelColor}
-          anchorX="left"
-          anchorY="middle"
-          outlineWidth={LABEL_BASE * 0.045}
-          outlineColor="#000000"
-          depthOffset={-2}
-          raycast={() => undefined}
-        >
-          {text}
-        </Text>
+        {/* The font comes from the internet. Without it only this name is missing, not the whole map. */}
+        <Suspense fallback={null}>
+          <Text
+            fontSize={LABEL_BASE}
+            color={color ?? labelColor}
+            anchorX="left"
+            anchorY="middle"
+            outlineWidth={LABEL_BASE * 0.045}
+            outlineColor="#000000"
+            depthOffset={-2}
+            raycast={() => undefined}
+          >
+            {text}
+          </Text>
+        </Suspense>
       </group>
     </Billboard>
   )
@@ -2759,6 +2763,7 @@ function SceneContent() {
       <PlayerTrail />
       <PlayerMarker />
       {ready && <PersonalPins />}
+      {ready && <GuidePins />}
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
       {ready && <OperationMarks />}

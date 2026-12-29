@@ -5,6 +5,7 @@ import { formatDistance, getBody } from '@/data/stanton'
 import { currentGlobalPosition } from '@/nav/frames'
 import { ExpeditionItems } from '@/components/ExpeditionItems'
 import { OperationItems } from '@/components/OperationItems'
+import { canMapInside, mapInside } from '@/store/caveStore'
 import { submitSurface } from '@/store/placeStore'
 import { SERVICE } from '@/store/dangerStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
@@ -13,6 +14,8 @@ import { useNavStore } from '@/store/navStore'
 import { useDiscovered } from '@/map/known'
 import { markDiscovered } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
+import { spotOfPlace, spotOfSurface, useGuide, writeAbout } from '@/store/guideStore'
+import { hostOf, planHere } from '@/photo/photoStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 
 /** Right-click menu for any map object: route start/destination, bookmarks, measuring, focus. */
@@ -53,8 +56,10 @@ export function MapContextMenu() {
 
   const place = menu ? getBody(menu.placeId) : undefined
   const found = useDiscovered(place)
+  const wanted = useGuide((s) => s.picking)
   if (!menu || !place) return null
   const nav = useNavStore.getState()
+  const spot = wanted && (menu.surface ? spotOfSurface(menu.surface) : spotOfPlace(place))
   const marked = bookmarks.some((b) => b.placeId === place.id)
 
   const run = (fn: () => void) => () => {
@@ -72,6 +77,12 @@ export function MapContextMenu() {
   return (
     <div ref={box} className="map-ctx" onContextMenu={(e) => e.preventDefault()}>
       <div className="map-ctx-title">{place.name}</div>
+      {wanted && spot && (
+        <button type="button" className="map-ctx-jump" onClick={run(() => { wanted(spot); useGuide.setState({ picking: null }) })}>
+          Use this spot
+          <small className="map-ctx-note">for the entry in your field guide</small>
+        </button>
+      )}
       <ExpeditionItems place={place} surface={menu.surface} run={run} />
       {menu.surface && (
         <button
@@ -98,10 +109,25 @@ export function MapContextMenu() {
           Add marker at {place.name}
         </button>
       )}
+      {place.kind !== 'star' && !wanted && !place.id.startsWith('pin:') && (
+        <button type="button" title="Writes down what you found, with photos if you like. It stays on this computer." onClick={run(() => writeAbout(place, menu.surface))}>
+          Describe in my field guide
+        </button>
+      )}
+      {(menu.surface || hostOf(place)) && (
+        <button type="button" title="Golden hour, sunsets and worlds in the sky, seen from here" onClick={() => planHere(place, menu.surface)}>
+          Plan a photo here
+        </button>
+      )}
       <OperationItems place={place} surface={menu.surface} open={adding} onOpen={setAdding} run={run} />
       {menu.surface && SERVICE && (
         <button type="button" title="Sends this spot in for approval, so that it can be added to everyone's map." onClick={run(() => submitSurface(menu.surface!))}>
           Submit a missing location here
+        </button>
+      )}
+      {canMapInside(place) && (
+        <button type="button" title="Opens your own map of the inside, or starts one." onClick={run(() => mapInside(place))}>
+          Map the inside
         </button>
       )}
       {isSystemId(place.linkSystem) && (

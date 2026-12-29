@@ -211,6 +211,14 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - Search → set destination or **+ Leg** for multi-leg routes (reorder / remove)
 - **QT marker hints** (amber dashed path): intermediate hops + closest QT for final approach
 
+### Themes, separate pieces and ship setups
+
+- `src/nav/themes.ts` has every theme as plain data, the ship a frame belongs to (`flownShip`) and the panel outlines. Status colours and the destination's cyan are left out on purpose. `scripts/test-themes.mjs` checks the contrast of each theme. Only Drake's colours come from a cockpit picture
+- The key of a ship is its game code without paint and reward editions, because these share a cockpit. The code's exact form in telemetry has not been checked in the game, so the display name is the fallback
+- `src/nav/dash.ts` places the pieces. Units are screen heights, with x from the middle of the screen, so a layout holds on an ultrawide. The arrangements in `LAYOUTS` are estimates
+- `src/store/cockpitStore.ts` follows the ship and tells Electron (`overlay:fit-card`) the shape and whose place to use. The place of the rectangle and circle in each ship is in `settings.json` under `gameCard.ships`, and pieces, styles and themes are in local storage. A gap in telemetry changes nothing, and leaving the seat takes effect after three seconds
+- The window covers the box round the pieces, and the whole screen only while they are being arranged
+
 ### Navigating overlapping objects
 
 From the system overview, double-click a cluster over a planet to frame that planet and its moons. Once zoomed in, double-click a moon, station or surface location to focus it directly. Single-click and right-click still act on the object under the pointer.
@@ -354,6 +362,32 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - Community ground in the fog comes from the shared survey maps, never from other players' journals.
 - The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
 
+### Caves and interiors
+
+`src/nav/cave.ts` is the model without any state: points, links, the solver, breadcrumbs, the way back, the diagram and the file format. `src/store/caveStore.ts` holds the maps, undo and the shortcuts, `src/store/caveDb.ts` keeps them in IndexedDB `sc-nav-caves`, and `src/components/CaveView.tsx`, `CavePanel.tsx` and `CaveWay.tsx` are the workspace.
+
+- **Only `/showlocation` (`measuredBetween`) or the map's own data confirms a point.** Telemetry must not get in, because cave maps can be saved to files that players share. The way in is `toFix` and `confirmPlace`.
+- A point is *measured* only when a chain of links with a distance and a direction leads to it from the first point or a confirmed one. A straight shaft needs no direction. Everything else is *sketched*, also when it is drawn neatly.
+- Where measured ways round do not meet, the error is spread by least squares and also reported. The error shown for a measured point is a rule of thumb, 10% of the distance from the nearest start, and not a measurement.
+- Map axes are x to the right, y to the top and z up, in metres. `north` is the direction of north on the map, known with a compass or from two confirmed points.
+- Files leave out `here`, the point the player is at, and any picture the player did not choose. `parseFile` checks everything, since files come from strangers.
+
+Run **node --test scripts/test-caves.mjs** for the tests.
+
+### Field guide
+
+`src/nav/guide.ts` has the entries, chapters, search and checks, `src/store/guideStore.ts` saves them, `src/components/FieldGuide.tsx` shows them, and `src/map/GuidePins.tsx` draws them on the map.
+
+- **It never leaves the PC.** A position or an air reading in an entry can come from telemetry. Its marker then has a `source` that `fromTelemetry` knows, which keeps it out of reports and operations. Keep that when changing `markOf`.
+- An entry belongs to one world, or to open space. Its `sightings` are the history, oldest first, and the first one is the discovery. Each has its own date, build, position and conditions.
+- `spot.by` says where a position came from. `here()` gives none when the app would have to guess.
+- The game build comes from `FileVersion` in Game.log. `standing` compares only the first two numbers, so a small update does not ask the player to check everything again.
+- The data is in IndexedDB `sc-nav-guide`: entries, pictures up to 3840 px and small ones of 480 px, all JPEG. An entry and its pictures are written together, so neither is ever without the other.
+- An entry that is being written is only in memory. It outlives the panel but not the app.
+- A backup (`src/nav/guideFile.ts`) is JSON line by line, because one string can't hold a guide with many pictures.
+
+Run **node --test scripts/test-field-guide.mjs** for the tests.
+
 ### Flight replay
 
 `src/replay/` plays saved flights. It stores nothing: flights come from `flightDb.ts` (kept by the journal or by hand), `currentFlight()` or a file. Open one from anywhere with `openReplay(flight, 'recap')`.
@@ -370,6 +404,20 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - `demo.ts` makes the demonstration flight. It is labelled as made up wherever its name shows.
 
 Run **node --test scripts/test-replay.mjs** for the tests.
+
+### Photo planner
+
+`src/nav/photo.ts` works out the light and the sky (no React, tested). `src/photo/` has the view, the globe, the drawing of the sky and the saved plans. Open it with `planHere(place, surface)` or `openPlan(plan)`.
+
+- **One turn is all there is.** Worlds keep their places on our maps and only turn. So everything seen from one spot repeats after one turn, and `again()` gives the next time. If the map data ever gets orbits, `alignments()` and `again()` must change.
+- Sunrise and sunset use the same horizon as `sunAt()`, so they agree with the info panel. Golden hour is the sun from -4° to 6° above the visible horizon, and blue hour from -6° to -4°.
+- `turning(body)` returns null without a known rotation. `timed: false` means the pace is known but not the angle (Nyx I): then show lengths and local time, never a clock time.
+- `gapsOf()` lists what is missing for a world. Add to it when a prediction gains a new assumption.
+- No terrain heights exist, so the horizon is level. The player gives the subject's height.
+- Suggested places and names go through `useShown()`, so explorer mode does not give away undiscovered ones.
+- Plans are in local storage (`sc-nav-photo-plans-v1`) and are never sent.
+
+Run **node --test scripts/test-photo.mjs** for the tests.
 
 ### Experimental decoupled flight
 

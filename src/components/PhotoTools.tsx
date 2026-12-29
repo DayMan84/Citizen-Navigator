@@ -89,7 +89,7 @@ function Align({ photo, radiusKm, places }: { photo: Photo; radiusKm: number; pl
             {sorted.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <ol className="photo-marks">
+        <ol className="photo-landmarks">
           {photo.landmarks.map((l, i) => {
             const k = done.findIndex((d) => d.id === l.id), wrong = checked?.suspect != null && checked.suspect === k
             return (

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
@@ -7,6 +8,7 @@ import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
 import { answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
+import { useGuide } from '@/store/guideStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -77,7 +79,10 @@ export function useNativeBridge() {
           return
         }
         if (event.type === 'killed') return void onDeath(event.killer, event.at)
-        if (event.type === 'patch') return useOreFinds.setState({ patch: event.patch })
+        if (event.type === 'patch') {
+          useGuide.setState({ build: event.build })
+          return useOreFinds.setState({ patch: event.patch })
+        }
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)
@@ -148,6 +153,8 @@ export function useNativeBridge() {
         else if (command === 'next-ore') void nextOre()
         else if (command === 'report-pvp') void reportHere('pvp')
         else if (command === 'report-griefing') void reportHere('griefing')
+        else if (command === 'cave-crumb') crumbKey('drop')
+        else if (command === 'cave-back') crumbKey('back')
         else if (command === 'area-active') {
           if (!(offerShows() && answerOffer(true))) void answer(true)
         }

@@ -9,6 +9,11 @@ import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
 import { ApproachView } from '@/components/ApproachView'
 import { useApproaches } from '@/store/approachStore'
+import { DashCard } from '@/components/DashCard'
+import { PanelTrim } from '@/components/PanelTrim'
+import { MAP } from '@/nav/dash'
+import { themedPath, type Theme } from '@/nav/themes'
+import { useDress } from '@/store/cockpitStore'
 import { Band } from '@/components/Band'
 import { VideoLink, VideoStatic } from '@/components/VideoStatic'
 import { BrakeCue } from '@/components/BrakeCue'
@@ -21,7 +26,7 @@ import { useMiniZoom } from '@/hooks/useMiniZoom'
 import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
-import { cardMove, lerp, nearEdge, panelPath, type FoldPose } from '@/nav/cardFold'
+import { cardMove, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
 import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
 import { useMappedOre, useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
@@ -417,10 +422,10 @@ function OreNote({ small }: { small?: boolean }) {
 }
 
 /** Dividers of the folded panel, which come in as it settles: between the readouts, and where it meets the strip. */
-function FoldLines({ pose, side }: { pose: FoldPose; side: Strip }) {
+function FoldLines({ pose, side, theme }: { pose: FoldPose; side: Strip; theme: Theme }) {
   const shown = side === 'off' ? Math.max(0, pose.small * 5 - 4) : pose.merged
   if (!shown) return null
-  const line = (key: string, x1: number, y1: number, x2: number, y2: number) => <line key={key} x1={x1} x2={x2} y1={y1} y2={y2} stroke="#aab4bd" strokeOpacity={0.4 * shown} />
+  const line = (key: string, x1: number, y1: number, x2: number, y2: number) => <line key={key} x1={x1} x2={x2} y1={y1} y2={y2} stroke={theme.line} strokeOpacity={0.4 * shown} />
   const { panel, cells } = pose
   const half = cells[0].width / 2
   const beside = side === 'left' || side === 'right'
@@ -437,7 +442,10 @@ function FoldLines({ pose, side }: { pose: FoldPose; side: Strip }) {
 
 /** Compact in-flight card shown in game mode. It never takes mouse input: clicks go to the game. */
 export function GameCard({ hotkey, placing = false }: { hotkey: string; /** Being moved or resized, which needs the whole card. */ placing?: boolean }) {
-  return <FlightCard card={useCard()} hotkey={hotkey} placing={placing} />
+  const card = useCard()
+  const { style } = useDress()
+  if (style === 'dash') return <DashCard card={card} hotkey={hotkey} placing={placing} />
+  return <FlightCard card={card} hotkey={hotkey} placing={placing} />
 }
 
 export type CardData = ReturnType<typeof useCard>
@@ -539,8 +547,10 @@ function useCardScene(next: CardData, showStation: boolean, enabled: boolean) {
 }
 
 /** A supplied fold state runs the renderer in preview mode, independent of live navigation. */
-export function FlightCard({ card: incoming, hotkey = '', placing = false, demo }: {
+export function FlightCard({ card: incoming, hotkey = '', placing = false, demo, piece = false }: {
   card: CardData
+  /** Only the map, as one of the separate pieces. */
+  piece?: boolean
   hotkey?: string
   placing?: boolean
   demo?: { folded: boolean; replay?: number }
@@ -555,8 +565,11 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const showStation = useOverlayStore((s) => s.showStation)
   const line = useTrail((s) => s.line)
   const fixes = useTrail((s) => s.fixes)
-  const side = useOverlayStore(stripSide)
-  const ring = useOverlayStore((s) => s.cardStyle) === 'ring'
+  const strip = useOverlayStore(stripSide)
+  const side = piece ? 'off' : strip
+  const dress = useDress()
+  const ring = !piece && dress.style === 'ring'
+  const theme = dress.theme
   const motion = useOverlayStore((s) => s.cardMotion) || preview
   const hub = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
@@ -564,7 +577,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const landing = useApproaches((s) => Boolean(s.guidance?.near && s.guidance.phase !== 'landed'))
   const danger = useDangerAlert()
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (hub && compact && !placing && !danger && !landing), motion, ring ? 1.6 : 1)
+  const fold = useFold(demo?.folded ?? (!piece && hub && compact && !placing && !danger && !landing), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const space = card.trip?.travelling ? null : card.space
   const sun = showSun && !station && !space && !card.trip?.travelling ? card.sun : null
@@ -575,6 +588,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   const pose = ringed
     ? { ...cardMove(0, 'off', edge), disc: ringed.video && lerp(0.55, 1, ringed.video), marks: ringed.marks }
     : cardMove(fold, side, edge)
+  const plate = piece ? { ...pose.panel, width: MAP.width } : pose.panel
   const icon = useMarkerIcon()
   const zone = useZone(preview)
   const guidance = useApproaches((s) => s.guidance)
@@ -591,7 +605,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
   }, [replay, reduced])
   const layout = ringed
     ? { width: placing ? RING.size : RING.line, height: RING.size, card: { x: ringed.centre.x - DISC.x, y: ringed.centre.y - DISC.y } }
-    : cardLayout(side)
+    : piece ? { ...MAP, card: { x: 0, y: 0 } } : cardLayout(side)
   const box = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
     left: `${(x / layout.width) * 100}%`, top: `${(y / layout.height) * 100}%`,
     width: `${(width / layout.width) * 100}%`, height: `${(height / layout.height) * 100}%`,
@@ -692,13 +706,14 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
 
   return (
     <div ref={root} data-folding={fold > 0 || undefined} data-exiting={exiting} data-arriving={arriving || undefined} className={`game-card ${ring ? 'round' : ''} ${motion ? '' : 'still'}`} role="status" aria-label="Flight card" style={{ aspectRatio: `${layout.width} / ${layout.height}`, transform: pose.slide ? `translateY(${pose.slide * 100}%)` : undefined }}>
-      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} />}
+      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} theme={theme} />}
       <div className="game-card-part" style={box({ ...layout.card, ...CARD })}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="game-card-back" aria-hidden>
         {ringed
-          ? video > 0 && <circle className="card-plate" cx={DISC.x} cy={DISC.y} r={207.5} fill="#080c11" fillOpacity={fill * video} />
-          : <path className="card-panel" d={panelPath(pose.panel)} fill="#080c11" fillOpacity={fill * (1 - pose.merged)} stroke="#8d98a3" strokeOpacity={0.55 * (1 - pose.merged)} strokeWidth={1.4} />}
-        {pose.merged > 0 && <path className="card-whole" d={panelPath(pose.whole)} fill="#080c11" fillOpacity={fill * pose.merged} stroke="#8d98a3" strokeOpacity={0.55 * pose.merged} strokeWidth={1.4} />}
+          ? video > 0 && <circle className="card-plate" cx={DISC.x} cy={DISC.y} r={207.5} fill={theme.plate} fillOpacity={fill * video} />
+          : <path className="card-panel" d={themedPath(theme.shape, plate)} fill={theme.plate} fillOpacity={fill * (1 - pose.merged)} stroke={theme.edge} strokeOpacity={0.55 * (1 - pose.merged)} strokeWidth={1.4} />}
+        {pose.merged > 0 && <path className="card-whole" d={themedPath(theme.shape, pose.whole)} fill={theme.plate} fillOpacity={fill * pose.merged} stroke={theme.edge} strokeOpacity={0.55 * pose.merged} strokeWidth={1.4} />}
+        {!ringed && <PanelTrim theme={theme} {...(pose.merged > 0.5 ? pose.whole : plate)} opacity={pose.merged > 0.5 ? pose.merged : 1 - pose.merged} />}
         {pose.disc > 0 && <circle cx={DISC.x} cy={DISC.y} r={DISC.r * pose.disc} fill="#04080d" fillOpacity={Math.min(1, video * 5)} />}
       </svg>
       {/* Keep the renderer warm during quantum travel for the return to a world. */}
@@ -768,7 +783,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           textAnchor="middle" fontSize={12} fontWeight={600} letterSpacing={0.7} fill={dot}>
           {card.position.text}
         </text>}
-        <text key={card.mode ?? ''} className="card-swap card-mode" x={ring ? -26 : 42} y={ring ? -43 : 30} fontSize={card.mode ? 18 : 20} fontWeight={600} letterSpacing={0.8} fill="#fff">{card.mode ? MODE_LABELS[card.mode] : 'SC NAV'}</text>
+        <text key={card.mode ?? ''} className="card-swap card-mode" x={ring ? -26 : 42} y={ring ? -43 : 30} fontSize={card.mode ? 18 : 20} fontWeight={600} letterSpacing={0.8} fill={theme.value}>{card.mode ? MODE_LABELS[card.mode] : 'SC NAV'}</text>
 
         </g>}
         {pose.disc > 0 && <g className="card-disc-overlay" opacity={fold ? pose.marks : undefined}>
@@ -842,9 +857,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         )}
 
         </g>}
-        {!ring && pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke="#aab4bd" strokeOpacity={0.4 * pose.marks} />}
-        {!ring && <FoldLines pose={pose} side={side} />}
-        {!ring && card.rows.map(({ title, value, unit = '', colour }, i) => {
+        {!ring && !piece && pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke={theme.line} strokeOpacity={0.4 * pose.marks} />}
+        {!ring && !piece && <FoldLines pose={pose} side={side} theme={theme} />}
+        {!ring && !piece && card.rows.map(({ title, value, unit = '', colour }, i) => {
           const cell = pose.cells[i]
           const goalRow = title === 'DISTANCE'
           const length = value.length + unit.length + (goalRow && card.about ? 2 : 0)
@@ -854,9 +869,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
           return (
             <g key={i} transform={`translate(${cell.x} ${cell.y})`}>
               <g className="card-swap" style={{ animationDelay: `${i * 70}ms` }}>
-                {i > 0 && pose.marks > 0 && <line x1={-74} x2={74} y1={-53.5} y2={-53.5} stroke="#aab4bd" strokeOpacity={0.45 * pose.marks} />}
-                <text x={left} y={lerp(-20, -7, pose.small)} fontSize={lerp(19, 11.5, pose.small)} fontWeight={500} letterSpacing={0.6} fill="#a3adb6">{title}</text>
-                <text x={left} y={lerp(16, 15, pose.small)} fontSize={size} fontWeight={600} fill={colour ?? (goalRow ? '#2ff3f0' : '#fff')}>
+                {i > 0 && pose.marks > 0 && <line x1={-74} x2={74} y1={-53.5} y2={-53.5} stroke={theme.line} strokeOpacity={0.45 * pose.marks} />}
+                <text x={left} y={lerp(-20, -7, pose.small)} fontSize={lerp(19, 11.5, pose.small)} fontWeight={500} letterSpacing={0.6} fill={theme.label}>{title}</text>
+                <text x={left} y={lerp(16, 15, pose.small)} fontSize={size} fontWeight={600} fill={colour ?? (goalRow ? '#2ff3f0' : theme.value)}>
                   {goalRow && card.about ? '≈ ' : ''}{value}
                   {unit && <tspan dx={lerp(7, 4, pose.small)} fontSize={goalRow ? size : size * 0.76} fontWeight={goalRow ? 600 : 500}>{unit}</tspan>}
                 </text>
@@ -877,7 +892,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo 
         )}
       </svg>
       </div>
-      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(side).strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} /></div>}
+      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(side).strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} theme={theme} /></div>}
     </div>
   )
 }

@@ -1,0 +1,39 @@
+@import './survey.css';
+.cave { position:absolute; inset:0; z-index:22; background:#050b12; -webkit-app-region:no-drag }
+.cave-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; user-select:none; cursor:grab }
+.cave-canvas:active { cursor:grabbing }
+.cave-canvas.tool-passage,.cave-canvas.tool-draw,.cave-canvas.tool-erase,.cave-canvas.tool-scale { cursor:crosshair }
+.survey-panel.cave-panel { width:290px; bottom:auto }
+.survey-panel.cave-way { left:auto; right:12px; width:290px; max-height:calc(100% - 110px) }
+.cave-panel textarea { width:100%; padding:6px 7px; background:#020e17; color:#f1fbff; border:1px solid #37657d; font:inherit; resize:vertical; user-select:text }
+.cave-tools { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.cave-panel .survey-row > span { flex:1 1 0; overflow-wrap:anywhere }
+.cave-panel .survey-row > .cave-name { flex:1 1 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left }
+.cave-details { display:grid; gap:8px; padding-top:8px }
+.cave-sure { display:grid; gap:6px; padding:7px 9px; border-left:3px solid }
+.cave-warning { padding:7px 9px; border-left:3px solid #ff9d7a; color:#ffd0bd }
+.cave-hazards { display:flex; flex-wrap:wrap; gap:4px; padding-top:7px }
+.cave-hazards button[aria-pressed=true] { background:#5a2413; border-color:#ff9d7a; color:#ffe2d6 }
+.survey-panel .cave-danger { color:#ff9d7a }
+.cave-photos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+.cave-photos:empty { display:none }
+.cave-photos figure { margin:0; min-width:0 }
+.cave-photos figure.large { grid-column:1/-1 }
+.cave-photos figure > button { padding:0; width:100% }
+.cave-photos canvas { display:block; width:100% }
+.cave-photos figcaption { display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:11px; overflow-wrap:anywhere }
+.cave-photos figcaption button { padding:2px 5px }
+.cave-steps { margin:0; padding-left:22px; display:grid; gap:4px }
+.cave-steps button { width:100%; text-align:left }
+.cave-steps small { display:block }
+.survey-panel .cave-steps b { font-size:13px }
+.cave-diagram { display:flex; overflow-x:auto }
+.cave-diagram svg { flex:none }
+.cave-diagram ul { flex:1; min-width:120px; margin:0; padding:0; list-style:none }
+.survey-panel .cave-diagram button { width:100%; height:24px; padding:0 6px; border-color:transparent; background:none; text-align:left; white-space:nowrap }
+.survey-panel .cave-diagram button[aria-pressed=true] { border-color:currentColor; background:#154764 }
+.survey-panel .cave-diagram b { font-size:13px }
+.cave-way-tab { position:absolute; top:12px; right:12px; padding:8px 12px; border:1px solid var(--line); background:rgba(4,18,30,.94); color:#bcecff; font:500 13px/1 var(--font-body); cursor:pointer }
+.cave-legend { position:absolute; left:50%; top:12px; transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; gap:4px 16px; max-width:calc(100% - 640px); padding:7px 12px; background:rgba(2,12,24,.86); border:1px solid var(--line-dim); color:#cfe6f2; font:500 13px/1.2 var(--font-body); pointer-events:none }
+.cave-legend span { display:flex; align-items:center; gap:6px; white-space:nowrap }
+@media (max-width:900px) { .survey-panel.cave-panel,.survey-panel.cave-way { width:240px } .cave-legend { top:auto; bottom:60px; max-width:none } }

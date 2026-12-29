@@ -36,6 +36,8 @@ export type OverlaySettings = {
     reportGriefing: string
     areaActive: string
     areaQuiet: string
+    caveCrumb: string
+    caveBack: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -49,7 +51,7 @@ export type SettingsPatch = Partial<Omit<OverlaySettings, 'gameCard'>> & { gameC
 const DEFAULTS: OverlaySettings = {
   bounds: null,
   hudBounds: null,
-  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card' },
+  gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card', area: null, ships: {} },
   alwaysOnTop: false,
   gameLogPath: '',
   hotkeys: {
@@ -68,6 +70,8 @@ const DEFAULTS: OverlaySettings = {
     reportGriefing: 'CommandOrControl+Alt+G',
     areaActive: 'CommandOrControl+Alt+Y',
     areaQuiet: 'CommandOrControl+Alt+N',
+    caveCrumb: 'CommandOrControl+Alt+B',
+    caveBack: 'CommandOrControl+Alt+V',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

@@ -1,11 +1,32 @@
 # Changes
 
-## Next release
+## Not released yet
 
 **New**
 
 - **Trace your own screenshots in survey mode:** import a picture, match three or more landmarks with the map, and the app lays it over the ground and says how exact that is. Pictures stay on your PC.
 - **Trace coastlines, lakes, mountains and biome areas** as outlines, which become part of your map.
+- **Maps of caves and interiors:** draw passages, shafts, levels and hazards under **Caves**, from your own measurements, sketches and photos.
+- **Breadcrumbs:** press `Ctrl+Alt+B` as you walk through a cave and `Ctrl+Alt+V` when you go back one. The app draws every branch and lists the steps to the way out.
+- **Confirmed, measured or sketched:** each point shows whether its position came from `/showlocation`, from your measurements or from a drawing.
+- **Field guide:** a new tab to describe what you find on every world, from rocks and plants to weather, wrecks and views. Entries hold photos, date, game build, coordinates, classification, environmental notes and a history of every time you came back. They show on the map, can be searched, and stay on your computer.
+- **Expeditions:** a new tab to write adventures with stages, clues, photos, choices and endings, and hand them out as files. Players open one stage after the other, and hidden places stay hidden until they get there. **The Lost Surveyor** on Daymar is an example to try.
+- **Goals:** the journal's own lists of objectives have this name now, so they are not mixed up with expeditions.
+- **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
+- **Themes:** the overlay in the game takes the colours and panel shapes of your ship's maker. There are 17 manufacturers and 21 ships with a look of their own. Choose **Match my ship**, one fixed theme or the standard look under **Settings → Overlay → Theme**.
+- **Separate pieces:** a third overlay style that splits the flight card into its map and three panels, so you can spread them over the free parts of a dash. Drag and resize each one, or turn it off.
+- **Ship setups:** give a ship its own place, style and theme. The overlay moves there by itself when you take the seat, and back when you change ships or get up.
+- **Tabs in a small window:** they now take a second row when there is no room for all of them.
+
+**Fixed**
+
+- The map no longer turns black without internet after you choose a moon. Only the name on the map is missing then.
+
+**Good to know**
+
+- The cave maps have not been tried in the game yet.
+- The starting arrangements of the separate pieces are estimates, so expect to move them. They have not been tried in the game yet.
+- With telemetry on, the overlay now matches your ship from the start. Choose **Standard** to keep the old look.
 
 ## 0.6.0 (2026-12-29)
 

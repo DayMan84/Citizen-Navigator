@@ -12,6 +12,8 @@ export type NavHudPlacement = 'top' | 'bottom' | 'side' | 'panel'
 export type FollowHeading = 'free' | 'north' | 'player' | 'waypoint'
 
 
+export type CardStyle = 'card' | 'ring' | 'dash'
+
 export type OverlayDisplay = {
   /** ARK title bar, footer tabs, frame border and corner brackets. */
   showChrome: boolean
@@ -31,8 +33,10 @@ export type OverlayDisplay = {
   opacity: number
   /** How solid the background of the in-game card is. Its text stays fully opaque. */
   gameCardOpacity: number
-  /** The rectangular flight card, or the round one with its readouts in a ring. */
-  cardStyle: 'card' | 'ring'
+  /** The rectangular flight card, the round one with its readouts in a ring, or separate pieces over the cockpit. A ship can have its own. */
+  cardStyle: CardStyle
+  /** Look of the overlay in the game: 'auto' matches the ship, otherwise a theme's id. */
+  theme: string
   renderStyle: RenderStyle
   /** Tint used by the outline / wireframe / color styles. */
   styleColor: string
@@ -151,6 +155,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   opacity: 1,
   gameCardOpacity: 0.86,
   cardStyle: 'card',
+  theme: 'auto',
   renderStyle: 'textured',
   styleColor: '#3dd6ff',
   routeColor: '#39ff9c',

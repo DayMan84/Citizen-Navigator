@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CARD_MIN, cardRect, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
+import { CARD_MIN, cardRect, dashRect, forShip, withSpot, type Area, type CardSettings, type Shape, type Strip, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
 import { ClipboardWatcher } from './services/clipboardWatcher'
 import { GameLogWatcher } from './services/gameLogWatcher'
 import { RELEASES_PAGE, Updater } from './services/updater'
@@ -111,20 +111,64 @@ let cardDragStart: Electron.Rectangle | null = null
 let cardDragStrip: Frame = 'off'
 /** Where the round card's box lies along its window, from 0 at the left end to 1. */
 let cardAt = 0
+/** Ship being flown, whose own place the card takes, and whether a new place is for that ship only. */
+let cardShip: string | null = null
+let cardOnly = true
 
 /** Where the in-game card sits. Uses the whole screen, since the game covers the taskbar. */
-function cardBounds(from: Electron.Rectangle, card: OverlaySettings['gameCard']) {
+function cardBounds(from: Electron.Rectangle, all: OverlaySettings['gameCard']) {
+  const card = forShip(all, cardShip)
   const display = card.place
     ? screen.getDisplayNearestPoint(card.place)
     : card.screen === 'current'
       ? screen.getDisplayMatching(from)
       : screen.getPrimaryDisplay()
+  if (card.shape === 'dash') {
+    // Arranging the pieces needs the whole screen.
+    if (placing) return display.bounds
+    if (card.area) return dashRect(display.bounds, card.area)
+  }
   const box = cardRect(display.bounds, card)
   // While it is being placed the window is just the box, so the handles sit on the ring.
   if (card.shape !== 'ring' || placing) return box
   const { rect, at } = ringWindow(box, display.bounds)
   cardAt = at
   return rect
+}
+
+/** Puts the card where it belongs now, such as after a change of ship during the game. */
+function refitCard() {
+  if (!win || win.isDestroyed() || interactive || placing) return
+  const next = cardBounds(mapWindow?.bounds ?? win.getBounds(), loadSettings().gameCard)
+  const now = win.getBounds()
+  if (next.x !== now.x || next.y !== now.y || next.width !== now.width || next.height !== now.height) win.setBounds(next)
+  win.webContents.send('overlay:window-state', windowState())
+}
+
+export type CardFit = { ship: string | null; only: boolean; shape: Shape; strip: Strip; area: Area | null }
+
+/** What the flight card looks like now, and for which ship. */
+function fitCard(fit: CardFit) {
+  if (!fit || !['card', 'ring', 'dash'].includes(fit.shape) || !['off', 'top', 'bottom', 'left', 'right'].includes(fit.strip)) return
+  const { ship, shape, strip, area } = fit
+  if (area && ![area.x, area.y, area.width, area.height].every(Number.isFinite)) return
+  cardShip = typeof ship === 'string' && /^[a-z0-9][\w-]{0,79}$/i.test(ship) ? ship : null
+  cardOnly = Boolean(fit.only)
+  const settings = loadSettings()
+  const { gameCard } = settings
+  if (gameCard.shape !== shape || gameCard.strip !== strip || JSON.stringify(gameCard.area ?? null) !== JSON.stringify(area)) {
+    saveSettings({ ...settings, gameCard: { ...gameCard, shape, strip, area } })
+  }
+  refitCard()
+}
+
+/** Keeps a new place for the ship being flown, or for every ship without its own. */
+function saveSpot(change: Partial<Pick<CardSettings, 'place' | 'width'>>) {
+  const settings = loadSettings()
+  const now = forShip(settings.gameCard, cardShip)
+  const place = change.place ?? now.place
+  if (!place) return
+  saveSettings({ ...settings, gameCard: withSpot(settings.gameCard, cardShip, cardOnly, { place, width: change.width ?? now.width }) })
 }
 
 /** Turns the card preview on or off. Turning it off leaves the card in place, in game mode. */
@@ -134,14 +178,14 @@ function setPlacing(next: boolean) {
   // Still interactive means game mode was refused.
   placing = next && !interactive
   const { gameCard } = loadSettings()
-  if (!interactive && gameCard.shape === 'ring') win.setBounds(cardBounds(mapWindow?.bounds ?? win.getBounds(), gameCard))
+  if (!interactive && gameCard.shape !== 'card') win.setBounds(cardBounds(mapWindow?.bounds ?? win.getBounds(), gameCard))
   cardDragStart = null
   win.setIgnoreMouseEvents(!interactive && !placing, { forward: true })
   applyTopState()
 }
 
 function dragCardWindow({ phase, grip, dx, dy }: CardDrag) {
-  if (!win || win.isDestroyed() || !placing) return
+  if (!win || win.isDestroyed() || !placing || loadSettings().gameCard.shape === 'dash') return
   if (phase === 'start') {
     cardDragStart = win.getBounds()
     cardDragStrip = frameOf(loadSettings().gameCard)
@@ -159,9 +203,8 @@ function dragCardWindow({ phase, grip, dx, dy }: CardDrag) {
   win.setBounds(rect)
   if (phase !== 'end') return
   cardDragStart = null
-  const settings = loadSettings()
   const { width, place } = placeOf(rect, area, cardDragStrip)
-  saveSettings({ ...settings, gameCard: { ...settings.gameCard, place, ...(grip === 'move' ? {} : { width }) } })
+  saveSpot({ place, ...(grip === 'move' ? {} : { width }) })
 }
 
 /** HUD and game modes float over the game; the framed window only when pinned. */
@@ -345,6 +388,8 @@ function createWindow() {
   win.on('resized', () => {
     if (!maximized && win && !win.isFullScreen()) persistBounds()
   })
+  // Quitting can take a while when a router port has to be closed. Nothing may use the window meanwhile.
+  win.on('closed', () => { win = null })
   win.on('enter-full-screen', () => applyTopState())
   win.on('leave-full-screen', () => applyTopState())
 
@@ -467,6 +512,8 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.reportGriefing, () => sendCommand('report-griefing'))
   bind(settings.hotkeys.areaActive, () => sendCommand('area-active'))
   bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
+  bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
+  bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
@@ -611,6 +658,25 @@ ipcMain.handle('overlay:set-interactive', (_e, value: boolean) => {
 })
 
 ipcMain.handle('overlay:set-card-placing', (_e, value: boolean) => setPlacing(Boolean(value)))
+
+ipcMain.on('overlay:fit-card', (event, fit: CardFit) => { if (event.sender === win?.webContents) fitCard(fit) })
+
+/** Whether the place in the preview is for this ship only. Takes the card's place as it is now. */
+ipcMain.on('overlay:card-only', (event, only: unknown) => {
+  if (!win || event.sender !== win.webContents || !placing) return
+  cardOnly = Boolean(only)
+  const { gameCard } = loadSettings()
+  if (gameCard.shape === 'dash') return
+  const rect = win.getBounds()
+  saveSpot(placeOf(rect, screen.getDisplayMatching(rect).bounds, frameOf(gameCard)))
+})
+
+ipcMain.on('overlay:forget-ship', (event, ship: unknown) => {
+  if (event.sender !== win?.webContents || typeof ship !== 'string') return
+  const settings = loadSettings()
+  const { [ship]: _, ...ships } = settings.gameCard.ships ?? {}
+  saveSettings({ ...settings, gameCard: { ...settings.gameCard, ships } })
+})
 
 ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
 

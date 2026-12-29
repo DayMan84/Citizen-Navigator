@@ -1,4 +1,6 @@
 import { STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { PanelTrim } from '@/components/PanelTrim'
+import { STANDARD, themedPath, type Theme } from '@/nav/themes'
 import { useHub } from '@/hooks/useFold'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { isGroundVehicle } from '@/nav/mode'
@@ -46,7 +48,7 @@ export function useInfoCells(preview: boolean) {
 /** Largest size up to `most` at which the text fits. */
 export const fit = (text: string, room: number, most: number, wide = 0.58) => Math.min(most, room / Math.max(text.length * wide, 1))
 
-function twoLines(text: string) {
+export function twoLines(text: string) {
   const words = text.split(' ')
   let best = [text]
   let longest = text.length
@@ -59,7 +61,7 @@ function twoLines(text: string) {
 }
 
 /** Extra readouts along one side of the flight card. */
-export function InfoStrip({ side, fill, merged = 0, preview = false }: { preview?: boolean; side: Exclude<Strip, 'off'>; fill: number; /** 1 once the card's own panel lies behind it. */ merged?: number }) {
+export function InfoStrip({ side, fill, merged = 0, preview = false, theme = STANDARD }: { theme?: Theme; preview?: boolean; side: Exclude<Strip, 'off'>; fill: number; /** 1 once the card's own panel lies behind it. */ merged?: number }) {
   const cells = useInfoCells(preview)
   const { width: W, height: H } = cardLayout(side).strip
   const column = W === STRIP.column
@@ -69,7 +71,8 @@ export function InfoStrip({ side, fill, merged = 0, preview = false }: { preview
   let from = 0
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="game-card-info" aria-hidden>
-      <path d={`M10 1H${W - 10}L${W - 1} 10V${H - 10}L${W - 10} ${H - 1}H10L1 ${H - 10}V10Z`} fill="#080c11" fillOpacity={fill * (1 - merged)} stroke="#8d98a3" strokeOpacity={0.55 * (1 - merged)} strokeWidth={1.4} />
+      <path d={themedPath(theme.shape, { x: 0, y: 0, width: W, height: H, cut: 10 })} fill={theme.plate} fillOpacity={fill * (1 - merged)} stroke={theme.edge} strokeOpacity={0.55 * (1 - merged)} strokeWidth={1.4} />
+      <PanelTrim theme={theme} width={W} height={H} cut={10} opacity={1 - merged} />
       {cells.map((c, i) => {
         const span = ((column ? H : W) * weights[i]) / total
         const x = column ? 0 : from
@@ -85,11 +88,11 @@ export function InfoStrip({ side, fill, merged = 0, preview = false }: { preview
         return (
           <g key={c.id} className="card-swap">
             {i > 0 && (column
-              ? <line x1={14} x2={W - 14} y1={y} y2={y} stroke="#aab4bd" strokeOpacity={0.4} />
-              : <line x1={x} x2={x} y1={11} y2={H - 11} stroke="#aab4bd" strokeOpacity={0.4} />)}
-            <text x={x + 14} y={top} fontSize={fit(c.label, room, 11.5, 0.7)} fontWeight={500} letterSpacing={0.4} fill="#a3adb6">{c.label}</text>
+              ? <line x1={14} x2={W - 14} y1={y} y2={y} stroke={theme.line} strokeOpacity={0.4} />
+              : <line x1={x} x2={x} y1={11} y2={H - 11} stroke={theme.line} strokeOpacity={0.4} />)}
+            <text x={x + 14} y={top} fontSize={fit(c.label, room, 11.5, 0.7)} fontWeight={500} letterSpacing={0.4} fill={theme.label}>{c.label}</text>
             {lines.map((line, k) => (
-              <text key={k} x={x + 14} y={top + (two && !column ? 16 : 22) + k * step} fontSize={size} fontWeight={600} fill={c.colour ?? '#fff'}>{line}</text>
+              <text key={k} x={x + 14} y={top + (two && !column ? 16 : 22) + k * step} fontSize={size} fontWeight={600} fill={c.colour ?? theme.value}>{line}</text>
             ))}
           </g>
         )

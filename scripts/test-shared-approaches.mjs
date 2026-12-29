@@ -106,7 +106,11 @@ test('nothing from telemetry is sent, and the service turns it down if it is', a
   assert.equal(a.shareApproach(own), null)
   await a.syncApproaches(); await a.syncApproaches()
   assert.equal(a.state().mine[0].state, 'waiting')
-  const words = s.sent.join() + s.sql.prepare('SELECT data FROM approaches').get().data
+  // The two random ids can hold any digits by chance. They have to be exactly what they should be, and are then left out.
+  const first = JSON.parse(s.sent[0]), ids = [first.approach.id, first.reporter]
+  assert.equal(ids[0], a.state().mine[0].id)
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  const words = ids.reduce((text, id) => text.replaceAll(`"${id}"`, '""'), s.sent.join() + s.sql.prepare('SELECT data FROM approaches').get().data)
   for (const secret of ['Secret Ship', 'estimate', 'own', '912', '431', '137', '333', '222', '12345', '"at"']) assert(!words.includes(secret), secret)
   assert.equal(JSON.parse(s.sent[0]).approach.gates.length, 2)
   assert.match(a.shareApproach({ ...straight(a), siteFrom: 'estimate' }), /showlocation/)

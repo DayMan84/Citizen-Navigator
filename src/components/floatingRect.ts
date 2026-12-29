@@ -12,8 +12,8 @@ const MARGIN = 12
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, Math.max(min, max)))
 
 /** Down the right side, clear of the controls in the middle. */
-export function docked(space: Space): Rect {
-  const width = Math.min(360, space.width - 2 * MARGIN)
+export function docked(space: Space, wide = 360): Rect {
+  const width = Math.min(wide, space.width - 2 * MARGIN)
   return { x: space.width - width - MARGIN, y: MARGIN, width, height: space.height - 2 * MARGIN }
 }
 
@@ -24,8 +24,8 @@ export function fit(r: Rect, space: Space): Rect {
   return { width, height, x: clamp(r.x, 0, space.width - width), y: clamp(r.y, 0, space.height - height) }
 }
 
-export function rectOf(p: Placement | null, space: Space): Rect {
-  if (!p) return fit(docked(space), space)
+export function rectOf(p: Placement | null, space: Space, wide?: number): Rect {
+  if (!p) return fit(docked(space, wide), space)
   const width = Math.min(p.width, space.width)
   return fit({ x: p.side === 'left' ? p.gap : space.width - p.gap - width, y: p.y, width, height: p.height }, space)
 }

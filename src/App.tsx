@@ -46,6 +46,8 @@ import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { startOps } from '@/store/opsStore'
+import { FieldGuide } from '@/components/FieldGuide'
+import { startGuide, useGuide } from '@/store/guideStore'
 import { ExpeditionsPanel } from '@/components/ExpeditionsPanel'
 import { startAdventures } from '@/store/adventureStore'
 import { startLive } from '@/store/liveStore'
@@ -59,13 +61,19 @@ import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
 import { ReplayView, useReplaying } from '@/replay/ReplayView'
 import { ReplayLibrary } from '@/replay/ReplayLibrary'
+import { CavesPanel } from '@/components/CavesPanel'
+import { CaveView } from '@/components/CaveView'
+import { startCaves, useCaves } from '@/store/caveStore'
+import { PhotoView } from '@/photo/PhotoView'
+import { PhotoLibrary } from '@/photo/PhotoLibrary'
+import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
-import { stripSide } from '@/components/InfoStrip'
+import { startCockpit, useDress } from '@/store/cockpitStore'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'expeditions' | 'journal' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -117,6 +125,8 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(startCaves, [])
+  useEffect(() => void startGuide(), [])
   useEffect(startAdventures, [])
   const interactive = useNavStore((s) => s.interactive)
   const selectedBodyId = useNavStore((s) => s.selectedBodyId)
@@ -132,6 +142,8 @@ export default function App() {
   const systemId = useSystemStore((s) => s.systemId)
   const [section, setSection] = useState<SettingsSection>('map')
   const [tab, setTab] = useState<ArkTab>('search')
+  const guideAsked = useGuide((s) => s.asked)
+  useEffect(() => { if (guideAsked) setTab('guide') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
   const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
   const focusName = selected?.name ?? destination?.name
@@ -145,13 +157,14 @@ export default function App() {
   const inGame = !interactive
   const surveying = useSurvey((s) => s.bodyId !== null)
   const replaying = useReplaying()
+  const planning = usePhoto((s) => s.open !== null)
+  const caving = useCaves((s) => s.openId !== null)
+  // Both lie over the map, so its own controls have nothing to work on.
+  const covered = surveying || caving
   const placing = useWindowStore((s) => s.placing) && inGame
-  // The window has to grow to fit the readouts beside the card.
-  const strip = useOverlayStore(stripSide)
-  const shape = useOverlayStore((s) => s.cardStyle)
-  useEffect(() => {
-    void window.scNav?.setSettings?.({ gameCard: { strip, shape } })
-  }, [strip, shape])
+  // Also sizes the window for the card's shape and the readouts beside it.
+  useEffect(startCockpit, [])
+  const spread = useDress().style === 'dash'
   const [mapHotkey, setMapHotkey] = useState('Ctrl+Shift+N')
   useEffect(() => {
     if (!inGame) return
@@ -176,7 +189,7 @@ export default function App() {
       style={shellStyle}
     >
       {inGame && <GameCard hotkey={placing ? '' : mapHotkey} placing={placing} />}
-      {placing && <CardPlacer />}
+      {placing && !spread && <CardPlacer />}
       <div className="panel ark" aria-hidden={inGame}>
         <div className="ark-head">
           {chrome && <TitleBar />}
@@ -194,24 +207,26 @@ export default function App() {
             </>
           )}
           <ErrorBoundary label="Map">
-            <StantonMap paused={inGame || surveying || replaying} />
+            <StantonMap paused={inGame || surveying || replaying || planning || caving} />
           </ErrorBoundary>
-          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame} /></ErrorBoundary>}
-          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame} /></ErrorBoundary>}
-          {interactive && <SurveySwitch />}
-          {showBackground && !surveying && <div className="map-vignette" />}
-          {!surveying && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {surveying && <ErrorBoundary label="Survey"><SurveyView paused={inGame || caving} /></ErrorBoundary>}
+          {replaying && <ErrorBoundary label="Replay"><ReplayView paused={inGame || caving} /></ErrorBoundary>}
+          {planning && <ErrorBoundary label="Photo planner"><PhotoView paused={inGame || caving} /></ErrorBoundary>}
+          {caving && <ErrorBoundary label="Cave map"><CaveView paused={inGame} /></ErrorBoundary>}
+          {interactive && !caving && <SurveySwitch />}
+          {showBackground && !covered && <div className="map-vignette" />}
+          {!covered && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
           {!chrome && <BareToolbar />}
-          {chrome && interactive && !surveying && <MapToolbar />}
+          {chrome && interactive && !covered && <MapToolbar />}
           {interactive && <MapContextMenu />}
-          {interactive && tab !== 'display' && <OreLegend />}
-          {interactive && !surveying && <FogLegend />}
+          {interactive && !caving && tab !== 'display' && <OreLegend />}
+          {interactive && !covered && <FogLegend />}
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
-          {showNavHud && <NavHud />}
+          {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
-          {interactive && !surveying && canEnterOrbit && (
+          {interactive && !covered && canEnterOrbit && (
             <button
               type="button"
               className="map-system-btn"
@@ -220,12 +235,12 @@ export default function App() {
               Fly to
             </button>
           )}
-          {interactive && !surveying && inLocalView && (
+          {interactive && !covered && inLocalView && (
             <button type="button" className="map-system-btn" onClick={() => clearFocus()}>
               System view
             </button>
           )}
-          {chrome && !surveying && (
+          {chrome && !covered && (
             <div className="map-hint">
               {inLocalView
                 ? 'Scroll to zoom · drag to orbit · System view returns to the star'
@@ -268,6 +283,17 @@ export default function App() {
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
               <ReplayLibrary />
+              <PhotoLibrary />
+            </FloatingPanel>
+          )}
+          {chrome && tab === 'guide' && (
+            <FloatingPanel title="Field guide" storageKey="sc-nav-guide-panel" wide={500} onClose={() => setTab('search')}>
+              <FieldGuide />
+            </FloatingPanel>
+          )}
+          {chrome && tab === 'caves' && !caving && (
+            <FloatingPanel title="Caves and interiors" storageKey="sc-nav-caves-panel" onClose={() => setTab('search')}>
+              <CavesPanel />
             </FloatingPanel>
           )}
           {chrome && tab === 'display' && (
@@ -308,6 +334,8 @@ export default function App() {
                     ['ops', 'OPERATIONS'],
                     ['expeditions', 'EXPEDITIONS'],
                     ['journal', 'JOURNAL'],
+                    ['guide', 'FIELD GUIDE'],
+                    ['caves', 'CAVES'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const
