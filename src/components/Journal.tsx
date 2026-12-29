@@ -9,7 +9,7 @@ import { DARK, MOST_RADIUS_KM, SHARED, areaKm2 } from '@/nav/ground'
 import { firsts, legM, sums, type Leg } from '@/nav/journal'
 import { formatEta } from '@/nav/liveNav'
 import { SERVICE } from '@/store/dangerStore'
-import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, startExpedition, tick, useJournal } from '@/store/journalStore'
+import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, markDiscovered, markHere, startExpedition, tick, useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
 import { submitKept } from '@/store/placeStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -63,7 +63,7 @@ function flyTo(system: SystemId, id: string) {
 const SHOWN = 30
 
 function Log() {
-  const { journal, rev, fog, known } = useJournal()
+  const { journal, rev, fog, known, auto, notice } = useJournal()
   const [all, setAll] = useState(false)
   const [asking, setAsking] = useState('')
   const [only, setOnly] = useState<'all' | 'unmapped'>('all')
@@ -92,8 +92,12 @@ function Log() {
       </PanelSection>
 
       <PanelSection title="Worlds" actions={<span className="panel-count">{worlds.length}</span>}>
-        <Toggle text="Show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
+        <Toggle text="Explorer mode: show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
         {fog && <Toggle text="Show places I have not discovered" checked={known} onChange={(v) => choose({ known: v })} />}
+        {fog && <Toggle text="Discover places automatically when I visit them" checked={auto} onChange={(v) => choose({ auto: v })} />}
+        {fog && !auto && <p className="muted">Add places yourself: pick one in <b>Search</b> and choose <b>Mark as discovered</b>, or use the button here. Explored ground still clears the fog.</p>}
+        {fog && !auto && <button type="button" className="ghost-btn" onClick={markHere}>Add the place where I am</button>}
+        {fog && <Toggle text="Tell me at the start that explorer mode is on" checked={notice} onChange={(v) => choose({ notice: v })} />}
         {!worlds.length && <p className="muted">Worlds appear here once you have been to them.</p>}
         <ul className="jr-list">
           {worlds.map((w) => {
@@ -127,6 +131,7 @@ function Log() {
                 <small>{e.detail} · {systemName(system)}</small>
                 {p && (
                   <span className="jr-acts">
+                    {fog && p.id && journal.marks[p.key] === false && <button type="button" className="ovl-chip" title="You were here, but it is not on your map yet" onClick={() => markDiscovered({ id: p.id!, name: p.name }, true, p.system)}>Add to map</button>}
                     {!p.id && SERVICE && p.fix && <button type="button" className="ovl-chip" title="Sends the /showlocation position for approval, so that it can be added to everyone’s map. You type the name yourself." onClick={() => submitKept(p.system, p.fix!)}>Submit</button>}
                     <button type="button" className="ovl-chip" onClick={() => { if (asking !== e.key) return setAsking(e.key); setAsking(''); forgetPlace(e.key) }}>{asking === e.key ? 'Confirm' : 'Remove'}</button>
                   </span>

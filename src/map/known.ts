@@ -1,19 +1,27 @@
 import { useMemo } from 'react'
-import type { MapPlace } from '@/data/stanton'
-import { inTheOpen } from '@/nav/journal'
+import { getBody, type MapPlace } from '@/data/stanton'
+import { isOrbitalAroundContainer } from '@/map/localView'
+import { discovered, inTheOpen } from '@/nav/journal'
 import { useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
 import { usePlaces } from '@/store/placeStore'
 import { useSystemStore } from '@/store/systemStore'
 
-/** True while the fog hides the places that the player has not discovered. */
+/** True while the fog hides what the game's own map does not have. */
 export const useHiding = () => useJournal((s) => s.fog && !s.known && s.state !== 'failed')
 
-/** Tells which places to show. With the fog off, or known places switched on, that is all of them. */
-export function useShown(): (p: Pick<MapPlace, 'id' | 'kind'>) => boolean {
+/** Whether a place is not on the ground of a world. */
+function inSpace(p: MapPlace) {
+  const host = p.containerId ? getBody(p.containerId) : undefined
+  return !host || (host.kind !== 'planet' && host.kind !== 'moon') || isOrbitalAroundContainer(p, host)
+}
+
+/** Tells which places to show. Without the fog, or with known places switched on, that is all of them. */
+export function useShown(): (p: MapPlace) => boolean {
   const hiding = useHiding()
   const system = useSystemStore((s) => s.systemId)
-  const places = useJournal((s) => s.journal.places)
+  const journal = useJournal((s) => s.journal)
+  const marks = useJournal((s) => s.journal.marks)
   // The journal is changed in place, so its number of places tells when to look again.
   const count = useJournal((s) => (hiding ? Object.keys(s.journal.places).length : 0))
   const selected = useNavStore((s) => s.selectedBodyId)
@@ -23,7 +31,16 @@ export function useShown(): (p: Pick<MapPlace, 'id' | 'kind'>) => boolean {
   return useMemo(() => {
     if (!hiding) return () => true
     const own = new Set([selected, destination?.id, ...waypoints.map((w) => w.id), ...mine.map((p) => `player:${p.id}`)].filter((id): id is string => !!id))
-    return (p) => inTheOpen(p, { places, system, own })
+    return (p) => inTheOpen(p, inSpace(p), { journal, system, own })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hiding, system, places, count, selected, destination, waypoints, mine])
+  }, [hiding, system, journal, marks, count, selected, destination, waypoints, mine])
+}
+
+/** Whether the player discovered a place. Null where that says nothing: without the fog, and for what always shows. */
+export function useDiscovered(p: MapPlace | null | undefined): boolean | null {
+  const system = useSystemStore((s) => s.systemId)
+  const found = useJournal((s) => !!p && discovered(`${system}/${p.id}`, s.journal))
+  const fog = useJournal((s) => s.fog && s.state === 'ready')
+  if (!p || !fog || p.fromPlayers || p.id.startsWith('pin:')) return null
+  return inTheOpen(p, inSpace(p), { journal: { places: {}, marks: {} }, system, own: new Set() }) ? null : found
 }

@@ -9,6 +9,8 @@ import { SERVICE } from '@/store/dangerStore'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
 import { useMapTools } from '@/store/mapToolsStore'
 import { useNavStore } from '@/store/navStore'
+import { useDiscovered } from '@/map/known'
+import { markDiscovered } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 
@@ -49,6 +51,7 @@ export function MapContextMenu() {
   }, [menu, close])
 
   const place = menu ? getBody(menu.placeId) : undefined
+  const found = useDiscovered(place)
   if (!menu || !place) return null
   const nav = useNavStore.getState()
   const marked = bookmarks.some((b) => b.placeId === place.id)
@@ -133,6 +136,11 @@ export function MapContextMenu() {
       <button type="button" onClick={run(() => (marked ? removePlace(place.id) : addBookmark(place)))}>
         {marked ? 'Remove bookmark' : 'Bookmark'}
       </button>
+      {found !== null && (
+        <button type="button" onClick={run(() => markDiscovered(place, !found))}>
+          {found ? 'Hide until discovered' : 'Mark as discovered'}
+        </button>
+      )}
       <button type="button" onClick={run(() => startMeasure(place.id))}>
         Measure from here
       </button>

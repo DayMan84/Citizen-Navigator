@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
 import { HEAT_GRADIENT, METHOD_LABELS, clusterReadings, findOres, hasOreZones, oresAt, placeColor, shareLabel, topShare, useOres, type MiningMethod, type Ore, type OrePlace } from '@/data/ores'
@@ -9,6 +9,9 @@ import { clearFinds, logOre, undoFind, useFindsAt, useOreFinds } from '@/store/o
 import { SERVICE } from '@/store/dangerStore'
 import { useSharedCount, useSpotsAt } from '@/store/sharedOreStore'
 import { HOT } from '@/nav/findHeat'
+import { cellAt, hasCell } from '@/nav/ground'
+import { useHiding } from '@/map/known'
+import { useJournal } from '@/store/journalStore'
 import { useSystemStore } from '@/store/systemStore'
 
 function useChosenOre() {
@@ -39,9 +42,16 @@ export function useMyFinds(bodyId: string) {
   return useFindsAt(useMappedOre()?.name, bodyId)
 }
 
-/** Everyone's finds of the mapped ore on one world. Empty while the map is off. */
+/** Everyone's finds of the mapped ore on one world, as far as the fog lets them show. Empty while the map is off. */
 export function useOreSpots(bodyId: string) {
-  return useSpotsAt(useMappedOre()?.name, bodyId)
+  const spots = useSpotsAt(useMappedOre()?.name, bodyId)
+  const hiding = useHiding()
+  const system = useSystemStore((s) => s.systemId)
+  const world = useJournal((s) => s.journal.worlds[`${system}/${bodyId}`])
+  const km2 = useJournal((s) => (hiding && world ? s.journal.worlds[world.key]?.km2 : 0))
+  // The fog covers what others found on ground the player has not explored.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (hiding ? spots.filter((s) => s.mine || (world?.cells && hasCell(world.cells, cellAt(s.localKm)))) : spots), [spots, hiding, world, km2])
 }
 
 /** Finds by other players, and the switches for sharing. */

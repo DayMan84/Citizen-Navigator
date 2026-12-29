@@ -171,11 +171,43 @@ test('the fog lies where the globe puts the ground', async () => {
 test('the fog hides places until the player has been there or picked them', () => {
   const { j, r } = fresh()
   const lorville = stanton.getBody('hurston__lorville'), other = stanton.getBodyPois('hurston').find((p) => p.kind === 'poi')
-  const open = (p, system = 'stanton', own = []) => jr.inTheOpen(p, { places: j.places, system, own: new Set(own) })
+  const open = (p, system = 'stanton', own = []) => jr.inTheOpen(p, false, { journal: j, system, own: new Set(own) })
   assert(open(hurston) && open(daymar) && !open(lorville) && !open(other))
   run(r, 0, 8000, undefined, { locations: names('Hurston', 'Lorville') })
   assert(open(lorville) && !open(other) && !open(lorville, 'pyro'))
   assert(open(other, 'stanton', [other.id]))
+})
+test('in space, the fog leaves what the map of the game shows', () => {
+  const { j } = fresh()
+  const open = (p) => jr.inTheOpen(p, true, { journal: j, system: 'stanton', own: new Set() })
+  const named = (name) => stanton.getAllPlaces().find((p) => p.name === name)
+  for (const name of ['Everus Harbor', 'Port Tressler', 'ARC-L1', 'Pyro Jump Point', 'Pyro Gateway', 'Comm Array ST1-92']) assert(open(named(name)), name)
+  for (const name of ['Orbital ShipGraveyard 1-1', 'Mining Base #SAG-2UN', 'Vivere OLP', 'XenoThreat Procyon Cloud (Old)']) assert(!open(named(name)), name)
+})
+test('without automatic discovery a visit is recorded, but the player puts the place on the map', () => {
+  const { j, r } = fresh()
+  const key = 'stanton/hurston__lorville', at = { locations: names('Hurston', 'Lorville') }
+  r.auto = false
+  run(r, 0, 8000, undefined, at)
+  assert(j.places[key] && !jr.discovered(key, j) && r.changed.has('marks'))
+  j.marks = { ...j.marks, [key]: true }
+  run(r, 8000, 30_000, undefined, at)
+  assert(jr.discovered(key, j))
+  // What was discovered before stays so, and a visit with it switched on discovers what was not.
+  const two = fresh()
+  run(two.r, 0, 8000, undefined, at)
+  two.r.auto = false
+  run(two.r, 8000, 30_000, undefined, at)
+  assert(jr.discovered(key, two.j))
+  two.j.marks = { [key]: false }
+  two.r.auto = true
+  run(two.r, 30_000, 50_000, undefined, at)
+  assert(jr.discovered(key, two.j))
+  assert.deepEqual(jr.parseJournal(jr.journalFile(j, [])).journal.marks, j.marks)
+  const old = JSON.parse(jr.journalFile(j, []))
+  delete old.marks
+  assert.deepEqual(jr.parseJournal(JSON.stringify(old)).journal.marks, {})
+  assert.throws(() => jr.parseJournal(JSON.stringify({ ...old, marks: { [key]: 'yes' } })), /damaged/)
 })
 test('strokes of a shared map cover their path, and rubbed out ones nothing', () => {
   const s = { id: 'a', at: 0, radiusKm: 20, path: [0, 0, 0, 40], kind: 'height', op: 'raise', metres: 10 }

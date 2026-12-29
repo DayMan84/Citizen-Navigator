@@ -11,7 +11,8 @@ import { useSystemStore } from '@/store/systemStore'
 import { isSystemId, systemName, type SystemId } from '@/data/systems'
 import { currentGlobalPosition, isSurfaceOffset, latLonOf } from '@/nav/frames'
 import { formatClock, formatWait, sunAt } from '@/nav/sun'
-import { useShown } from '@/map/known'
+import { useDiscovered, useShown } from '@/map/known'
+import { markDiscovered } from '@/store/journalStore'
 import { POI_FILTER_LABELS, poiFilterKey, type PoiFilterKey } from '@/map/poiFilters'
 
 function placeBlurb(place: MapPlace, wiki: WikiInfo | null): string {
@@ -218,6 +219,7 @@ export function InfoPanel() {
   const clearRoute = useNavStore((s) => s.clearRoute)
   const setHint = useNavStore((s) => s.setHint)
   const place = selectedBodyId ? getBody(selectedBodyId) : null
+  const found = useDiscovered(place)
   const savedNote = usePlaceNote(place?.id ?? null)
   const setNote = useNotesStore((s) => s.setNote)
   const removeNote = useNotesStore((s) => s.removeNote)
@@ -304,6 +306,12 @@ export function InfoPanel() {
               <strong>{dist}</strong>
               <span>FROM YOUR FIX</span>
             </div>
+          )}
+
+          {found !== null && (
+            <button type="button" className="ghost-btn" title="With explorer mode on, the map shows only places you have discovered." onClick={() => markDiscovered(place, !found)}>
+              {found ? 'Hide until discovered' : 'Mark as discovered'}
+            </button>
           )}
 
           <div className="info-tabs" role="tablist" aria-label="Object card">

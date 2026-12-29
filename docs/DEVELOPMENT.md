@@ -335,7 +335,7 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - Many places share a name. If a name fits several places and the world does not settle it, the place is left out. It is never called a discovery.
 - Explored ground is a grid of 512 × 256 cells, one bit each, for every world (`src/nav/ground.ts`). Row 0 is the south pole, as on a three.js sphere. Worlds without rotation data (the Nyx worlds and Fuego) and worlds with a radius above 3000 km have no explored ground.
 - The fog is painted in the ground's own shader (`fog` of `ReliefBall`), after light, relief and haze. A shell above the globe would let hills through and would be over the camera close to the ground. Ore zones are cut away under it, and clouds are not drawn.
-- With the fog on, `useShown` (`src/map/known.ts`) leaves out places that the player has not discovered, on the map and in the details of a world. Search still finds them. Survey mode shows its world without fog.
+- With the fog on, `useShown` (`src/map/known.ts`) leaves out places that the player has not discovered, on the map and in the details of a world. Places in space that the game's own map shows always stay. `src/nav/charted.ts` decides which those are. That is a judgement from the map data, so correct it there. The journal's `marks` hold what the player marked by hand, and what they visited with automatic discovery off. Search still finds them. Survey mode shows its world without fog.
 - Community ground in the fog comes from the shared survey maps, never from other players' journals.
 - The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
 
