@@ -268,7 +268,7 @@ The file holds only what you see in the plan.
 
 - **Your position is private** until you tick **Share my position with the group**. Then each `/showlocation` goes to the group and is forgotten after 15 minutes. Positions from telemetry are never sent, because the game's terms keep telemetry on your own PC.
 - **Everything is encrypted**, and no server is involved. The host sees the IP address of everyone who joins, and they see the host's. The invite code contains the host's address, so only send it to people you trust.
-- **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
+- **Reaching the host:** the app can ask the host's router to open a port (UPnP). You can also open a TCP port by hand, or use the same network or a private network app. The app closes the port when the session ends. If the PC crashes first, it closes it the next time you start the app. Windows may ask the host to allow the app. Some internet providers share one address between customers, and then someone else has to host.
 - **The session ends** when the host ends it, 2 minutes after the host is gone, or after 12 hours. Everyone keeps the plan.
 
 ### App updates

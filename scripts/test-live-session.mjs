@@ -1,13 +1,13 @@
 // Live sessions between a host and members, all on this PC. The router here is a pretend one.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import http from 'node:http'
 import net from 'node:net'
 import tls from 'node:tls'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { memory, pretendRouter } from './pretend-router.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const built = await build({
@@ -16,7 +16,7 @@ const built = await build({
 })
 const mod = { exports: {} }
 new Function('module', 'exports', 'require', built.outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
-const { Host, Guest, LIVE, readInvite, writeInvite, isInside, openRouter, gatewayAt, readFromMember, readFromHost } = mod.exports
+const { Host, Guest, LIVE, readInvite, writeInvite, isInside, openRouter, closeLeftovers, gatewayAt, readFromMember, readFromHost } = mod.exports
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const plan = (name = 'Secret moon survey') => ({ id: id(1), name, briefing: '', startsAt: null, members: [], points: [], sectors: [], zone: null, formation: null, savedAt: 1 })
@@ -181,31 +181,56 @@ test('members can’t send what they shouldn’t', () => {
   assert.equal(readFromHost({ t: 'crew', crew: Array(41).fill({}) }), null)
   assert.equal(readFromHost({ t: 'plan', plan: {} }), null)
 })
+const never = () => new AbortController().signal
 test('the router opens and closes one port, and tells when it can’t', async () => {
-  let outside = '203.0.113.7', lease = [], maps = new Map(), refuse = ''
-  const router = http.createServer((req, res) => {
-    let body = ''
-    req.on('data', (d) => { body += d }).on('end', () => {
-      if (req.url === '/desc.xml') return res.end(`<root><device><serviceList><service><serviceType>urn:schemas-upnp-org:service:Layer3Forwarding:1</serviceType><controlURL>/no</controlURL></service><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/ctl</controlURL></service></serviceList></device></root>`)
-      const action = /#(\w+)"/.exec(req.headers.soapaction)?.[1], arg = (n) => new RegExp(`<${n}>([^<]*)<`).exec(body)?.[1]
-      const fail = (code) => { res.statusCode = 500; res.end(`<errorCode>${code}</errorCode>`) }
-      if (action === 'GetExternalIPAddress') return res.end(`<u:R><NewExternalIPAddress>${outside}</NewExternalIPAddress></u:R>`)
-      if (action === 'AddPortMapping') { lease.push(arg('NewLeaseDuration')); if (refuse) return fail(refuse); if (arg('NewLeaseDuration') !== '0') return fail(725); maps.set(arg('NewExternalPort'), `${arg('NewInternalClient')}:${arg('NewInternalPort')}/${arg('NewProtocol')}`); return res.end('<ok/>') }
-      if (action === 'DeletePortMapping') { maps.delete(arg('NewExternalPort')); return res.end('<ok/>') }
-      fail(401)
-    })
-  })
-  await new Promise((r) => router.listen(0, '127.0.0.1', r))
-  const look = () => gatewayAt(`http://127.0.0.1:${router.address().port}/desc.xml`)
-  const opened = await openRouter(50123, 3600, look)
-  assert.deepEqual([opened.address, opened.local, [...maps], lease], ['203.0.113.7', '127.0.0.1', [['50123', '127.0.0.1:50123/TCP']], ['3600', '0']])
+  const r = await pretendRouter({ forever: true }), notes = memory(), look = () => gatewayAt(r.url)
+  const opened = await openRouter(50123, 3600, notes, never(), look)
+  assert.deepEqual([opened.address, opened.local, r.leases], ['203.0.113.7', '127.0.0.1', ['3600', '0']])
+  assert.deepEqual([...r.maps], [['50123', { client: '127.0.0.1', port: '50123', protocol: 'TCP', name: 'Citizen Navigator' }]])
+  assert.deepEqual(notes.list.map((l) => l.port), [50123])
   await opened.close()
-  assert.equal(maps.size, 0)
-  outside = '100.70.1.1'
-  await assert.rejects(openRouter(1, 1, look), (e) => e.problem === 'shared')
-  outside = '203.0.113.7'; refuse = '718'
-  await assert.rejects(openRouter(1, 1, look), (e) => e.problem === 'refused')
-  await assert.rejects(openRouter(1, 1, async () => null), (e) => e.problem === 'none')
+  assert.deepEqual([r.maps.size, notes.list], [0, []])
+  r.outside = '100.70.1.1'
+  await assert.rejects(openRouter(1, 1, notes, never(), look), (e) => e.problem === 'shared')
+  r.outside = '203.0.113.7'; r.refuse = '718'
+  await assert.rejects(openRouter(1, 1, notes, never(), look), (e) => e.problem === 'refused')
+  await assert.rejects(openRouter(1, 1, notes, never(), async () => null), (e) => e.problem === 'none')
+  assert.deepEqual(notes.list, [])
   assert.equal(await gatewayAt('http://8.8.8.8/desc.xml'), null, 'never asks a site on the internet')
-  router.close()
+  r.close()
+})
+test('a router that opens the port without answering in time gets it closed again', async () => {
+  const r = await pretendRouter(), notes = memory()
+  r.slow = 5000
+  await assert.rejects(openRouter(50124, 3600, notes, never(), () => gatewayAt(r.url)), (e) => e.problem === 'refused')
+  assert.deepEqual([r.maps.size, notes.list], [0, []], 'seen a moment later and closed')
+  r.slow = 11_000
+  await assert.rejects(openRouter(50127, 3600, notes, never(), () => gatewayAt(r.url)), (e) => e.problem === 'refused')
+  assert.equal(notes.list.length, 1, 'remembered')
+  await until(() => r.maps.size === 1)
+  await closeLeftovers(notes, () => gatewayAt(r.url), () => false)
+  assert.deepEqual([r.maps.size, notes.list], [0, []])
+  r.close()
+})
+test('ports left open by a crash are closed at the next start, and nobody else’s', async () => {
+  const r = await pretendRouter({ forever: true }), look = () => gatewayAt(r.url), notes = memory()
+  await openRouter(50125, 3600, notes, never(), look)
+  let looked = 0
+  await closeLeftovers(memory(), async () => { looked++; return null })
+  assert.equal(looked, 0, 'no search for a router without a reason')
+  await closeLeftovers(notes, look, () => true)
+  assert.equal(r.maps.size, 1, 'another copy of the app is still using it')
+  await closeLeftovers(notes, async () => null, () => false)
+  assert.equal(notes.list.length, 1, 'tried again later when no router answers')
+  r.id = 'uuid:hotel'
+  await closeLeftovers(notes, look, () => false)
+  assert.equal(notes.list.length, 1, 'kept while on another network')
+  r.id = 'uuid:router-1'
+  await closeLeftovers(notes, look, () => false)
+  assert.deepEqual([r.maps.size, notes.list], [0, []])
+  notes.list = [{ port: 50126, local: '127.0.0.1', router: r.id, pid: 1 }]
+  r.maps.set('50126', { client: '127.0.0.1', port: '50126', protocol: 'TCP', name: 'Some game' })
+  await closeLeftovers(notes, look, () => false)
+  assert.deepEqual([r.maps.size, notes.list], [1, []])
+  r.close()
 })

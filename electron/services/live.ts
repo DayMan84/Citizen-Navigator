@@ -2,7 +2,7 @@ import os from 'node:os'
 import { readPlan, type Plan, type Point } from '../../server/ops'
 import { isInside, readAddress, readCallsign, readFromMember, readInvite, writeInvite, type Person } from '../../server/live'
 import { Guest, Host, type GuestState, type GuestEvents, type HostView } from './liveSession'
-import { openRouter, RouterError, type Opened, type RouterProblem } from './router'
+import { openRouter, RouterError, type Notes, type Opened, type RouterProblem } from './router'
 
 /** Runs the one live session this app can be in, for the window. */
 
@@ -30,16 +30,21 @@ export type LiveEvent =
 
 const LEASE_S = 13 * 3600
 
-export function createLive(push: (event: LiveEvent) => void, router = openRouter) {
+export function createLive(push: (event: LiveEvent) => void, notes: Notes, router: typeof openRouter = openRouter) {
   let host: Host | null = null, guest: Guest | null = null, opened: Opened | null = null, turn = 0
+  /** The router is being asked, and may open a port at any moment. */
+  let asking: { stop: AbortController; done: Promise<Opened> } | null = null
 
   async function stop() {
     turn++
-    const door = opened, was = { host, guest }
+    const door = opened, was = { host, guest }, ask = asking
     // First, so that the session ending doesn't come back here.
-    host = guest = opened = null
+    host = guest = opened = asking = null
+    ask?.stop.abort()
     was.host?.end(); was.guest?.stop()
     await door?.close()
+    // It answers late, so the port may have opened after all.
+    await ask?.done.then((late) => late.close(), () => undefined)
   }
   async function start(o: Extract<Order, { do: 'host' }>): Promise<Answer> {
     const callsign = readCallsign(o.callsign), plan = readPlan(o.plan)
@@ -60,13 +65,19 @@ export function createLive(push: (event: LiveEvent) => void, router = openRouter
     try { await next.listen(o.how === 'hand' ? o.port! : 0, o.how === 'here' ? address : undefined) } catch { return { problem: o.how === 'here' ? 'address' : 'port' } }
     if (o.how === 'auto') {
       try {
-        const door = await router(next.port, LEASE_S)
-        // Cancelled while the router was thinking.
-        if (mine !== turn) { next.end(); await door.close(); return { problem: 'busy' } }
+        const stopper = new AbortController()
+        const ask = { stop: stopper, done: router(next.port, LEASE_S, notes, stopper.signal) }
+        asking = ask
+        const door = await ask.done
+        // Cancelled while the router was thinking. Whoever cancelled it closes the port.
+        if (mine !== turn) { next.end(); return { problem: 'busy' } }
+        asking = null
         opened = door
         address = door.address
       } catch (e) {
         next.end()
+        if (mine !== turn) return { problem: 'busy' }
+        asking = null
         return { problem: `router-${e instanceof RouterError ? e.problem : 'refused'}` }
       }
     }
@@ -93,8 +104,8 @@ export function createLive(push: (event: LiveEvent) => void, router = openRouter
 
   return {
     stop,
-    /** A port is open on the router, and has to be closed before the app goes. */
-    get open() { return opened !== null },
+    /** A port is open on the router, or may be about to. It has to be closed before the app goes. */
+    get open() { return opened !== null || asking !== null },
     async order(v: unknown): Promise<Answer> {
       const o = v as Order
       if (o?.do === 'networks') {

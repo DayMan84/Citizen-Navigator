@@ -6,13 +6,14 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
+import { memory, pretendRouter } from './pretend-router.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const bundle = async (contents) => (await build({ stdin: { contents, resolveDir: root, loader: 'ts' }, define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', bundle: true, write: false, format: 'cjs', platform: 'node', loader: { '.css': 'empty' }, alias: { '@': path.join(root, 'src') } })).outputFiles[0].text
 const windowCode = await bundle(`export * from './src/store/liveStore'; export * as ops from './src/store/opsStore'; export { useNavStore } from './src/store/navStore'; export { useDanger } from './src/store/dangerStore'; export * from './src/data/stanton'; export { localKmToGlobal } from './src/nav/frames'`)
-const mainCode = await bundle(`export * from './electron/services/live'; export { RouterError } from './electron/services/router'`)
+const mainCode = await bundle(`export * from './electron/services/live'; export { RouterError, gatewayAt, openRouter } from './electron/services/router'`)
 const load = (code, extra = {}) => { const mod = { exports: {} }; new Function('module', 'exports', 'require', ...Object.keys(extra), code)(mod, mod.exports, createRequire(import.meta.url), ...Object.values(extra)); return mod.exports }
-const { createLive, RouterError } = load(mainCode)
+const { createLive, RouterError, gatewayAt, openRouter } = load(mainCode)
 const until = async (what, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = what(); if (v) return v; if (Date.now() > end) throw new Error('waited too long: ' + what); await new Promise((r) => setTimeout(r, 10)) } }
 
 const running = []
@@ -20,7 +21,7 @@ test.afterEach(async () => { for (const l of running.splice(0)) await l.stop() }
 async function app(callsign, router) {
   const store = new Map(), said = []
   let cb = () => {}
-  const live = createLive((e) => cb(structuredClone(e)), router)
+  const live = createLive((e) => cb(structuredClone(e)), memory(), router)
   running.push(live)
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const scNav = { live: (o) => { said.push(structuredClone(o)); return live.order(structuredClone(o)) }, onLive: (f) => { cb = f; return () => {} } }
@@ -116,4 +117,34 @@ test('problems with codes and routers are explained', async () => {
   b.ops.deletePlan(b.plan().id)
   await until(() => closed === 1)
   assert.equal(b.s().phase, 'off', 'deleting the plan ends its session')
+})
+test('stopping while the router is still answering leaves no port open', async () => {
+  const r = await pretendRouter({ slow: 1000, forever: true }), notes = memory()
+  const live = createLive(() => {}, notes, (port, s, n, stop) => openRouter(port, s, n, stop, () => gatewayAt(r.url)))
+  const plan = { id: '00000000-0000-4000-8000-000000000001', name: 'x', briefing: '', startsAt: null, members: [], points: [], sectors: [], zone: null, formation: null, savedAt: 1 }
+  const host = () => live.order({ do: 'host', callsign: 'Boss', plan, how: 'auto' })
+  const first = host()
+  await until(() => r.leases.includes('0'))
+  assert.equal(live.open, true, 'the app must wait before it quits')
+  assert.equal(r.maps.size, 0)
+  await live.stop()
+  assert.deepEqual([r.maps.size, notes.list, live.open, (await first).problem], [0, [], false, 'busy'])
+  assert(r.asked.includes('DeletePortMapping'))
+  // Starting again at once ends the first try the same way.
+  const second = host()
+  await until(() => r.leases.length === 4)
+  const third = host()
+  assert.equal((await second).problem, 'busy')
+  assert((await third).code)
+  assert.equal(r.maps.size, 1)
+  await live.stop()
+  assert.deepEqual([r.maps.size, notes.list], [0, []])
+  // Before anything is asked of the router, stopping is immediate.
+  r.asked.length = 0
+  const quick = createLive(() => {}, notes, (port, s, n, stop) => openRouter(port, s, n, stop, (on) => new Promise((done) => on.addEventListener('abort', () => done(null)))))
+  const waiting = quick.order({ do: 'host', callsign: 'Boss', plan, how: 'auto' })
+  await until(() => quick.open)
+  await quick.stop()
+  assert.deepEqual([(await waiting).problem, r.asked], ['busy', []])
+  r.close()
 })

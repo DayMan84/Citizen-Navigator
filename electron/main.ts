@@ -12,7 +12,9 @@ import { stream, type Feed } from './services/telemetry'
 import { forgetKey, loadKey, saveKey } from './services/telemetryKey'
 import { canReview, review } from './services/reviewKey'
 import { createLive } from './services/live'
+import { closeLeftovers, type Left } from './services/router'
 import { existsSync } from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { GameChat } from './services/gameChat'
@@ -560,15 +562,26 @@ ipcMain.handle('update:check', async () => {
 ipcMain.handle('update:install', () => updater.install())
 ipcMain.handle('update:page', () => shell.openExternal(RELEASES_PAGE))
 
-const live = createLive((event) => { if (win && !win.isDestroyed()) win.webContents.send('live:event', event) })
+const portsFile = () => path.join(app.getPath('userData'), 'router-ports.json')
+const ports = {
+  read: (): Left[] => { try { const v = JSON.parse(fs.readFileSync(portsFile(), 'utf8')); return Array.isArray(v) ? v : [] } catch { return [] } },
+  write: (list: Left[]) => { try { fs.writeFileSync(portsFile(), JSON.stringify(list.slice(-20))) } catch { /* The router closes it after a while. */ } },
+}
+void app.whenReady().then(() => closeLeftovers(ports)).catch(() => undefined)
+const live = createLive((event) => { if (win && !win.isDestroyed()) win.webContents.send('live:event', event) }, ports)
 ipcMain.handle('live:order', (event, order: unknown) => (event.sender === win?.webContents ? live.order(order) : {}))
-let closing = false
+/** Long enough for the router to answer three times: opening the port, looking it up and closing it. */
+const ROUTER_MS = 15_000
+let closing: 'no' | 'busy' | 'done' = 'no'
 app.on('before-quit', (event) => {
-  if (closing || !live.open) return void live.stop()
-  // Close the port on the router first, but don't let a slow router keep the app open.
+  if (closing === 'done') return
+  if (closing === 'no' && !live.open) return void live.stop()
+  // Close the port on the router first. If that fails, the next start tries again.
   event.preventDefault()
-  closing = true
-  void Promise.race([live.stop(), new Promise((done) => setTimeout(done, 3000))]).finally(() => app.quit())
+  if (closing === 'busy') return
+  closing = 'busy'
+  if (win && !win.isDestroyed()) win.hide()
+  void Promise.race([live.stop(), new Promise((done) => setTimeout(done, ROUTER_MS))]).finally(() => { closing = 'done'; app.quit() })
 })
 
 ipcMain.handle('review:can', () => canReview())

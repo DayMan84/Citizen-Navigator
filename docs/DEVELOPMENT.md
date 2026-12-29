@@ -125,7 +125,7 @@ A live session runs between the players' own PCs. `node scripts/test-live-sessio
 
 - `server/live.ts` holds the messages, checks them on both ends, and reads and writes invite codes. A code is the host's IPv4 address, a port and 10 random bytes.
 - `electron/services/liveSession.ts` holds the host and the member. They talk over TLS 1.2 with `ECDHE-PSK-CHACHA20-POLY1305`. The shared key comes from the code's secret through scrypt, so there are no certificates, and each connection has its own keys.
-- `electron/services/router.ts` asks the router for a port over UPnP, and only talks to addresses on the home network.
+- `electron/services/router.ts` asks the router for a port over UPnP, and only talks to addresses on the home network. It writes each port to `router-ports.json` in the app's data folder before asking, and removes it once the port is closed, so that the next start can close what a crash left open.
 - `src/store/liveStore.ts` holds what the window shows. `shareable` decides which positions may leave the PC. It accepts `/showlocation` only.
 
 - **Sectors** are boxes of latitude and longitude. `divide` cuts a world into bands and each band into equal parts, so all have the same area.
