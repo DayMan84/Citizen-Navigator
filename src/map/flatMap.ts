@@ -112,7 +112,7 @@ void main() {
     color = vec3(pow(mix(0.5, grey, uHeightAlpha), 2.2));
   } else if (uCell > 0.0) {
     vec3 climb = surveyClimb(place, at, ring, footprint) * vec3(vec2(uHeightAlpha), 1.0);
-    vec2 slope = surveyBend(climb.xy * climb.z);
+    vec2 slope = surveySteep(climb);
     float rise = surveyRise(place, at), kept = surveyKept(place, at);
     // The picture has light and shadow of its own relief in it. Where that is worn down, they have to go too.
     if (kept < 0.995) color = mix(textureLod(uGround, uv, max(lod, 0.0) + 4.5).rgb, color, kept);
@@ -121,8 +121,8 @@ void main() {
     Painted painted = surveyPaint(color, dir, place, at, footprint, slope + crags.xy * 0.3, stone);
     // Painted ground takes the place of the old one, with its hills and grain.
     color = mix(surveyShallow(color, painted.shallow) * grit, painted.color, painted.cover);
-    color *= (1.0 + 0.3 * uHeightAlpha * surveyStands(place, at, ring, footprint)) * (1.0 + 0.22 * crags.z);
-    slope = surveyBend(climb.xy * climb.z + own * 0.55 * kept * (1.0 - painted.wet));
+    color *= (1.0 + 0.45 * uHeightAlpha * surveyStands(place, at, ring, footprint)) * (1.0 + 0.22 * crags.z);
+    slope = surveyBend(surveyShown(climb) + own * 0.55 * kept * (1.0 - painted.wet));
     color = surveyLit(color, slope + crags.xy * 0.8 + painted.slope * painted.cover, 0.95);
     vec4 things = surveyThings(at);
     if (things.a > 0.004) color = color * (1.0 - things.a) + pow(things.rgb / things.a, vec3(2.2)) * things.a;

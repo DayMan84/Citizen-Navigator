@@ -93,7 +93,7 @@ if (uCell > 0.0) {
   raisedBy = surveyRise(uv, at);
   vec4 stone = surveyStone(dir, footprint);
   crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(raisedBy);
-  painted = surveyPaint(diffuseColor.rgb, dir, uv, at, footprint, surveyBend(climb.xy * climb.z) + crags.xy * 0.3, stone);
+  painted = surveyPaint(diffuseColor.rgb, dir, uv, at, footprint, surveySteep(climb) + crags.xy * 0.3, stone);
   diffuseColor.rgb = surveyShallow(diffuseColor.rgb, painted.shallow);
 }
 `
@@ -162,9 +162,9 @@ if (uRelief > 0.0) {
 if (uCell > 0.0) {
   vec3 up = normalize(vBall);
   float ring = sqrt(max(1.0 - up.y * up.y, 1e-6));
-  vec2 rise = surveyBend(climb.xy * climb.z + own * kept * (1.0 - painted.wet)) + crags.xy * 0.8 + painted.slope * painted.cover;
+  vec2 rise = surveyBend(surveyShown(climb) + own * kept * (1.0 - painted.wet)) + crags.xy * 0.8 + painted.slope * painted.cover;
   diffuseColor.rgb = mix(diffuseColor.rgb, painted.color, painted.cover);
-  diffuseColor.rgb *= (1.0 + 0.3 * stands) * (1.0 + 0.22 * crags.z);
+  diffuseColor.rgb *= (1.0 + 0.45 * stands) * (1.0 + 0.22 * crags.z);
   diffuseColor.rgb = surveyLit(diffuseColor.rgb, rise, clamp(uHill, 0.5, 0.95));
   vec4 things = surveyThings(surveyAt(up));
   diffuseColor.rgb = diffuseColor.rgb * (1.0 - things.a) + (things.a > 0.004 ? pow(things.rgb / things.a, vec3(2.2)) * things.a : vec3(0.0));
@@ -230,7 +230,7 @@ function ReliefMaterial({ ball, radius, bodyId, map, kind, enabled, evenLight = 
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + FRAGMENT_BODY)
     }
     m.map = map
-    m.customProgramCacheKey = () => 'surface-relief-12'
+    m.customProgramCacheKey = () => 'surface-relief-17'
     return m
     // The map is swapped in below without a rebuild.
     // eslint-disable-next-line react-hooks/exhaustive-deps

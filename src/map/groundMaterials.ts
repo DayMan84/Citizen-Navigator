@@ -126,6 +126,8 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
   else if (look == ${LOOKS.indexOf('ice')}) how.xy = vec2(0.2, -0.1);
   vec4 land = groundBumps(dir, footprint, how.x, how.y), leaf = vec4(0.0);
   if (how.w > 0.0 && how.x < 1.0 && look != ${LOOKS.indexOf('dunes')} && look != ${LOOKS.indexOf('ice')}) leaf = groundBumps(dir + 0.37, footprint, how.z, how.w);
+  // Seen from high up, the light and dark of the ground itself would hide the light and dark of the terrain.
+  float calm = 0.75 * smoothstep(0.03, 0.28, steep) * smoothstep(40.0, 300.0, footprint * worldM);
   float h = 0.0;
   if (look == ${LOOKS.indexOf('water')}) {
     g.liquid = 1.0;
@@ -152,7 +154,7 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
     }
     // Clearings, and fewer trees along the edge of high or open ground.
     float open = smoothstep(0.42, 0.62, land.w + leaf.w * 0.35);
-    g.color = mix(pigment, pigment + high * 1.1 + vec3(0.05, 0.03, 0.0), open * 0.7);
+    g.color = mix(pigment, pigment + high * 1.1 + vec3(0.05, 0.03, 0.0), open * 0.7 * (1.0 - calm));
     h *= 1.0 - open * 0.5;
   } else if (look == ${LOOKS.indexOf('grass')}) {
     h = land.w * 0.7 + leaf.w * 0.3;
@@ -184,6 +186,7 @@ Ground groundMade(vec3 pigment, vec2 by, vec3 dir, float footprint, float worldM
     g.color = mix(pigment + high * 0.35, vec3(0.09, 0.17, 0.19), pool);
     g.slope = (land.xyz * 0.6 + leaf.xyz * 0.5) * way.x * (1.0 - pool);
   }
+  h *= 1.0 - calm;
   if (g.glow == 0.0 && g.liquid == 0.0) g.color += h > 0.0 ? high * min(h, 1.2) : low * min(-h, 1.4);
   g.color = surveyVaried(clamp(g.color, 0.0, 1.0), by);
   if (way.y > 0.0) {

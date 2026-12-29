@@ -16,15 +16,15 @@ void main() {
   vec3 color = texture2D(uBase, vec2(vAt.x, 1.0 - vAt.y)).rgb;
   vec2 away = vec2(2.0), slope;
   vec3 climb = surveyClimb(vAt, away, ring, uFootprint);
-  slope = surveyBend(climb.xy * climb.z) * uHeightAlpha;
+  slope = surveyBend(surveyShown(climb)) * uHeightAlpha;
   float rise = surveyRise(vAt, away);
   vec4 stone = surveyStone(dir, uFootprint);
   vec4 crags = vec4(surveyLie(dir, stone.xyz), stone.w, 1.0) * surveyRough(rise);
-  Painted painted = surveyPaint(color, dir, vAt, away, uFootprint, slope + crags.xy * 0.3, stone);
+  Painted painted = surveyPaint(color, dir, vAt, away, uFootprint, surveySteep(climb) * uHeightAlpha + crags.xy * 0.3, stone);
   // The atlas has softer colours than the app.
   vec3 ink = pow(painted.color, vec3(1.0 / 2.2));
   ink = pow(mix(vec3(dot(ink, vec3(0.3, 0.59, 0.11))), ink, 0.62) * 0.76 + 0.15, vec3(2.2));
-  vec3 ground = surveyLit(ink * (1.0 + 0.3 * uHeightAlpha * surveyStands(vAt, away, ring, uFootprint)) * (1.0 + 0.22 * crags.z), (slope + crags.xy * 0.8 + painted.slope) * uStrength, 0.95);
+  vec3 ground = surveyLit(ink * (1.0 + 0.45 * uHeightAlpha * surveyStands(vAt, away, ring, uFootprint)) * (1.0 + 0.22 * crags.z), (slope + crags.xy * 0.8 + painted.slope) * uStrength, 0.95);
   gl_FragColor = vec4(mix(surveyShallow(color, painted.shallow), ground, painted.cover), 1.0);
   #include <colorspace_fragment>
 }

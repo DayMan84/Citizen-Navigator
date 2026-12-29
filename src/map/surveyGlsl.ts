@@ -126,9 +126,19 @@ float surveyKept(vec2 uv, vec2 at) {
   return 1.0 - uHeightAlpha * (fine > 0.0 ? mix(worn, textureLod(uFineHeights, at * 0.5 + 0.5, 0.0).g, fine) : worn);
 }
 /** Real slopes hardly show from high up, so they are exaggerated there, and less so from nearby. */
-float surveyTall(float metres) { return clamp(8.0 * sqrt(metres / 3000.0), 1.0, 8.0); }
+float surveyTall(float metres) { return clamp(8.0 * pow(metres / 3000.0, 0.35), 1.0, 14.0); }
 /** Keeps the steepest sides from going all black or white. */
 vec2 surveyBend(vec2 rise) { return rise * inversesqrt(1.0 + 3.0 * dot(rise, rise)); }
+/**
+ * The slope from surveyClimb as it is lit. From high up a wide slope is far gentler than a small one of the same height,
+ * and would look like flat ground, so gentle slopes are exaggerated more. That levels off near flat, or valley floors
+ * would get hard edges.
+ */
+vec2 surveyShown(vec3 climb) {
+  return climb.xy * climb.z * mix(1.0, 0.3 * pow(dot(climb.xy, climb.xy) + 0.0012, -0.3), smoothstep(1.2, 3.0, climb.z));
+}
+/** The slope that decides where rock shows through. It is exaggerated less than the light, or most painted hills would be bare. */
+vec2 surveySteep(vec3 climb) { return surveyBend(climb.xy * clamp(8.0 * pow(climb.z / 8.0, 1.43), 1.0, 8.0)); }
 // Blend the centre gradient with wider diagonal differences. This filters
 // lighting across old stroke joins without moving the measured contour lines.
 vec2 terrainGradient(sampler2D field, vec2 mid, vec2 d) {
@@ -167,13 +177,17 @@ vec3 surveyClimb(vec2 uv, vec2 at, float ring, float footprint) {
 float surveyStands(vec2 uv, vec2 at, float ring, float footprint) {
   float world = uCell * float(textureSize(uHeights, 0).x) / 6.2831853, reach = max(footprint * 22.0, 3.0 * (surveyFine(at) > 0.0 ? uFine.y : uCell) / world);
   vec2 far = reach * vec2(0.15915494 / max(ring, 0.05), 0.31830989), near = uFine.x > 0.0 ? vec2(reach / uFine.x) : vec2(0.0);
-  float around = 0.0;
+  // A second ring far out, as a wide slope hardly bends within the first one.
+  float around = 0.0, wide = 0.0;
   for (int i = 0; i < 8; i++) {
     float turn = float(i) * 0.78539816;
     vec2 way = vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? 1.0 : 0.6);
     around += surveyRise(uv + way * far, at + way * near);
+    way = vec2(cos(turn + 0.4), sin(turn + 0.4)) * (i % 2 == 0 ? 4.5 : 3.0);
+    wide += surveyRise(uv + way * far, at + way * near);
   }
-  float up = (surveyRise(uv, at) - around / 8.0) * surveyTall(reach * world * 0.1) * 5.0 / (reach * world);
+  float here = surveyRise(uv, at);
+  float up = ((here - around / 8.0) + (here - wide / 8.0) * 0.4) * surveyTall(reach * world * 0.1) * 5.0 / (reach * world);
   return up / (1.0 + abs(up));
 }
 /**
@@ -183,7 +197,9 @@ float surveyStands(vec2 uv, vec2 at, float ring, float footprint) {
 vec3 surveyLit(vec3 color, vec2 rise, float most) {
   float lit = dot(rise, vec2(0.75, -0.66)) * mix(2.6, 1.8, uBumps), side = dot(rise, vec2(-0.66, -0.75));
   lit += 0.5 * max(side, 0.0) - 0.9 * max(-side, 0.0);
-  color *= clamp(1.0 + most * lit / (1.0 + abs(lit)), 0.3, 1.8) * (1.0 - 0.25 * smoothstep(0.0, 0.35, dot(rise, rise)));
+  // The same share of light hardly shows on dark ground such as forest, so its bright sides get more.
+  if (lit > 0.0) lit *= 1.0 + 1.2 * (1.0 - smoothstep(0.02, 0.22, dot(color, vec3(0.3, 0.59, 0.11))));
+  color *= clamp(exp2(1.6 * most * lit / (1.0 + abs(lit))), 0.3, 2.4) * (1.0 - 0.25 * smoothstep(0.0, 0.35, dot(rise, rise)) * (1.0 - smoothstep(0.0, 0.5, lit)));
   float top = max(max(color.r, color.g), max(color.b, 1e-4)), over = max(top - 0.6, 0.0);
   return color * (min(top, 0.6) + 0.4 * (1.0 - exp(-over / 0.4))) / top;
 }
