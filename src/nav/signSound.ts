@@ -1,8 +1,8 @@
-/** The recorded chimes, when the files are there. A copy without them makes its own for the sign. */
+/** The seatbelt sign and the cabin's call. Without the files the app makes its own chime for the sign. */
 let sign: string | undefined, cabin: string | undefined
 try {
-  sign = Object.values(import.meta.glob<string>('/src/sounds/*tritone*.{wav,mp3}', { query: '?url', import: 'default', eager: true }))[0]
-  cabin = Object.values(import.meta.glob<string>(['/src/sounds/*chime*.{wav,mp3}', '!/src/sounds/*tritone*'], { query: '?url', import: 'default', eager: true }))[0]
+  sign = Object.values(import.meta.glob<string>('/src/sounds/785375*.flac', { query: '?url', import: 'default', eager: true }))[0]
+  cabin = Object.values(import.meta.glob<string>('/src/sounds/245851*.wav', { query: '?url', import: 'default', eager: true }))[0]
 } catch { /* Outside Vite, as in the tests. */ }
 
 let context: AudioContext | undefined
