@@ -15,8 +15,9 @@ function useCabin() {
   const trip = usePassengers((s) => s.trip)
   const sign = usePassengers((s) => s.sign)
   const inCard = usePassengers((s) => s.inCard)
+  const asking = usePassengers((s) => s.asking)
   const now = trip && status(trip), air = trip && airLeft(trip), due = trip && schedule(trip)
-  return { trip, due, sign, now, air, count: inCard?.count ?? 0, hotkey: inCard?.hotkey ?? '' }
+  return { trip, asking, due, sign, now, air, count: inCard?.count ?? 0, hotkey: inCard?.hotkey ?? '' }
 }
 
 /** The same rows as the readouts on the card's right: the middle of the first, and the distance to the next. */
@@ -25,7 +26,7 @@ const LEFT = 16, WIDE = PAX.column - 2 * LEFT, SIGN = 76
 
 /** The column on the left inside the rectangle's frame. Folded, it is as low as a row and only has the button. */
 export function PassengerColumn({ x, y, height, joined, theme, fill }: { x: number; y: number; height: number; /** How far it has become one with a strip on its left. */ joined: number; theme: Theme; fill: number }) {
-  const { trip, due, sign, now, air, count, hotkey } = useCabin()
+  const { trip, asking, due, sign, now, air, count, hotkey } = useCabin()
   const rank = usePassengers((s) => rankName(s.points))
   const open = Math.min(Math.max((height - 240) / 140, 0), 1)
   const button = 46 + 18 * open, top = height - button - (6 + 18 * open)
@@ -69,7 +70,7 @@ export function PassengerColumn({ x, y, height, joined, theme, fill }: { x: numb
       <g data-pax="list" transform={`translate(0 ${top})`}>
         <rect x={LEFT} width={WIDE} height={button} rx={5} fill={theme.accent} fillOpacity={0.12} stroke={theme.accent} strokeOpacity={0.8} strokeWidth={1.4} />
         <g textAnchor="middle">
-          <text x={PAX.column / 2} y={button / 2 - 2} fontSize={16 + 3 * open} letterSpacing={0.6} fill={theme.value}>{many ? `${many} ` : ''}FLIGHT{many === 1 ? '' : 'S'}</text>
+          <text x={PAX.column / 2} y={button / 2 - 2} fontSize={16 + 3 * open} letterSpacing={0.6} fill={asking ? '#ffd24a' : theme.value}>{asking ? 'TRANSFER?' : `${many ? `${many} ` : ''}FLIGHT${many === 1 ? '' : 'S'}`}</text>
           <text x={PAX.column / 2} y={button / 2 + 15 + 2 * open} fontSize={12.5 + open} fontWeight={500} fill={theme.label}>{hotkey}</text>
         </g>
       </g>
@@ -107,7 +108,8 @@ export function BandSign({ pose, from, to }: { pose: RingPose; from: number; to:
 
 /** What the round card says about the flight, which is also the button for the list. */
 export function useBandCabin() {
-  const { trip, due, now, air, count, hotkey } = useCabin()
+  const { trip, asking, due, now, air, count, hotkey } = useCabin()
+  if (asking) return { title: 'TRANSFER PASSENGERS?', value: hotkey, unit: '', colour: '#ffd24a' }
   if (!trip || !now) return { title: `${count} FLIGHT${count === 1 ? '' : 'S'} HERE`, value: hotkey, unit: '', colour: '#5dffa0' }
   return air ? { title: 'NO LIFE SUPPORT', value: air, unit: '', colour: '#ff5a4f' }
     : { title: `SCORE ${Math.ceil(trip.score)} · ${due ? `${due.short ?? due.label} ${due.value}` : `${trip.offer.passengers} PAX`}`, value: now.text, unit: '', colour: now.colour }

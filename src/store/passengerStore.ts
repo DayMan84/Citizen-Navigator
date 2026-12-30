@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import { getBody } from '@/data/stanton'
-import { isAt, portHere, SLOT_MS, type Port } from '@/nav/passengerFlights'
-import { RANKS, afterFailure, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { etaIn, isAt, isBeside, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
+import { RANKS, afterFailure, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
 import { useNavStore, type PlayerFix } from './navStore'
@@ -37,6 +38,10 @@ type State = Saved & {
   gameList: boolean
   /** Switches passenger mode off, and waits for the player to agree to lose the flight. */
   leaving: (() => void) | null
+  /** Another ship the player has taken the seat of during a flight, and whether everyone can move to it. */
+  other: { key: string; name: string; /** Seats, or null while unknown. */ room: number | null; can: 'yes' | 'full' | 'apart' } | null
+  /** The question whether to move them waits for an answer. */
+  asking: boolean
   /** What the flight card shows of the passengers, or null while it has nothing to show. */
   inCard: { /** Flights leaving here. */ count: number; hotkey: string } | null
 }
@@ -54,7 +59,7 @@ function load(): Saved {
   return EMPTY
 }
 
-export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, leaving: null, inCard: null }))
+export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, leaving: null, other: null, asking: false, inCard: null }))
 const { getState: get, setState: set } = usePassengers
 
 let savedAt = 0
@@ -72,7 +77,7 @@ export function accept(offer: Offer, now = Date.now()) {
   // Flights older than the board are gone anyway.
   const taken = [...get().taken, offer.id].slice(-60)
   looked = 0
-  live = newTrip({ ...offer }, ship.key, ship.name, now)
+  live = { ...newTrip({ ...offer }, ship.key, ship.name, now), spot: { port: offer.from } }
   set({ trip: { ...live }, taken })
   const nav = useNavStore.getState()
   const place = getBody(offer.to.id)
@@ -123,6 +128,53 @@ let live = get().trip && { ...get().trip! }
 let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
+let cabins: Cabin[] | null = null
+/** Seconds in the seat of the same ship, or out of any, before it counts. A gap in the telemetry is neither. */
+const SETTLE_S = 2
+let seat = '', seatName = '', held = '', seatS = 0
+/** The ship the player has been asked about, so they are asked once. */
+let asked = ''
+
+/** Notices when the player takes another ship in the middle of a flight, and asks what is to happen to the passengers. */
+function lookAtSeat(f: Frame, where: Parameters<typeof isAt>[2]) {
+  const { other: was } = get()
+  const other = live && seat && seat !== live.ship && !live.failure && live.stage !== 'unloading' ? { key: seat, name: seatName } : null
+  if (!live || !other) {
+    if (live && seat === live.ship) asked = ''
+    if (was) {
+      if (get().asking) asked = ''
+      set({ other: null, asking: false })
+    }
+    return
+  }
+  // The first ship stands wherever it was left. A docked one is never landed.
+  if (!live.left) {
+    live.left = true
+    if ((live.lastSpeed ?? 0) < 1) live.parked = true
+  }
+  if (!cabins) void loadCabins().then((c) => { cabins = c }, () => {})
+  const still = f.flight?.landed || (f.flight?.speed ?? Infinity) < 1
+  const spot = live.spot === undefined && !live.departed && live.stage !== 'flying' ? { port: live.offer.from } : live.spot
+  const room = cabins && roomOf(cabins, other)
+  const can = !still || !live.parked || !spot || !isBeside(spot, f, where) ? 'apart' : room != null && room >= live.offer.passengers ? 'yes' : room == null ? 'apart' : 'full'
+  const next = { ...other, room, can } as const
+  if (JSON.stringify(was) !== JSON.stringify(next)) set({ other: next })
+  if (can === 'apart' || asked === seat) return
+  asked = seat
+  if (can === 'full') return say(`Your ${other.name} has room for ${room}. Your ${live.offer.passengers} passengers stay in your ${live.shipName}`, false, 12_000)
+  set({ asking: true })
+  const hotkey = get().inCard?.hotkey
+  announce('Transfer passengers?', `From your ${live.shipName} to your ${other.name}`, `${hotkey ? `${hotkey} opens` : 'Open'} the passenger flights to answer`)
+}
+/** The passengers stay where they are. The player can still move them from the flight's page. */
+export const dontTransfer = () => set({ asking: false })
+export function transferNow(drive?: Drive) {
+  const { other } = get()
+  if (!live || other?.can !== 'yes' || !last || shipKey(last) !== other.key) return
+  transfer(live, other.key, other.name, drive && etaIn(live.offer, drive, last.at))
+  set({ trip: { ...live }, other: null, asking: false })
+  savePassengers(last.at)
+}
 
 /** Large words over the game. On the map, a warning box has the same news. */
 function announce(title: string, where: string, detail = '') {
@@ -204,14 +256,21 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   const known = player && player.source !== 'log' && !['LAST KNOWN', 'QUANTUM', 'APPROXIMATE'].includes(player.label ?? '')
   const where = { system: system ?? '', pos: system && known ? [player.x, player.y, player.z] as [number, number, number] : null, at: f.at }
 
+  const under = flying ? key : ''
+  const gap = last ? (f.at - last.at) / 1000 : 0
+  if (under !== held) [held, seatS] = [under, 0]
+  else if (gap > 0 && gap <= 1.5 && (seatS += gap) >= SETTLE_S) [seat, seatName] = [under, f.ship || under]
+
   if (f.at - looked >= 1000 || f.at < looked) {
     looked = f.at
     // Nobody boards a ship that is flying past.
     const settled = f.actor && f.qt?.state !== 4 && (!flying || !!f.flight?.landed)
     const here = system && settled ? portHere(f, where) : null
     if (here?.place.id !== get().here?.place.id) set({ here })
-    atOrigin = !!live && isAt(live.offer.from, f, where)
+    if (live && flying && key === live.ship) live.spot = f.flight?.landed || (f.flight?.speed ?? Infinity) < 1 ? spotHere(f, where) : null
+    atOrigin = !!live && (live.board ? isBeside(live.board, f, where) : isAt(live.offer.from, f, where))
     atDestination = !!live && isAt(live.offer.to, f, where)
+    lookAtSeat(f, where)
   }
   if (live) {
     const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination }))

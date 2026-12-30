@@ -4,17 +4,16 @@ import { BELT_BOX, BeltSign } from '@/components/BeltSign'
 import { GameWindow } from '@/components/GameWindow'
 import { FloatingPanel } from '@/components/FloatingPanel'
 import { formatDistance } from '@/data/stanton'
-import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
-import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
+import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, TRANSFER_COST, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
+import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, closeGameList, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
 import { driveOf, loadFigures } from '@/store/routeStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useWindowStore } from '@/store/windowStore'
@@ -41,7 +40,7 @@ export function status(t: Trip): { text: string; colour: string } {
 export function schedule(t: Trip): { label: string; /** Where there is little room. */ short?: string; value: string; colour?: string } | null {
   const { etaS } = t.offer
   if (!etaS || t.failure) return null
-  if (t.stage === 'boarding' || t.stage === 'ready') return { label: 'FLIGHT TIME', short: 'TIME', value: clock(etaS) }
+  if (!t.departed && (t.stage === 'boarding' || t.stage === 'ready')) return { label: 'FLIGHT TIME', short: 'TIME', value: clock(etaS) }
   const left = etaS - (t.flownS ?? 0), close = Math.abs(left) <= etaS * ON_TIME
   if (t.stage === 'unloading') return { label: close ? 'ON TIME' : left > 0 ? 'EARLY' : 'LATE', value: clock(close ? t.flownS ?? 0 : Math.abs(left)), colour: close || left > 0 ? '#5dffa0' : '#ff5a4f' }
   return left >= 0 ? { label: 'DUE IN', value: clock(left) } : { label: 'LATE', value: clock(-left), colour: close ? '#ffd24a' : '#ff5a4f' }
@@ -97,7 +96,7 @@ function useBoard() {
     const timer = window.setTimeout(() => setNow(Date.now()), nextBoardMs(Date.now()) + 50)
     return () => window.clearTimeout(timer)
   }, [now])
-  const room = cabins && ship ? roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name)) : null
+  const room = cabins && ship ? roomOf(cabins, ship) : null
   const offers = useMemo<Listed[]>(() => {
     if (!here || !ship || room == null) return []
     const route = [destination, ...waypoints.map((w) => w.id), target].filter((id): id is string => !!id)
@@ -230,6 +229,7 @@ function GameBar({ board: { here, offers } }: { board: ReturnType<typeof useBoar
   const trip = usePassengers((s) => s.trip)
   const sign = usePassengers((s) => s.sign)
   const list = usePassengers((s) => s.gameList)
+  const asking = usePassengers((s) => s.asking)
   const placing = useWindowStore((s) => Boolean(s.placing))
   const flying = useFlying()
   const tall = Boolean(trip) || sign, clickable = placing || !flying
@@ -268,7 +268,7 @@ function GameBar({ board: { here, offers } }: { board: ReturnType<typeof useBoar
       <div className="game-flights">
         <span className="game-grip" title="Drag to move" onPointerDown={drag('start')} onPointerMove={drag('move')} onPointerUp={drag('end')} onPointerCancel={drag('end')} />
         <button type="button" className={here && count && !trip ? 'ready' : ''} aria-expanded={list} onClick={toggleList}>
-          {trip && now ? <span><b style={{ color: now.colour }}>{now.text}</b> {Math.ceil(trip.score)} · {trip.offer.to.name}</span> : <span>{here && count > 0 && <b>{count} </b>}Passenger flights</span>}
+          {asking ? <span><b style={{ color: '#ffd24a' }}>Transfer passengers?</b></span> : trip && now ? <span><b style={{ color: now.colour }}>{now.text}</b> {Math.ceil(trip.score)} · {trip.offer.to.name}</span> : <span>{here && count > 0 && <b>{count} </b>}Passenger flights</span>}
           {key && <kbd>{key}</kbd>}
         </button>
       </div>
@@ -327,18 +327,42 @@ function Pilot() {
   )
 }
 
+/** What moving everyone means, for the question on the map and the one in the list. */
+const transferText = (trip: Trip, name: string) => `Move your ${people(trip.offer.passengers)} from your ${trip.shipName} to your ${name}? It annoys them and costs ${TRANSFER_COST} points of the score, and boarding takes ${clock(trip.offer.loadS)} again.${counts(trip) ? ' The expected arrival stays the same.' : ''}`
+const move = () => {
+  const { other } = usePassengers.getState()
+  if (other) transferNow(driveOf(other.key, other.name))
+}
+/** While the player sits in another ship: move the passengers, or why that can't be done. */
+function Transfer({ trip }: { trip: Trip }) {
+  const other = usePassengers((s) => s.other)
+  const asking = usePassengers((s) => s.asking)
+  if (!other) return null
+  if (other.can !== 'yes') return <p>{other.can === 'full' ? `Your ${other.name} has room for ${other.room}, so your ${people(trip.offer.passengers)} can't move to it.` : `To move your passengers to your ${other.name}, land it beside your ${trip.shipName}.`}</p>
+  return (
+    <div className="pax-transfer" role={asking ? 'alert' : undefined}>
+      <p>{transferText(trip, other.name)}</p>
+      <button type="button" className="ovl-chip active" onClick={move}>Transfer them</button>
+      {asking && <button type="button" className="ovl-chip" onClick={dontTransfer}>Leave them there</button>}
+    </div>
+  )
+}
+
 function Flight({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
   const [asking, setAsking] = useState(false)
   const points = usePassengers((s) => s.points)
-  const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip)
+  const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip), other = usePassengers((s) => s.other)
+  const under = Boolean(trip.departed) || trip.stage === 'flying'
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
-    : trip.stage === 'boarding' ? `Stay on the ground at ${offer.from.name} until everyone is aboard.`
+    : other ? `Your passengers wait in your ${trip.shipName}. Take its pilot seat to go on.`
+    : trip.stage === 'boarding' ? (!trip.parked || trip.astray ? `Land ${trip.board ? 'where you changed ships' : `at ${offer.from.name}`} again, so everyone can come aboard.` : 'Keep the ship on the ground until everyone is aboard. You can leave your seat.')
       : trip.stage === 'ready' ? 'Everyone is aboard. Switch the seatbelt sign on, then take off.'
-        : trip.stage === 'unloading' ? 'Stay on the ground until everyone has left.'
+        : trip.stage === 'unloading' ? 'Keep the ship on the ground until everyone has left. You can leave your seat.'
           : `Fly to ${offer.to.name}. Switch the seatbelt sign on before landing.`
   return (
     <section className="pax-flight">
+      {other && <Transfer trip={trip} />}
       <h3>{offer.from.name} to {offer.to.name}</h3>
       <p>{people(offer.passengers)} in your {trip.shipName}</p>
       <dl>
@@ -346,8 +370,8 @@ function Flight({ trip }: { trip: Trip }) {
         <div><dt>Score</dt><dd>{Math.ceil(trip.score)}</dd></div>
         {due && offer.etaS && (
           <div>
-            <dt>{trip.stage === 'flying' ? 'Expected arrival' : trip.stage === 'unloading' ? 'Arrival' : 'Expected flight time'}</dt>
-            <dd style={{ color: due.colour }}>{trip.stage === 'flying' ? `${oclock(Date.now() + (offer.etaS - (trip.flownS ?? 0)) * 1000)} (${due.label === 'LATE' ? `${due.value} late` : `in ${due.value}`})`
+            <dt>{trip.stage === 'unloading' ? 'Arrival' : under ? 'Expected arrival' : 'Expected flight time'}</dt>
+            <dd style={{ color: due.colour }}>{under && trip.stage !== 'unloading' ? `${oclock(Date.now() + (offer.etaS - (trip.flownS ?? 0)) * 1000)} (${due.label === 'LATE' ? `${due.value} late` : `in ${due.value}`})`
               : trip.stage === 'unloading' ? (due.label === 'ON TIME' ? 'On time' : `${due.value} ${due.label.toLowerCase()}`) : due.value}</dd>
           </div>
         )}
@@ -499,6 +523,29 @@ export function PassengerLeave() {
       <footer>
         <button type="button" className="ovl-chip" onClick={() => leaveNow()}>Turn off and fail the flight</button>
         <button type="button" className="ovl-chip active" autoFocus onClick={stay}>Keep flying</button>
+      </footer>
+    </dialog>
+  )
+}
+
+/** Asks what happens to the passengers when the player takes another ship. Over the game the list asks it. */
+export function PassengerTransfer() {
+  const other = usePassengers((s) => s.other)
+  const trip = usePassengers((s) => s.trip)
+  const asking = usePassengers((s) => s.asking)
+  const interactive = useNavStore((s) => s.interactive)
+  const box = useRef<HTMLDialogElement>(null)
+  const open = Boolean(asking && other?.can === 'yes' && trip && interactive)
+  useEffect(() => { if (open && !box.current?.open) box.current?.showModal() }, [open])
+  if (!open || !trip || !other) return null
+  return (
+    <dialog ref={box} className="update-prompt pax-letter" aria-labelledby="pax-move-title" onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); dontTransfer() }}>
+      <h2 id="pax-move-title">Transfer your passengers?</h2>
+      <p>{transferText(trip, other.name)}</p>
+      <p>If you leave them there, they wait until you are back in your {trip.shipName}.</p>
+      <footer>
+        <button type="button" className="ovl-chip" onClick={move}>Transfer them</button>
+        <button type="button" className="ovl-chip active" autoFocus onClick={dontTransfer}>Leave them there</button>
       </footer>
     </dialog>
   )

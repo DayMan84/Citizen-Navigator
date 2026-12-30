@@ -391,8 +391,8 @@ Carry virtual passengers between ports and work your way up from Cadet to Captai
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
 2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
-3. **Accept** a flight and stay on the ground until everyone is aboard.
-4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
+3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
+4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
 
 In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
@@ -406,6 +406,7 @@ Every flight starts with a score of 100:
 | Landing without the seatbelt sign | 10 |
 | More than 4 g for over 5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
+| Moving everyone to another ship | 5 |
 | Arriving late | 1 for each percent past the on-time window, up to 20 |
 
 Every flight has an expected flight time, which fits the distance and your ship. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
@@ -418,6 +419,10 @@ The score decides the mood on your flight card, which also has a face for it bes
 - you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
 
 A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+
+You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
+
+If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
 
 The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
 

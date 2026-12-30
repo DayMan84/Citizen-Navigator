@@ -302,6 +302,40 @@ test('landing at another place does not stop the clock', () => {
   f.board(); f.go(100, { sign: true }); f.go(100, { landed: true, speed: 0, sign: true }); f.go(100, { sign: true })
   assert.equal(Math.round(f.t.flownS), 300)
 })
+test('boarding and leaving go on while the pilot is away, but not when the ship is', () => {
+  const f = fly(), away = { piloting: false, atOrigin: false, atDestination: false }
+  f.go(1, { landed: true, speed: 0, atOrigin: true })
+  f.go(36, away)
+  assert.equal(f.t.stage, 'ready')
+  f.go(30, { sign: true })
+  f.go(1, { landed: true, speed: 0, sign: true, atDestination: true })
+  assert.equal(f.t.stage, 'unloading')
+  f.go(22, away)
+  assert.equal(f.all.at(-1).kind, 'over')
+  const g = fly()
+  g.go(10, { landed: true, speed: 0, atOrigin: true })
+  g.go(5, {}); g.go(3, { landed: true, speed: 0 }); g.go(60, away)
+  assert.equal(g.t.stage, 'boarding')
+})
+test('changing ships costs a little, upsets everyone for a while and takes boarding time', () => {
+  const f = fly()
+  f.t.offer = { ...offer, etaS: 600 }
+  f.board(); f.go(100, { sign: true }); f.go(5, { landed: true, speed: 0, sign: true })
+  m.transfer(f.t, 'OTHER', 'Other', 300)
+  assert.deepEqual([f.t.score, f.t.stage, f.t.ship, f.t.offer.etaS, m.moodOf(f.t), m.counts(f.t)], [95, 'boarding', 'OTHER', 600, 'Uncomfortable', true])
+  const before = f.t.flownS
+  f.go(36, { landed: true, speed: 0, atOrigin: true })
+  assert.equal(f.t.stage, 'ready')
+  assert.equal(Math.round(f.t.flownS - before), 36, 'the clock goes on')
+  f.go(200, { sign: true })
+  assert.equal(m.moodOf(f.t), 'Happy')
+  assert.deepEqual(m.complaintsOf(f.t), ['Everyone had to change ships.'])
+  const g = fly()
+  g.t.offer = { ...offer, etaS: 600 }
+  g.board(); g.t.score = 12
+  m.transfer(g.t, 'OTHER', 'Other', 300)
+  assert.deepEqual([g.t.score, g.t.offer.etaS, m.counts(g.t)], [10, 300, false])
+})
 test('the expected time fits the distance and the ship', () => {
   const all = (ship) => ['Lorville', 'Everus Harbor', 'Orison'].flatMap((p) => board(p, { drive: m.driveFor(ships, ship, null) }))
   const slow = all('Avenger Titan'), quick = all('890 Jump')
@@ -393,4 +427,69 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   const { at: when, ...latest } = state().results.at(-1)
   assert.deepEqual(latest, { score: 0, points: -2 * last.points, passengers: last.passengers, to: last.to.name, from: last.from.name, ship: 'Drake Cutlass Black', failure: 'cancelled', notes: ['You took off without the seatbelt sign on.', 'You landed without the seatbelt sign on.'] })
   assert.equal(when, at)
+})
+test('taking another ship asks once, and moves the passengers only where both ships stand', async () => {
+  const fetched = globalThis.fetch
+  globalThis.fetch = async (url) => (String(url).includes('cabins') ? { ok: true, json: async () => ({ cabins }) } : fetched(url))
+  m.usePassengers.setState({ trip: null, points: 2000, letter: null, taken: [], other: null, asking: false })
+  const orison = port('Orison').place, lorville = port('Lorville').place
+  let at = T + 9e6, n = 1e5
+  const CUT = ['DRAK_Cutlass_Black', 'Drake Cutlass Black'], TITAN = ['AEGS_Avenger_Titan', 'Aegis Avenger Titan'], TAURUS = ['RSI_Constellation_Taurus', 'RSI Constellation Taurus']
+  const frames = (seconds, ship, where, extra) => { for (let i = 0; i < seconds * 5; i++) m.passengerFrame({
+    sequence: ++n, at: (at += 200), gameAt: at, actor: true, died: false, revived: false, ...(ship ? { vehicle: 1, shipClass: ship[0], ship: ship[1], lifeSupport: true, flight: { landed: Boolean(where), speed: where ? 0 : 200, g: 1 } } : {}),
+    locations: where ? [{ id: where.id, name: where.name }] : [], ...extra,
+  }, 'stanton', null) }
+  const state = () => m.usePassengers.getState()
+  frames(4, CUT, orison)
+  await m.loadCabins()
+  const o = board('Orison', { room: 14, rank: 2 }).find((x) => x.passengers > 3 && x.passengers < 15 && x.to.name !== 'Lorville')
+  m.accept(o, at)
+  // On foot, far from the port, everyone still comes aboard.
+  frames(o.loadS + 4, null, null)
+  assert.equal(state().trip.stage, 'ready')
+  frames(1, TAURUS, orison)
+  assert.equal(state().other, null, 'a moment is not a switch')
+  frames(4, CUT, orison)
+  assert.deepEqual([state().other, state().asking], [null, false])
+  m.setSign(true)
+  frames(20, CUT, null)
+  frames(4, CUT, lorville)
+  frames(5, null, lorville)
+  // Another ship somewhere else is no place to move to.
+  frames(5, TAURUS, orison); await null; frames(3, TAURUS, orison)
+  assert.deepEqual([state().other.can, state().asking], ['apart', false])
+  frames(5, TAURUS, lorville)
+  assert.deepEqual([state().other.can, state().asking], ['yes', true])
+  m.dontTransfer()
+  frames(5, TAURUS, lorville)
+  assert.equal(state().asking, false)
+  // Declined: the flight waits with its clock running, even at the destination in the other ship.
+  const flown = state().trip.flownS
+  frames(5, TAURUS, null)
+  frames(5, TAURUS, { id: o.to.id, name: o.to.name })
+  assert.deepEqual([state().trip.stage, state().trip.shipName], ['flying', 'Drake Cutlass Black'])
+  assert(state().trip.flownS > flown + 8)
+  // Back in the first ship, then the other once more: asked again.
+  frames(5, CUT, lorville)
+  assert.equal(state().other, null)
+  frames(5, TAURUS, lorville)
+  assert.equal(state().asking, true)
+  const score = state().trip.score
+  m.transferNow()
+  assert.deepEqual([state().trip.shipName, state().trip.stage, state().trip.score, state().asking], ['RSI Constellation Taurus', 'boarding', score - 5, false])
+  frames(o.loadS + 4, null, orison)
+  assert.equal(state().trip.stage, 'ready')
+  frames(3, TAURUS, lorville)
+  assert.equal(state().other, null)
+  m.giveUp(at)
+  assert.equal(state().letter.failure, 'cancelled')
+  // Too small a ship is not offered.
+  m.usePassengers.setState({ letter: null })
+  frames(4, CUT, orison)
+  const big = { ...o, id: 'big', passengers: 14 }
+  m.accept(big, at)
+  frames(5, TITAN, orison)
+  assert.deepEqual([state().other.can, state().asking], ['full', false])
+  m.giveUp(at)
+  globalThis.fetch = fetched
 })

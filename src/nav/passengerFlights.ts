@@ -1,7 +1,8 @@
 import type { Frame } from '../../electron/services/telemetry'
+import { findShip } from '@/data/ships'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
-import { currentGlobalPosition } from './frames'
-import { RANKS, type Offer, type Stop } from './passengers'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
+import { RANKS, type Offer, type Spot, type Stop } from './passengers'
 import { firstObstruction } from './qtRoute'
 import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
@@ -29,6 +30,9 @@ const SCU_EACH = 4
 /** A ship nobody has listed yet can still take a couple of people. */
 const UNKNOWN_ROOM = 2
 export const roomIn = (c: Cabin | undefined) => (c ? (c.seats ?? 0) + c.crew - 1 + Math.ceil((c.scu ?? 0) / SCU_EACH) : UNKNOWN_ROOM)
+
+/** Room in a ship, by its code or its name. */
+export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
 
 export type PortKind = 'city' | 'station' | 'stop' | 'outpost'
 export const PORT_NAMES: Record<PortKind, string> = { city: 'Landing zone', station: 'Station', stop: 'Rest stop', outpost: 'Outpost' }
@@ -85,6 +89,23 @@ export function portHere(f: Frame | undefined, where: Where): Port | null {
     if (d < least) [best, least] = [p, d]
   }
   return best
+}
+
+/** Close enough on open ground for people to walk from one ship to the other. */
+const WALK_M = 1000
+/** Where the ship under the player stands, to find it again once the world has turned. */
+export function spotHere(f: Frame, where: Where): Spot | null {
+  const port = portHere(f, where)
+  if (port) return { port: stopOf(port, where.system) }
+  const body = where.pos && f.flight?.landed ? containerForPoint(where.pos) : null
+  return body ? { ground: { body: body.id, km: globalToLocalKm(where.pos!, body, where.at) } } : null
+}
+export function isBeside(spot: Spot, f: Frame, where: Where) {
+  if (spot.port) return isAt(spot.port, f, where)
+  const body = spot.ground && where.pos && f.flight?.landed ? getBody(spot.ground.body) : undefined
+  if (!body) return false
+  const km = globalToLocalKm(where.pos!, body, where.at)
+  return Math.hypot(...km.map((v, i) => v - spot.ground!.km[i])) * 1000 < WALK_M
 }
 
 /** Whether the player is at one stop, even while the map shows another system. */
@@ -167,6 +188,12 @@ export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: numbe
   if (drive.fullM) jump += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
   const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
   return Math.ceil((ends + Math.min(jump, byHand)) / 10) * 10
+}
+
+/** The flight time of a flight already taken, in another ship. */
+export function etaIn(o: Offer, drive: Drive, at: number) {
+  const [from, to] = [o.from, o.to].map((s) => getPorts().find((p) => p.place.id === s.id))
+  return from && to ? expectedS({ from, to }, drive, at) : undefined
 }
 
 /** A flight for this ship and pilot. Null when there is no room for anyone. */

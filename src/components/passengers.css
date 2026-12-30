@@ -18,6 +18,8 @@
 .pax-flight h3, .pax-board h3 { margin: 0; font: 600 15px/1.3 var(--font-body); }
 .pax-flight p, .pax-board p { margin: 0; }
 .pax-flight footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pax-transfer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid #ffd24a; background: #ffd24a14; }
+.pax-transfer p { flex-basis: 100%; }
 .pax-air { color: #ff8a80; font-weight: 600; }
 .pax-board ul, .pax-history { display: grid; margin: 0; padding: 0; list-style: none; }
 .pax-board li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 8px; border-top: 1px solid #ffffff1c; }
