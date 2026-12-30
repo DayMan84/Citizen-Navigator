@@ -546,6 +546,8 @@ Pictures stay on your PC. They are not part of exported or shared maps, which ho
 
 ## Settings and shortcuts
 
+Every block in the settings starts closed. Select its heading to open it, and point at the small **i** for an explanation.
+
 ### Update your position with one press
 
 Press `Ctrl+Alt+L`, or the target button at the left of the map, and the app types `/showlocation` in the game's chat for you. One press sends it once. The app never sends it by itself, because the game's terms only allow commands that you start.

@@ -11,6 +11,7 @@ import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
 import { NavHud } from '@/components/NavHud'
+import { foldKey, unfold } from '@/store/settingsFolds'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
 import { TextureJobBar } from '@/components/TextureJobBar'
 import { PoiFilterPanel } from '@/components/PoiFilterPanel'
@@ -290,7 +291,7 @@ export default function App() {
           )}
           {chrome && open.includes('filters') && (
             <FloatingPanel id="filters" title="Filters" storageKey="sc-nav-filters-panel">
-              <DangerPanel onSettings={() => { setSection('reports'); showWindow('settings') }} />
+              <DangerPanel onSettings={() => { setSection('reports'); unfold(foldKey('reports', 'PvP and griefing')); showWindow('settings') }} />
               <OreFinder />
               <PoiFilterPanel />
             </FloatingPanel>

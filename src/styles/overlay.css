@@ -2090,15 +2090,8 @@ body,
   gap: 12px;
   min-width: 0;
 }
-/* Both columns end level, so no gap is left under the shorter one. */
-.set-col > .panel-section:last-child { flex: 1; }
-.set-board .panel-section { padding: 0 12px 12px; border-color: #294659; }
-.set-board .panel-section-head {
-  margin: 0 -12px 10px;
-  padding: 9px 12px 8px;
-  background: rgba(61, 214, 255, 0.06);
-  border-bottom-color: #294659;
-}
+.set-board .panel-section { border-color: #294659; }
+.set-board .panel-section-head { border-bottom-color: #294659; }
 .set-board .panel-section-hint { margin-top: 4px; }
 .set-board .panel-section-body > .ovl-chip { align-self: flex-start; }
 .set-board .ovl-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 12px; }

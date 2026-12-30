@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { FieldGuide } from '@/components/FieldGuide'
 import { NotesPanel } from '@/components/NotesPanel'
 import { ConfirmOver } from '@/components/ConfirmOver'
-import { PanelSection } from '@/components/PanelSection'
+import { Folding, PanelSection } from '@/components/PanelSection'
 import { Tip } from '@/components/Tip'
 import { getBodies, getBody } from '@/data/stanton'
 import { systemName, type SystemId } from '@/data/systems'
@@ -65,7 +65,7 @@ export function JournalPanel() {
       {page === 'goals' && <Expeditions />}
       {page === 'replays' && <ReplayLibrary />}
       {page === 'photos' && <PhotoLibrary />}
-      {page === 'settings' && <Settings />}
+      {page === 'settings' && <Folding><Settings /></Folding>}
     </div>
   )
 }

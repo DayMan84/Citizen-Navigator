@@ -40,6 +40,7 @@
 - **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under the journal.
 - **App icon:** the taskbar, Alt+Tab and the exe show the app's blue diamond instead of the Electron icon.
 - **Help on demand:** explanations in the settings, the journal and the other windows beside the map moved behind a small **i**. Point at it, click it or reach it with Tab. What needs you to act, such as a missing game log, stays on the page.
+- **Settings that fold:** every block in the settings and in the journal’s settings is closed until you select its heading, and closed again the next time you open them. A block that needs you to act says so while it is closed.
 - **Deleting the journal** is a red block now, and asks for confirmation in a popup over the journal.
 - **Journal settings:** a cog in the journal opens one page with all its switches: explorer mode, discovering places, recording and keeping whole flights. Your choices stay as they were.
 
