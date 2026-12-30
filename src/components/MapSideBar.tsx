@@ -15,18 +15,20 @@ const SIDE_TABS = [
 
 export type SideTab = (typeof SIDE_TABS)[number][0]
 
-/** A narrow column beside the map, not over it, so no panel or button of the map can end up underneath. */
-export function MapSideBar({ open, onPick }: { open: string; onPick: (tab: SideTab) => void }) {
-  // Outside the scrolling list, which would cut it off.
-  const [tip, setTip] = useState<{ name: string; y: number } | null>(null)
+/** The counterpart of the map tools at the left. Panels leave room for it, see `--side`. */
+export function MapSideBar({ open, beside, onPick }: { open: string; /** Next to the map and not over it. */ beside: boolean; onPick: (tab: SideTab) => void }) {
+  // Outside the rail, which would cut it off, and above the open panels.
+  const [tip, setTip] = useState<{ name: string; right: number; y: number } | null>(null)
   const hide = () => setTip(null)
   const show = (name: string) => (e: SyntheticEvent<HTMLButtonElement>) => {
-    const b = e.currentTarget
-    setTip({ name, y: b.offsetTop - (b.parentElement?.scrollTop ?? 0) + b.offsetHeight / 2 })
+    const row = e.currentTarget.closest('.map-row')?.getBoundingClientRect()
+    const rail = e.currentTarget.parentElement?.getBoundingClientRect()
+    const b = e.currentTarget.getBoundingClientRect()
+    if (row && rail) setTip({ name, right: row.right - rail.left + 8, y: b.top + b.height / 2 - row.top })
   }
   return (
-    <nav className="map-side" aria-label="Map tabs">
-      <div className="map-side-list" onScroll={hide}>
+    <>
+      <nav className={`map-tools map-side ${beside ? 'beside' : ''}`} aria-label="Map tabs" onScroll={hide}>
         {SIDE_TABS.map(([id, name, shape]) => (
           <button
             key={id}
@@ -40,11 +42,12 @@ export function MapSideBar({ open, onPick }: { open: string; onPick: (tab: SideT
             onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) show(name)(e) }}
             onBlur={hide}
           >
-            <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round"><path d={shape} /></svg>
+            {/* The same line width as the tools, whose icons are drawn on a grid of 20. */}
+            <svg viewBox="0 0 24 24" aria-hidden><path d={shape} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
           </button>
         ))}
-      </div>
-      {tip && <span className="map-side-tip" style={{ top: tip.y }} aria-hidden>{tip.name}</span>}
-    </nav>
+      </nav>
+      {tip && <span className="map-side-tip" style={{ right: tip.right, top: tip.y }} aria-hidden>{tip.name}</span>}
+    </>
   )
 }

@@ -29,7 +29,11 @@ export function FloatingPanel({ title, storageKey, wide, onClose, children }: { 
   useLayoutEffect(() => {
     const map = root.current?.parentElement
     if (!map) return
-    const measure = () => setSpace({ width: map.clientWidth / scale, height: map.clientHeight / scale })
+    const measure = () => {
+      // The tabs at the right of the map stay free, wherever the panel is dragged.
+      const side = parseFloat(getComputedStyle(map).getPropertyValue('--side')) || 0
+      setSpace({ width: (map.clientWidth - side) / scale, height: map.clientHeight / scale })
+    }
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(map)

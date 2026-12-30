@@ -168,6 +168,8 @@ export default function App() {
   const caving = useCaves((s) => s.openId !== null)
   // Both lie over the map, so its own controls have nothing to work on.
   const covered = surveying || caving
+  // The replay and the photo planner fill the map too, with controls up to its edges.
+  const sideFloats = chrome && !covered && !replaying && !planning
   const placing = useWindowStore((s) => s.placing) && inGame
   // Also sizes the window for the card's shape and the readouts beside it.
   useEffect(startCockpit, [])
@@ -205,7 +207,7 @@ export default function App() {
         </div>
 
         <div className="map-row">
-        <div className="map-wrap">
+        <div className={`map-wrap ${sideFloats ? 'has-side' : ''}`}>
           {chrome && (
             <>
               <div className="ark-corner tl" />
@@ -326,7 +328,7 @@ export default function App() {
             </div>
           )}
         </div>
-        {chrome && <MapSideBar open={tab} onPick={pick} />}
+        {chrome && <MapSideBar open={tab} beside={!sideFloats} onPick={pick} />}
         </div>
 
         {chrome && (
