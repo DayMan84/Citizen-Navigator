@@ -3154,8 +3154,7 @@ body,
   padding: 4px 6px;
 }
 
-.bm-empty,
-.bm-hint {
+.bm-empty {
   font-size: 11px;
   margin: 4px 0;
 }

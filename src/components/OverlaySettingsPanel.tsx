@@ -858,7 +858,10 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
         </div>
         <div className="set-col">
-          <PanelSection title="Card readouts" tip={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : s.cardStyle === 'dash' ? 'in the Ship and air piece' : 'beside the flight card'}. Needs game telemetry.`}>
+          <PanelSection title="Card readouts" tip={<>
+            <p>Extra information {s.cardStyle === 'ring' ? 'in the ring' : s.cardStyle === 'dash' ? 'in the Ship and air piece' : 'beside the flight card'}. Needs game telemetry.</p>
+            <p>In a sealed ship the game measures the cabin, not the air outside, so readings are marked CABIN, INDOOR or OUTSIDE.</p>
+          </>}>
             {s.cardStyle === 'card' && (
               <div className="ovl-row">
                 <span title="Where the ship and air readouts sit beside the card">Telemetry location</span>
@@ -883,9 +886,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="When to slow down" k="brakeCue" hint="Once the app knows how your ship brakes. See Ship handling under Telemetry" />
               <Toggle label="Station view" k="showStation" hint="At a space station, the card shows the station and its name instead of the globe" />
             </div>
-            <p className="ovl-note">
-              In a sealed ship the game measures the cabin, not the air outside, so readings are marked CABIN, INDOOR or OUTSIDE.
-            </p>
           </PanelSection>
 
           <PanelSection title="Mini map zoom" tip="Manual zoom holds your range until you reset it, change worlds or exit game mode.">
@@ -1022,53 +1022,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
             {logTrouble && <p className="muted ovl-note" role="status">Log: {logStatus}</p>}
             {!native && <p className="muted ovl-note">Game-route sync needs the desktop app (Game.log watcher).</p>}
           </PanelSection>
-
-          <PanelSection title="Destination HUD" tip="Compact distance / ETA / fix readout over the map.">
-            <div className="ovl-grid">
-              <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
-            </div>
-            <div className="ovl-row">
-              <span>HUD layout</span>
-              <div className="ovl-chips">
-                {(
-                  [
-                    ['top', 'Top'],
-                    ['bottom', 'Bottom'],
-                    ['side', 'Side'],
-                    ['panel', 'Panel'],
-                  ] as const satisfies ReadonlyArray<readonly [NavHudPlacement, string]>
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`ovl-chip ${s.navHudPlacement === id ? 'active' : ''}`}
-                    disabled={!s.showNavHud}
-                    onClick={() => s.set({ navHudPlacement: id })}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {s.navHudPlacement === 'panel' && (
-              <div className="ovl-row">
-                <span>Panel corner</span>
-                <div className="ovl-chips">
-                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      className={`ovl-chip ${s.hudCorner === c ? 'active' : ''}`}
-                      disabled={!s.showNavHud}
-                      onClick={() => s.set({ hudCorner: c })}
-                    >
-                      {c.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </PanelSection>
         </div>
         <div className="set-col">
           <PanelSection title="Player marker" tip="What marks you on the map and the flight card. It turns with your heading.">
@@ -1108,9 +1061,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
                 </label>
               </div>
             </div>
-            <p className="marker-legal">
-              Ship icons: Made By The Community. This app is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
-            </p>
           </PanelSection>
 
           <PanelSection title="Nav trail" tip="Where you have been since the overlay started, on the map and the flight card.">
@@ -1161,6 +1111,53 @@ export function OverlaySettingsPanel({ section, onSection }: {
               </div>
             </div>
             <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
+          </PanelSection>
+
+          <PanelSection title="Destination HUD" tip="Compact distance / ETA / fix readout over the map.">
+            <div className="ovl-grid">
+              <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
+            </div>
+            <div className="ovl-row">
+              <span>HUD layout</span>
+              <div className="ovl-chips">
+                {(
+                  [
+                    ['top', 'Top'],
+                    ['bottom', 'Bottom'],
+                    ['side', 'Side'],
+                    ['panel', 'Panel'],
+                  ] as const satisfies ReadonlyArray<readonly [NavHudPlacement, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`ovl-chip ${s.navHudPlacement === id ? 'active' : ''}`}
+                    disabled={!s.showNavHud}
+                    onClick={() => s.set({ navHudPlacement: id })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {s.navHudPlacement === 'panel' && (
+              <div className="ovl-row">
+                <span>Panel corner</span>
+                <div className="ovl-chips">
+                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`ovl-chip ${s.hudCorner === c ? 'active' : ''}`}
+                      disabled={!s.showNavHud}
+                      onClick={() => s.set({ hudCorner: c })}
+                    >
+                      {c.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </PanelSection>
         </div>
       </div>
@@ -1248,7 +1245,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         <div className="set-col">
           <PanelSection
             title="Interface"
-            hint="Frame, transparency, and how the overlay sits over the game."
+            tip="Frame, transparency, and how the overlay sits over the game."
           >
             <div className="ovl-grid">
               <Toggle label="Frame & panels" k="showChrome" hint="Title bar, tabs, borders" />
@@ -1268,7 +1265,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="UI scale" k="uiScale" min={0.75} max={1.4} step={0.05} />
           </PanelSection>
 
-          <PanelSection title="App updates" hint="Looks for a newer version on GitHub at startup, and asks before installing it.">
+          <PanelSection title="App updates" tip="Looks for a newer version on GitHub at startup, and asks before installing it.">
             <Toggle label="Check for updates" k="checkUpdates" />
             <UpdateStatus />
           </PanelSection>
@@ -1276,7 +1273,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         <div className="set-col">
           <PanelSection
             title="Window size & position"
-            hint="Resizes the live application window (framed overlay or frameless HUD). Anchor picks the screen corner."
+            tip="Resizes the live application window (framed overlay or frameless HUD). Anchor picks the screen corner."
           >
             <div className="ovl-bounds">
               <div className="ovl-anchor-grid" role="radiogroup" aria-label="Screen position">
@@ -1306,10 +1303,16 @@ export function OverlaySettingsPanel({ section, onSection }: {
             {!native && <p className="muted">Window placement needs the desktop app.</p>}
           </PanelSection>
 
-          <PanelSection title="Reset" hint="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
+          <PanelSection title="Reset" tip="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
             <button type="button" className="ovl-chip" onClick={() => leave(s.reset)}>
               Reset all display defaults
             </button>
+          </PanelSection>
+
+          <PanelSection title="Credits and trademarks">
+            <p className="marker-legal">
+              Ship icons: Made By The Community. This app is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
+            </p>
           </PanelSection>
         </div>
       </div>

@@ -35,7 +35,7 @@ const groups = {
   telemetry: ['Live instruments', 'Recordings &amp; history'],
   reports: ['Show PvP and griefing heatmap', 'Warn me near reported areas', 'Report when another player kills me', 'Share my reports with other players', 'Show finds from other players', 'Share the finds I log'],
   hotkeys: ['Navigation and mini map'],
-  app: ['Window size &amp; position', 'App updates', 'UI scale', 'Reset all display defaults'],
+  app: ['Window size &amp; position', 'App updates', 'UI scale', 'Reset all display defaults', 'Ship icons: Made By The Community. This app is not endorsed by'],
 }
 for (const section of Object.keys(groups)) {
   test('settings show only the ' + section + ' controls', () => {

@@ -103,7 +103,7 @@ function Log() {
   const shown = only === 'all' ? list : list.filter((e) => e.kind === 'unmapped')
   return (
     <>
-      <PanelSection title="So far" hint={`Since ${new Date(t.since).toLocaleDateString()}. Kept on this computer, whatever happens to your progress in the game.`}>
+      <PanelSection title="So far" hint={`Since ${new Date(t.since).toLocaleDateString()}.`} tip="Kept on this computer, whatever happens to your progress in the game.">
         <dl className="jr-stats">
           <Stat name="Worlds visited" value={n(total.worlds)} note={`landed on ${total.landedOn}`} />
           <Stat name="Places found" value={n(total.places)} note={total.unmapped ? `and ${total.unmapped} not on the map` : undefined} />

@@ -83,10 +83,12 @@ export function MissingPlaces({ onLocate }: { onLocate?: () => void }) {
   return (
     <>
       {canReview && <ReviewList onLocate={onLocate} />}
-      <PanelSection title="Missing locations" hint="Found a place that is not on the map? Send it in. It is added for everyone once it is approved.">
+      <PanelSection title="Missing locations" tip={<>
+        <p>Found a place that is not on the map? Send it in. It is added for everyone once it is approved.</p>
+        <p>You can also right-click the ground on the map, but standing there and using /showlocation is more exact.</p>
+      </>}>
         <div className="pins">
           <button type="button" className="ghost-btn" onClick={submitHere}>+ Submit my position</button>
-          <small>You can also right-click the ground on the map, but standing there and using /showlocation is more exact.</small>
           {mine.map((p) => (
             <article key={p.id}>
               <strong>{p.name}</strong>
@@ -111,7 +113,7 @@ function ReviewList({ onLocate }: { onLocate?: () => void }) {
   const [query, setQuery] = useState('')
   const found = query.trim() ? live.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 20) : []
   return (
-    <PanelSection title="Locations to approve" hint="Only you see this list. Players see a place once you approve it." actions={<span className="panel-count">{waiting.length}</span>}>
+    <PanelSection title="Locations to approve" tip="Only you see this list. Players see a place once you approve it." actions={<span className="panel-count">{waiting.length}</span>}>
       <div className="pins">
         <button type="button" className="ghost-btn" onClick={() => void review({ action: 'list' })}>Check for new ones</button>
         {!waiting.length && <small>Nothing is waiting.</small>}
