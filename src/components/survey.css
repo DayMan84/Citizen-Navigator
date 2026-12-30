@@ -8,6 +8,8 @@
 .survey-readout { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); padding:5px 10px; background:rgba(2,12,24,.82); color:var(--text); font:600 13px/1 var(--font-body); font-variant-numeric:tabular-nums; white-space:pre; pointer-events:none }
 .survey-readout:empty { display:none }
 .survey-switch { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:32; display:flex; align-items:center; gap:9px; padding:7px 13px; border:1px solid var(--line); background:rgba(2,12,24,.86); color:var(--text); font:600 11px/1 var(--font-display); letter-spacing:.08em; cursor:pointer; -webkit-app-region:no-drag }
+/* Clear of System view, which moves over for a window at the right. */
+@media (min-width:641px) { .map-wrap:has(.map-system-btn) .survey-switch { left:max(var(--corner-right,0px) + 85px, min(50%, 100% - (var(--right-inset,0px) + var(--clear,0px) + 140px) * var(--ui-scale,1) - 80px)) } }
 .survey-switch i { position:relative; width:26px; height:14px; border-radius:7px; background:#29485a }
 .survey-switch i::after { content:''; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#cfe6f2; transition:transform .15s }
 .survey-switch[aria-checked=true] { border-color:var(--accent) }

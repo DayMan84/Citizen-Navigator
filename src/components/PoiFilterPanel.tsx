@@ -64,7 +64,7 @@ export function PoiFilterPanel() {
     <div className="poi-filters panel-stack">
       <PanelSection
         title="POI filters"
-        hint="What marker types appear on the map. Data from starmap.space community POIs."
+        tip="What marker types appear on the map. Data from starmap.space community POIs."
         actions={
           <div className="panel-section-actions">
             <button type="button" className="ghost-btn" onClick={() => setAllPoiFilters(true)}>

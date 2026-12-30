@@ -10,7 +10,6 @@ import { MapSideBar } from '@/components/MapSideBar'
 import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
-import { NavFeedback } from '@/components/NavFeedback'
 import { NavHud } from '@/components/NavHud'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
 import { TextureJobBar } from '@/components/TextureJobBar'
@@ -234,7 +233,7 @@ export default function App() {
           <MapPassengers covered={covered} framed={chrome} />
           {interactive && <MissionEnd />}
           {interactive && <MissionAsk />}
-          {showNavHud && !caving && <NavHud />}
+          {showNavHud && !caving && <NavHud idle={chrome && interactive} />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (
             <button
@@ -294,7 +293,6 @@ export default function App() {
               <DangerPanel onSettings={() => { setSection('reports'); showWindow('settings') }} />
               <OreFinder />
               <PoiFilterPanel />
-              <NavFeedback />
             </FloatingPanel>
           )}
           {chrome && open.includes('settings') && (
