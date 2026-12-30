@@ -52,7 +52,7 @@ function Library() {
   const [error, setError] = useState('')
   const status = ({ a }: Kept) => { const r = runs[a.id]; return !r ? 'Not started' : r.endedAt ? `Completed ${new Date(r.endedAt).toLocaleDateString()}` : 'Under way' }
   return (
-    <PanelSection title="Expeditions" hint="Write an adventure for other players, or play one of theirs. You hand them out as files.">
+    <PanelSection title="Expeditions" tip="Write an adventure for other players, or play one of theirs. You hand them out as files.">
       <div className="pins">
         <div className="pin-actions">
           <button type="button" className="pin-primary" onClick={createAdventure}>Create an expedition</button>

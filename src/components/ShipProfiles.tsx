@@ -42,6 +42,18 @@ function rowsFor(p: ShipProfile) {
   return rows
 }
 
+/** Where it comes from, and what is missing as long as nothing is known. */
+export function ShipProfilesTip() {
+  useShips((s) => s.rev)
+  const none = !Object.values(useShips((s) => s.ships)).some((p) => p.updatedAt)
+  return (
+    <>
+      <p>Learned from telemetry and kept on this computer only, until you delete it. The game does not tell the app thrust, mass, cargo or which way the ship points. So these are estimates from earlier flights, and a loaded ship can need more room.</p>
+      {none && <p>Nothing learned yet. Connect telemetry and fly. A stopping distance appears after at least two hard brakings from about the same speed.</p>}
+    </>
+  )
+}
+
 /** What was learned about each ship, and the way to forget it. */
 export function ShipProfiles() {
   const { ships, unsaved } = useShips()
@@ -54,9 +66,7 @@ export function ShipProfiles() {
     <div className="sc-feed">
       <label><input type="checkbox" checked={learnShips} onChange={() => set({ learnShips: !learnShips })} /> Learn how my ships fly</label>
       <label><input type="checkbox" checked={brakeCue} onChange={() => set({ brakeCue: !brakeCue })} /> Say on the flight card when to slow down</label>
-      <small>Learned from telemetry and kept on this computer only, until you delete it. The game does not tell the app thrust, mass, cargo or which way the ship points. So these are estimates from earlier flights, and a loaded ship can need more room.</small>
       {unsaved && <small role="alert">This can’t be saved. Check the free space on this computer.</small>}
-      {!list.length && <small>Nothing learned yet. Connect telemetry and fly. A stopping distance appears after at least two hard brakings from about the same speed.</small>}
       {list.map((p) => {
         const rows = rowsFor(p)
         return (

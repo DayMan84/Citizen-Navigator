@@ -29,7 +29,7 @@ export function ReplayLibrary() {
   const watch = (work: () => Promise<void> | void) => async () => { try { setNote(''); await work() } catch { setNote('This flight can’t be read.') } }
   const now = (mode?: 'recap') => watch(() => { const f = currentFlight(); if (f && f.samples.length > 1) openReplay(structuredClone(f), mode); else setNote('This flight has only just begun. Try again in a few seconds.') })
   return (
-    <PanelSection title="Flight replay" hint="Watch a flight again in 3D, or as a short recap you can save as a movie.">
+    <PanelSection title="Flight replay" tip="Watch a flight again in 3D, or as a short recap you can save as a movie.">
       <ul className="replay-list">
         {(id || currentFlight()) && <li><span><strong>This flight so far</strong><small>From game telemetry, held in memory</small></span><button type="button" className="ovl-chip" onClick={now()}>Replay</button><button type="button" className="ovl-chip" onClick={now('recap')}>Recap</button></li>}
         {(all ? list : list.slice(0, SHOWN)).map((f) => (

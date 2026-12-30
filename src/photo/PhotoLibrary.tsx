@@ -17,7 +17,7 @@ export function PhotoLibrary() {
   useSystemStore((s) => s.systemId)
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(id) }, [])
   return (
-    <PanelSection title="Photo plans" hint="Plan pictures by the light: golden hour, sunsets behind a mountain, and worlds in the sky." actions={<button type="button" className="ghost-btn" onClick={planWorld}>New plan</button>}>
+    <PanelSection title="Photo plans" tip="Plan pictures by the light: golden hour, sunsets behind a mountain, and worlds in the sky." actions={<button type="button" className="ghost-btn" onClick={planWorld}>New plan</button>}>
       {!plans.length && <p className="muted">No plans yet. Select a planet or a moon and press New plan, or right-click the ground and choose “Plan a photo here”.</p>}
       <ul className="photo-list">
         {plans.map((p) => (

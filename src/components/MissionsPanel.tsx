@@ -27,6 +27,9 @@ function About({ m }: { m: Mission }) {
   )
 }
 
+/** Shown beside the name of the window. */
+export const PAY_TERMS = 'Pay is in-game money only, and you pay it in the game. RSI’s terms forbid in-game work for real money. The app can’t check who a player is, or that anyone pays.'
+
 /** Ask for escorts and gunners, or fly for someone who did. */
 export function MissionsPanel() {
   const code = useShard((s) => s.code)
@@ -52,7 +55,6 @@ export function MissionsPanel() {
         </PanelSection>
       )}
       {code && <Ask />}
-      <p className="ovl-note">Pay is in-game money only, and you pay it in the game. RSI’s terms forbid in-game work for real money. The app can’t check who a player is, or that anyone pays.</p>
     </>
   )
 }

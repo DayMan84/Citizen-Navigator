@@ -2115,7 +2115,7 @@ body,
   font-size: 12px;
 }
 
-.set-pack > :last-child {
+.set-pack > :last-child:not(.tip) {
   margin-left: auto;
 }
 
@@ -3537,6 +3537,9 @@ button.ark-system-title:hover {
 .game-card.round[data-folding] :is(.game-card-disc, .card-disc-overlay) { transition: none; }
 
 .style-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.style-pick > div { position: relative; display: grid; }
+/* Beside the label, or a click on the help would also choose the style. */
+.style-pick .tip { position: absolute; right: 8px; bottom: 9px; }
 .style-pick label {
   display: flex;
   flex-direction: column;
@@ -3550,10 +3553,9 @@ button.ark-system-title:hover {
 .style-pick label:hover { border-color: var(--line); }
 .style-pick label.active { border-color: var(--accent); background: rgba(61, 214, 255, 0.08); }
 .style-pick label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.style-pick svg { width: 100%; height: 120px; }
+.style-pick label svg { width: 100%; height: 120px; }
 .style-pick span { display: flex; align-items: center; gap: 8px; }
 .style-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.style-pick small { font-weight: 500; opacity: 0.7; }
 
 .theme-row { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 6px 0; color: var(--text); font: 500 13px/1.3 var(--font-body); }
 .theme-row select, .ship-setup select { width: 100%; min-width: 0; padding: 6px 8px; background: #0a1826; border: 1px solid var(--line); color: var(--text); font: 500 13px/1.2 var(--font-body); }

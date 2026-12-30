@@ -7,12 +7,15 @@ import './markers.css'
 
 /** The player's maps of caves and other interiors. */
 export function CavesPanel() {
-  const { maps, loaded, walkId } = useCaves()
+  const { maps, walkId } = useCaves()
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [sure, setSure] = useState('')
   return (
-    <PanelSection title="Caves and interiors" hint="Draw maps of caves and buildings from your own measurements, sketches and photos. They stay on your computer.">
+    <PanelSection title="Caves and interiors" tip={<>
+      <p>Draw maps of caves and buildings from your own measurements, sketches and photos. They stay on your computer.</p>
+      <p>You can also right-click a cave or a building on the map and choose <b>Map the inside</b>. In the game, <b>Ctrl+Alt+B</b> drops a breadcrumb and starts a map by itself.</p>
+    </>}>
       <div className="pins">
         <div className="pin-actions">
           <button type="button" className="pin-primary" onClick={() => startCave()}>New map</button>
@@ -25,7 +28,6 @@ export function CavesPanel() {
           }} />
         </div>
         {error && <b role="alert">{error}</b>}
-        {loaded && maps.length === 0 && <small>You can also right-click a cave or a building on the map and choose <b>Map the inside</b>. In the game, <b>Ctrl+Alt+B</b> drops a breadcrumb and starts a map by itself.</small>}
         {maps.map((m) => {
           const known = [...solve(m).sure.values()], count = (k: string) => known.filter((v) => v === k).length
           return (

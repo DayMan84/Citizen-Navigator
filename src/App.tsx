@@ -47,7 +47,7 @@ import { startMissionNotes } from '@/store/missionNoteStore'
 import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
-import { MissionEnd, MissionsPanel } from '@/components/MissionsPanel'
+import { MissionEnd, MissionsPanel, PAY_TERMS } from '@/components/MissionsPanel'
 import { startMissions } from '@/store/missionStore'
 import { startOps } from '@/store/opsStore'
 import { startGuide, useGuide } from '@/store/guideStore'
@@ -283,7 +283,7 @@ export default function App() {
             </FloatingPanel>
           )}
           {chrome && tab === 'missions' && (
-            <FloatingPanel title="Missions" storageKey="sc-nav-missions-panel" onClose={() => setTab('search')}>
+            <FloatingPanel title="Missions" tip={PAY_TERMS} storageKey="sc-nav-missions-panel" onClose={() => setTab('search')}>
               <MissionsPanel />
             </FloatingPanel>
           )}

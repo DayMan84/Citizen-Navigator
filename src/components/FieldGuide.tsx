@@ -82,7 +82,7 @@ function Contents() {
   const photos = written.reduce((n, p) => n + p.photos, 0)
   return (
     <>
-      <p className="fg-lead">{entries.length ? `${entriesOf(entries.length)} on ${count(written.length, 'world')}, with ${count(photos, 'photo')}.` : 'Your journal records where you have been. Write down here what you found there: rocks, plants, creatures, weather, wrecks and views.'}</p>
+      {entries.length > 0 && <p className="fg-lead">{`${entriesOf(entries.length)} on ${count(written.length, 'world')}, with ${count(photos, 'photo')}.`}</p>}
       <div className="ovl-chips">
         <button type="button" className="ovl-chip active" onClick={() => write()}>+ New entry</button>
         <button type="button" className={`ovl-chip ${pins ? 'active' : ''}`} aria-pressed={pins} onClick={() => showPins(!pins)}>Show on the map</button>
