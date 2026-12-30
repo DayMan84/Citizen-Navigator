@@ -48,7 +48,6 @@ import { OperationsPanel } from '@/components/OperationsPanel'
 import { MissionEnd, MissionsPanel } from '@/components/MissionsPanel'
 import { startMissions } from '@/store/missionStore'
 import { startOps } from '@/store/opsStore'
-import { FieldGuide } from '@/components/FieldGuide'
 import { startGuide, useGuide } from '@/store/guideStore'
 import { ExpeditionsPanel } from '@/components/ExpeditionsPanel'
 import { startAdventures } from '@/store/adventureStore'
@@ -147,7 +146,7 @@ export default function App() {
   // A second click on an open tab closes it.
   const pick = (id: ArkTab) => setTab(tab === id ? 'search' : id)
   const guideAsked = useGuide((s) => s.asked)
-  useEffect(() => { if (guideAsked) setTab('guide') }, [guideAsked])
+  useEffect(() => { if (guideAsked) setTab('journal') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
   const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
   const focusName = selected?.name ?? destination?.name
@@ -290,13 +289,8 @@ export default function App() {
             </FloatingPanel>
           )}
           {chrome && tab === 'journal' && (
-            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" wide={430} onClose={() => setTab('search')}>
+            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" wide={500} onClose={() => setTab('search')}>
               <JournalPanel />
-            </FloatingPanel>
-          )}
-          {chrome && tab === 'guide' && (
-            <FloatingPanel title="Field guide" storageKey="sc-nav-guide-panel" wide={500} onClose={() => setTab('search')}>
-              <FieldGuide />
             </FloatingPanel>
           )}
           {chrome && tab === 'caves' && !caving && (

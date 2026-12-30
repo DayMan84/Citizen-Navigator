@@ -9,7 +9,7 @@
 - **Maps of caves and interiors:** draw passages, shafts, levels and hazards under **Caves**, from your own measurements, sketches and photos.
 - **Breadcrumbs:** press `Ctrl+Alt+B` as you walk through a cave and `Ctrl+Alt+V` when you go back one. The app draws every branch and lists the steps to the way out.
 - **Confirmed, measured or sketched:** each point shows whether its position came from `/showlocation`, from your measurements or from a drawing.
-- **Field guide:** a new tab to describe what you find on every world, from rocks and plants to weather, wrecks and views. Entries hold photos, date, game build, coordinates, classification, environmental notes and a history of every time you came back. They show on the map, can be searched, and stay on your computer.
+- **Field guide:** a new page of the journal to describe what you find on every world, from rocks and plants to weather, wrecks and views. Entries hold photos, date, game build, coordinates, classification, environmental notes and a history of every time you came back. They show on the map, can be searched, and stay on your computer.
 - **Expeditions:** a new tab to write adventures with stages, clues, photos, choices and endings, and hand them out as files. Players open one stage after the other, and hidden places stay hidden until they get there. **The Lost Surveyor** on Daymar is an example to try.
 - **Goals:** the journal's own lists of objectives have this name now, so they are not mixed up with expeditions.
 - **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
@@ -26,9 +26,9 @@
 - **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
-- **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal, the field guide and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
+- **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
-- **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under every page.
+- **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under the journal.
 - **Journal settings:** a cog in the journal opens one page with all its switches: explorer mode, discovering places, recording and keeping whole flights. Your choices stay as they were.
 
 **Fixed**

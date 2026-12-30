@@ -373,7 +373,7 @@ The journal stays on your computer and is never sent. Distances, heights, landin
 
 ### Field guide
 
-The journal records where you have been. The **Field guide** tab is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
+The journal records where you have been. **Journal → Field guide** is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
 
 - **Write an entry:** press **New entry**, or right-click the ground or a place on the map and choose **Describe in my field guide**. The app fills in the date, the game build and where you are, as far as it knows them. You can change all of it.
 - **Add photos:** choose, drop or paste up to 24 screenshots for each entry. The app keeps its own copies, so you can move or delete the originals.

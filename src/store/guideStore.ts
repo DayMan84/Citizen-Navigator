@@ -11,6 +11,7 @@ import { liveConditions } from '@/nav/telemetry'
 import { pictureIds, readEntries, readPicture, readThumb, writeGuide } from '@/store/guideDb'
 import type { SurfacePick } from '@/store/mapToolsStore'
 import { fromTelemetry } from '@/store/markerStore'
+import { turnTo } from '@/store/journalPage'
 import { useNavStore } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 
@@ -43,7 +44,10 @@ const uid = () => crypto.randomUUID()
 
 export const show = (view: View) => set({ view, picking: null })
 /** Opens the guide from somewhere else in the app. */
-export const openGuide = (view: View) => set((s) => ({ view, picking: null, asked: s.asked + 1 }))
+export function openGuide(view: View) {
+  turnTo('guide')
+  set((s) => ({ view, picking: null, asked: s.asked + 1 }))
+}
 export function showPins(on: boolean) {
   set({ pins: on })
   try { localStorage.setItem(PINS, on ? 'on' : 'off') } catch { hint('Could not save: storage is full') }
