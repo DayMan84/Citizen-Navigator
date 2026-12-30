@@ -9,8 +9,8 @@ export type Shape = 'card' | 'ring' | 'dash'
 export type Area = { x: number; y: number; width: number; height: number }
 /** Where the card goes in one ship. */
 export type Spot = { place: { x: number; y: number }; width: number }
-/** What the card's box is made of: the card with its strip, or the ring alone. */
-export type Frame = Strip | 'ring'
+/** What the card's box is made of: the card with its strip and maybe the column with the passengers, or the ring alone. */
+export type Frame = Strip | 'ring' | `${Strip}+pax`
 export type CardSettings = {
   corner: 'tl' | 'tr' | 'bl' | 'br'
   /** Share of the screen width (ultrawides count as 16:9). Measures the card without its strip. */
@@ -20,6 +20,8 @@ export type CardSettings = {
   place: { x: number; y: number } | null
   strip: Strip
   shape: Shape
+  /** The passengers have a column in the card. Only the rectangle grows for it. */
+  passengers?: boolean
   /** Box round the separate pieces. */
   area?: Area | null
   /** Places chosen for one ship, by ship key. They go before `place` and `width`. */
@@ -29,6 +31,8 @@ export type CardSettings = {
 /** The card's own layout units, and the strip beside it with a small gap. */
 export const CARD = { width: 604, height: 415 }
 export const STRIP = { row: 58, column: 150, gap: 6 }
+/** The column with the seatbelt sign, on the left inside the card's frame. A strip above or below runs along under it too. */
+export const PAX = { column: 214 }
 /**
  * The round card's box, and the line its ring opens into. The box is what the player places. The window is as
  * wide as the line, so it reaches past the box on the side with room.
@@ -38,23 +42,26 @@ export const CARD_MIN = { width: 200, height: Math.round((200 * CARD.height) / C
 const MAX_SHARE = 0.6
 
 /** Whole window in layout units, with where the card and the strip start inside it. */
-export const frameOf = (card: Pick<CardSettings, 'shape' | 'strip'>): Frame => (card.shape === 'ring' ? 'ring' : card.strip)
+export const frameOf = (card: Pick<CardSettings, 'shape' | 'strip' | 'passengers'>): Frame =>
+  card.shape === 'ring' ? 'ring' : card.shape === 'card' && card.passengers ? `${card.strip}+pax` : card.strip
 
-export function cardLayout(strip: Frame) {
-  if (strip === 'ring') {
+export function cardLayout(frame: Frame) {
+  if (frame === 'ring') {
     const box = { x: 0, y: 0, width: RING.size, height: RING.size }
     return { width: RING.size, height: RING.size, card: box, strip: box }
   }
+  const pax = frame.endsWith('+pax') ? PAX.column : 0
+  const strip = frame.replace('+pax', '') as Strip
   const w = strip === 'left' || strip === 'right' ? STRIP.column + STRIP.gap : 0
   const h = strip === 'top' || strip === 'bottom' ? STRIP.row + STRIP.gap : 0
   return {
-    width: CARD.width + w,
+    width: CARD.width + w + pax,
     height: CARD.height + h,
-    card: { x: strip === 'left' ? w : 0, y: strip === 'top' ? h : 0 },
+    card: { x: (strip === 'left' ? w : 0) + pax, y: strip === 'top' ? h : 0 },
     strip: {
-      x: strip === 'right' ? CARD.width + STRIP.gap : 0,
+      x: strip === 'right' ? pax + CARD.width + STRIP.gap : 0,
       y: strip === 'bottom' ? CARD.height + STRIP.gap : 0,
-      width: w ? STRIP.column : CARD.width,
+      width: w ? STRIP.column : CARD.width + pax,
       height: h ? STRIP.row : CARD.height,
     },
   }
@@ -154,4 +161,30 @@ export function ringWindow(box: Rect, area: Rect): { rect: Rect; at: number } {
   const width = Math.min(Math.round((RING.line * box.width) / RING.size), area.width)
   const x = Math.round(clamp(box.x + (box.width - width) / 2, area.x, area.x + area.width - width))
   return { rect: { x, y: box.y, width, height: box.height }, at: clamp((box.x - x) / Math.max(width - box.width, 1), 0, 1) }
+}
+
+/** The block with the seatbelt sign and the flights button beside the separate pieces, on a screen 1920 wide. */
+export const BAR = { width: 300, tall: 124, low: 42, gap: 8 }
+
+/** Where the bar goes: its own place if the player chose one, else at the top of the screen. */
+export function barRect(area: Rect, tall: boolean, place: { x: number; y: number } | null): Rect {
+  const scale = sizingWidth(area) / 1920
+  const width = Math.round(BAR.width * scale), height = Math.round((tall ? BAR.tall : BAR.low) * scale), gap = Math.round(BAR.gap * scale)
+  return keepInside({ ...(place ?? { x: area.x + (area.width - width) / 2, y: area.y + gap }), width, height }, area)
+}
+
+export type Hover = { inside: boolean; x: number; y: number; since: number; moved: number; open: boolean }
+export const HOVER_IDLE: Hover = { inside: false, x: NaN, y: NaN, since: 0, moved: -Infinity, open: false }
+const DWELL_MS = 200, STILL_MS = 4000
+
+/**
+ * Whether the bar takes the mouse. The game hides the pointer without moving it away, so a pointer that merely lies
+ * there must not catch the player's clicks: it has to move over the bar, stay a moment, and move again now and then.
+ */
+export function hover(last: Hover, at: { x: number; y: number }, box: Rect, now: number): Hover {
+  const inside = at.x >= box.x && at.y >= box.y && at.x < box.x + box.width && at.y < box.y + box.height
+  if (!inside) return { ...HOVER_IDLE, x: at.x, y: at.y }
+  const seen = !Number.isNaN(last.x), stirred = seen && (last.x !== at.x || last.y !== at.y)
+  const since = last.inside ? last.since : now, moved = stirred ? now : last.moved
+  return { inside, x: at.x, y: at.y, since, moved, open: now - since >= DWELL_MS && now - moved < STILL_MS }
 }

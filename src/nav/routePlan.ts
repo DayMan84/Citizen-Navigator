@@ -362,7 +362,7 @@ export class Planner {
 }
 
 /** Time at a pump. Provisional. */
-const REFUEL_S = 180
+export const REFUEL_S = 180
 /** Leaves something in the tank. */
 const RESERVE = 0.95
 function runsDry(hops: RouteHop[], { fullM, rangeM }: Drive) {

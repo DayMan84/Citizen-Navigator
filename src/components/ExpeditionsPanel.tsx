@@ -302,7 +302,7 @@ function Counting({ stage, step }: { stage: Stage; step: Step }) {
   return (
     <>
       {want > 1 && <><div className="exp-bar"><i style={{ width: `${Math.min(100, (have / want) * 100)}%` }} /></div><small>{Math.min(have, want).toLocaleString(undefined, { maximumFractionDigits: 0 })} of {want.toLocaleString()}</small></>}
-      <small>{on ? 'Your discovery journal counts this from the moment the stage opened.' : 'Your discovery journal is off, so nothing counts. Turn it on under Journal → Recording and data.'}</small>
+      <small>{on ? 'Your discovery journal counts this from the moment the stage opened.' : 'Your discovery journal is off, so nothing counts. Turn it on in the Journal, under the settings cog.'}</small>
     </>
   )
 }

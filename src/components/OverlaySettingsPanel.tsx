@@ -23,6 +23,7 @@ import {
   type RenderStyle,
 } from '@/store/overlayStore'
 import { SERVICE } from '@/store/dangerStore'
+import { leave } from '@/store/passengerStore'
 import { useNavStore } from '@/store/navStore'
 import { togglePinned, useWindowStore } from '@/store/windowStore'
 import { TextureProgress } from '@/components/TextureJobBar'
@@ -218,6 +219,7 @@ const LABEL_SWATCHES = ['#ffffff', '#d7f1ff', '#5ec8ff', '#ffc86a', '#39ff9c']
 type HotkeyId =
   | 'toggleVisible'
   | 'seatbeltSign'
+  | 'passengerList'
   | 'toggleInteractive'
   | 'toggleChrome'
   | 'toggleBackground'
@@ -239,6 +241,7 @@ type HotkeyId =
 const HOTKEY_LABELS: Record<HotkeyId, string> = {
   toggleVisible: 'Hide / show overlay',
   seatbeltSign: 'Seatbelt sign on / off',
+  passengerList: 'Passenger flights list',
   toggleAlwaysOnTop: 'Always on top (framed)',
   toggleInteractive: 'Game mode on / off',
   toggleChrome: 'Frame on / off',
@@ -264,7 +267,7 @@ const HOTKEY_GROUPS: [string, HotkeyId[]][] = [
   ['Ore finds', ['logOre', 'nextOre']],
   ['Navigation and mini map', ['toggleFollow', 'showLocation', 'miniZoomIn', 'miniZoomOut', 'miniZoomReset']],
   ['Caves and interiors', ['caveCrumb', 'caveBack']],
-  ['Passengers', ['seatbeltSign']],
+  ['Passengers', ['seatbeltSign', 'passengerList']],
   ['PvP and griefing', REPORT_KEYS],
 ]
 
@@ -306,7 +309,10 @@ function Toggle({
   label,
   k,
   hint,
+  off = (go) => go(),
 }: {
+  /** Gets what switches it off, and may ask the player first. */
+  off?: (go: () => void) => void
   label: string
   k: keyof OverlayDisplay
   hint?: string
@@ -319,7 +325,7 @@ function Toggle({
         type="checkbox"
         className="ovl-switch-input"
         checked={value}
-        onChange={(e) => set({ [k]: e.target.checked })}
+        onChange={(e) => (e.target.checked ? set({ [k]: true }) : off(() => set({ [k]: false })))}
       />
       <span className="ovl-switch" aria-hidden />
       <span className="ovl-toggle-label">{label}</span>
@@ -933,11 +939,13 @@ export function OverlaySettingsPanel({ section, onSection }: {
       <div className="set-columns">
         <div className="set-col">
           <PanelSection title="Passenger flights" hint="Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.">
-            <Toggle label="Passenger mode" k="passengers" />
+            <Toggle label="Passenger mode" k="passengers" off={leave} />
             {s.passengers && <>
+              <Toggle label="Sign and flights button over the game" k="passengerBar" />
               <Toggle label="Cabin sounds" k="passengerSound" />
               <Toggle label="Traffic on the map" k="showTraffic" />
-              <KeyList ids={['seatbeltSign']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+              <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+              {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the separate sign and flight list back</button>}
             </>}
             <p className="ovl-note">Passengers are made up by the app. Flights pay rank points, not UEC, and your record stays on this computer.</p>
           </PanelSection>
@@ -1299,7 +1307,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
 
           <PanelSection title="Reset" hint="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
-            <button type="button" className="ovl-chip" onClick={() => s.reset()}>
+            <button type="button" className="ovl-chip" onClick={() => leave(s.reset)}>
               Reset all display defaults
             </button>
           </PanelSection>

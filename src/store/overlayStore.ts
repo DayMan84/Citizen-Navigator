@@ -114,6 +114,8 @@ export type OverlayDisplay = {
   ore: string
   /** Virtual passengers to fly between ports. Everything about them stays on this computer. */
   passengers: boolean
+  /** The seatbelt sign and the flights button in a bar of their own over the game. */
+  passengerBar: boolean
   /** The sound of the seatbelt sign. */
   passengerSound: boolean
   /** Shade the map by where passengers are waiting and which way they fly. */
@@ -207,6 +209,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   sharedOres: true,
   ore: '',
   passengers: false,
+  passengerBar: true,
   passengerSound: true,
   showTraffic: true,
   showNavHud: true,

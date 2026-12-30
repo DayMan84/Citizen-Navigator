@@ -89,6 +89,18 @@ test('the folded panel ends flush with the top or bottom, and glides there witho
     }
   }
 })
+test('with the passengers in it, the panel still folds inside the window and meets its strip', () => {
+  const { withPassengers } = mod.exports
+  for (const side of SIDES) for (const t of steps) {
+    const L = cardLayout(`${side}+pax`), p = foldPose(t, side)
+    for (const box of [withPassengers(p.panel), ...(p.merged ? [withPassengers(p.whole)] : [])]) {
+      const left = box.x + L.card.x
+      assert(left > -1e-6 && left + box.width < L.width + 1e-6, `${side} ${t}`)
+    }
+    if (t === 1 && side === 'left') near(withPassengers(p.whole).x + L.card.x, 0, side)
+    if (t === 1 && (side === 'top' || side === 'bottom')) near(withPassengers(p.whole).width, L.strip.width, side)
+  }
+})
 test('the edge is the nearer one, on any screen', () => {
   const at = (screenY, availTop = 0) => nearEdge({ screenY, outerHeight: 400, screen: { height: 1440, availTop } })
   assert.deepEqual([at(0), at(500), at(600), at(1000)], ['top', 'top', 'bottom', 'bottom'])

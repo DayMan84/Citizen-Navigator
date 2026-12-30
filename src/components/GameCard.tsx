@@ -1,11 +1,12 @@
 import { CabinMark, useAboard } from '@/components/Passengers'
+import { moodOf } from '@/nav/passengers'
 import { QuantumWarp } from './QuantumWarp'
 import { ZoneIcons, useZone } from './ZoneMarks'
 import { WormholeTunnel } from './WormholeTunnel'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, RING, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { CARD, RING, STRIP, cardLayout, type Frame, type Strip } from '../../electron/services/cardPlacement'
 import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
 import { ApproachView } from '@/components/ApproachView'
@@ -27,7 +28,9 @@ import { useMiniZoom } from '@/hooks/useMiniZoom'
 import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
-import { cardMove, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
+import { PassengerColumn } from '@/components/CardPassengers'
+import { usePassengers } from '@/store/passengerStore'
+import { cardMove, withPassengers, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
 import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
 import { useMappedOre, useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
@@ -579,6 +582,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const danger = useDangerAlert()
   // The passengers' mood stays in sight for the whole flight.
   const aboard = useAboard()
+  const inCard = usePassengers((s) => Boolean(s.inCard)) && !preview && !piece
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const fold = useFold(demo?.folded ?? (!piece && hub && compact && !placing && !danger && !landing && !aboard), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
@@ -591,9 +595,13 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const pose = ringed
     ? { ...cardMove(0, 'off', edge), disc: ringed.video && lerp(0.55, 1, ringed.video), marks: ringed.marks }
     : cardMove(fold, side, edge)
-  const plate = piece ? { ...pose.panel, width: MAP.width } : pose.panel
+  const column = inCard && !ring
+  const frame: Frame = column ? `${side}+pax` : side
+  const plate = piece ? { ...pose.panel, width: MAP.width } : column ? withPassengers(pose.panel) : pose.panel
+  const whole = column ? withPassengers(pose.whole) : pose.whole
   const icon = useMarkerIcon()
   const zone = useZone(preview)
+  const mood = !preview && aboard ? moodOf(aboard) : null
   const guidance = useApproaches((s) => s.guidance)
   const approach = !preview && guidance?.near && !card.trip?.travelling ? guidance : null
   const markerColor = useOverlayStore((s) => s.markerColor)
@@ -608,7 +616,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   }, [replay, reduced])
   const layout = ringed
     ? { width: placing ? RING.size : RING.line, height: RING.size, card: { x: ringed.centre.x - DISC.x, y: ringed.centre.y - DISC.y } }
-    : piece ? { ...MAP, card: { x: 0, y: 0 } } : cardLayout(side)
+    : piece ? { ...MAP, card: { x: 0, y: 0 } } : cardLayout(frame)
   const box = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
     left: `${(x / layout.width) * 100}%`, top: `${(y / layout.height) * 100}%`,
     width: `${(width / layout.width) * 100}%`, height: `${(height / layout.height) * 100}%`,
@@ -709,14 +717,14 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
 
   return (
     <div ref={root} data-folding={fold > 0 || undefined} data-exiting={exiting} data-arriving={arriving || undefined} className={`game-card ${ring ? 'round' : ''} ${motion ? '' : 'still'}`} role="status" aria-label="Flight card" style={{ aspectRatio: `${layout.width} / ${layout.height}`, transform: pose.slide ? `translateY(${pose.slide * 100}%)` : undefined }}>
-      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} theme={theme} />}
+      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} mood={mood} theme={theme} passengers={inCard} />}
       <div className="game-card-part" style={box({ ...layout.card, ...CARD })}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="game-card-back" aria-hidden>
         {ringed
           ? video > 0 && <circle className="card-plate" cx={DISC.x} cy={DISC.y} r={207.5} fill={theme.plate} fillOpacity={fill * video} />
           : <path className="card-panel" d={themedPath(theme.shape, plate)} fill={theme.plate} fillOpacity={fill * (1 - pose.merged)} stroke={theme.edge} strokeOpacity={0.55 * (1 - pose.merged)} strokeWidth={1.4} />}
-        {pose.merged > 0 && <path className="card-whole" d={themedPath(theme.shape, pose.whole)} fill={theme.plate} fillOpacity={fill * pose.merged} stroke={theme.edge} strokeOpacity={0.55 * pose.merged} strokeWidth={1.4} />}
-        {!ringed && <PanelTrim theme={theme} {...(pose.merged > 0.5 ? pose.whole : plate)} opacity={pose.merged > 0.5 ? pose.merged : 1 - pose.merged} />}
+        {pose.merged > 0 && <path className="card-whole" d={themedPath(theme.shape, whole)} fill={theme.plate} fillOpacity={fill * pose.merged} stroke={theme.edge} strokeOpacity={0.55 * pose.merged} strokeWidth={1.4} />}
+        {!ringed && <PanelTrim theme={theme} {...(pose.merged > 0.5 ? whole : plate)} opacity={pose.merged > 0.5 ? pose.merged : 1 - pose.merged} />}
         {pose.disc > 0 && <circle cx={DISC.x} cy={DISC.y} r={DISC.r * pose.disc} fill="#04080d" fillOpacity={Math.min(1, video * 5)} />}
       </svg>
       {/* Keep the renderer warm during quantum travel for the return to a world. */}
@@ -758,7 +766,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}
         {/* The passengers take its corner. */}
-        {!station && !travelling && !space && !aboard && <OreMark bodyId={card.body?.id} corner={ring} />}
+        {!station && !travelling && !space && (!aboard || inCard) && <OreMark bodyId={card.body?.id} corner={ring} />}
         {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <g transform={corner(75, 82)}><ClimbMark /></g>}
         {sun && <SunMark bearing={sun.bearingDeg - ringTurn} up={sun.up} />}
         {sun && (
@@ -778,9 +786,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
             )}
           </g>
         )}
-        {!preview && aboard && <g transform={ring ? 'translate(-46 400)' : 'translate(20 42)'}><CabinMark trip={aboard} /></g>}
+        {!preview && aboard && !inCard && <g transform={ring ? 'translate(-46 400)' : 'translate(20 42)'}><CabinMark trip={aboard} /></g>}
         {/* Opposite the mode. */}
-        <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} /></g>
+        <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} mood={mood} /></g>
         <circle className="card-confidence" cx={ring ? -39 : 27} cy={ring ? -50 : 23} r={6.5} fill={dot} />
         {ring ? card.position.text.split(' · ').map((part, i) => (
           <text key={i} className="card-confidence" x={-46} y={-26 + i * 14} fontSize={11.5} fontWeight={600} letterSpacing={0.5} fill={dot}>{part}</text>
@@ -863,6 +871,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
 
         </g>}
         {!ring && !piece && pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke={theme.line} strokeOpacity={0.4 * pose.marks} />}
+        {column && <PassengerColumn x={plate.x} y={plate.y} height={plate.height} joined={side === 'left' ? pose.merged : 0} theme={theme} fill={fill} />}
         {!ring && !piece && <FoldLines pose={pose} side={side} theme={theme} />}
         {!ring && !piece && card.rows.map(({ title, value, unit = '', colour }, i) => {
           const cell = pose.cells[i]
@@ -885,7 +894,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
           )
         })}
         {/* Beside the last readout once the card has folded. */}
-        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
+        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} mood={mood} size={1.2} /></g>}
         {!preview && pose.marks > 0 && (!danger || approach) && <BrakeCue id={card.ahead?.id} metres={card.ahead?.metres ?? null} now={card.now} small={!!approach} />}
         {!preview && pose.marks > 0 && <OreNote small={!!approach} />}
         {!preview && pose.marks > 0 && <CardDanger small={!!approach} />}
@@ -897,7 +906,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         )}
       </svg>
       </div>
-      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(side).strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} theme={theme} /></div>}
+      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(frame).strip)}><InfoStrip frame={frame} preview={preview} side={side} fill={fill} merged={pose.merged} theme={theme} /></div>}
     </div>
   )
 }

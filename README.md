@@ -77,6 +77,7 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | Change star system | Select **GLX** |
 | See more options for a place | Right-click it |
 | Measure a distance | Select the ruler, then two objects |
+| Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
 
 ### Destinations and routes
 
@@ -362,15 +363,18 @@ The file holds your story, your photos and the places you chose. It never holds 
 The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
 
 - **Explorer mode** is on from the start. Fog covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. Places on planets and moons appear once you have been there, and ore zones show only on explored ground. Stations, Lagrange points, jump points and other places in space that the game's own map shows are always visible, and so is what you selected, bookmarked or put on your route. Turn on **Known places** to show the rest, or **Hide fog** to switch explorer mode off. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
-- **Discover places yourself:** in the **Journal** tab, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
+- **Notes:** write one on any place under **Notes** in its details. **Journal → Notes** lists them all, takes you there or sets a route. **New group** makes a group that folds open and closed; choose it on a note to move the note there.
+- **Mission notes:** when you accept a mission in the game, the app asks on the map whether to keep a note for it. The note holds the requirements the game names and your progress, also after you drop the mission or close the game. Pick the mission up again, and the same note goes on. Count by hand what you gather: the game only counts what you hand in. Add what the game does not name under **Edit**. **New list** makes a list without a mission. **Journal → Settings** has a switch for all of it and one for the question.
+- **Settings:** the cog in the journal opens a page with all its switches.
+- **Discover places yourself:** in the journal’s settings, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
 - **Goals:** set objectives for yourself, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
-- **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
+- **Your data:** the same page switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
 
 ### Field guide
 
-The journal records where you have been. The **Field guide** tab is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
+The journal records where you have been. **Journal → Field guide** is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
 
 - **Write an entry:** press **New entry**, or right-click the ground or a place on the map and choose **Describe in my field guide**. The app fills in the date, the game build and where you are, as far as it knows them. You can change all of it.
 - **Add photos:** choose, drop or paste up to 24 screenshots for each entry. The app keeps its own copies, so you can move or delete the originals.
@@ -387,9 +391,11 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the **passenger flights** button on the map. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
-3. **Accept** a flight and stay on the ground until everyone is aboard.
-4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
+4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
+
+In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
 Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
 
@@ -401,12 +407,25 @@ Every flight starts with a score of 100:
 | Landing without the seatbelt sign | 10 |
 | More than 4 g for over 5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
+| Moving everyone to another ship | 5 |
+| Arriving late | 1 for each percent past the on-time window, up to 20 |
 
-The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. You lose one rank, and get a letter from corporate, if:
+Every flight has an expected flight time, which fits the distance and your ship. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
+
+The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
 
 - the score falls below 10,
-- life support stays off for five minutes, which no passenger survives, or
-- you die and lose the ship in flight.
+- life support stays off for five minutes, which no passenger survives,
+- you die and lose the ship in flight, or
+- you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
+
+A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+
+You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
+
+If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
+
+The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
 
 Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
 
@@ -414,13 +433,13 @@ Flights pay rank points, never UEC. Your record stays on your computer and is ne
 
 ![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
 
-Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
+Watch a flight again in 3D. Open **Journal → Replays**. The demonstration flight there is made up, so you can try it before you have flown.
 
 To record a flight, press **Save this flight so far** under **Settings → Telemetry → Recordings & history**. Recordings stay on your computer.
 
 <img src="docs/images/saved-flights.jpg" width="560" alt="A list of saved flights with Replay, Export and Delete">
 
-- **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay**. Flights need the game's telemetry.
+- **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay** in the journal’s settings. Flights need the game's telemetry.
 - **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
 - **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
 - **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles, as in the picture below.
@@ -434,7 +453,7 @@ Green diamonds are positions the game gave you through `/showlocation`. The dash
 
 ![The photo planner on Daymar: the light on the globe, the view with the sun behind a mountain, and the time slider](docs/images/photo-planner.jpg)
 
-Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photo plans → New plan**.
+Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photos → New plan**.
 
 - **Time slider:** drag it, or press play, and watch the light move over the globe. Golden and blue hour are colored.
 - **Where to stand:** choose a subject, and the app finds places with the sun behind it, beside it or behind you. Give its height to time the sun at the top.
@@ -561,6 +580,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
 | `Ctrl+Alt+V` | Go back one breadcrumb |
 | `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
+| `Ctrl+Alt+F` | Open or close the list of passenger flights |
 
 Change them under **Settings → Hotkeys**.
 

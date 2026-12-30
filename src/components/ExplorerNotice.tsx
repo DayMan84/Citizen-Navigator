@@ -24,7 +24,7 @@ export function ExplorerNotice() {
       onCancel={(e) => { e.preventDefault(); answer(true) }}>
       <h2 id="explorer-title">Explorer mode is on</h2>
       <p>Ground you have not explored is covered by fog. Places on planets and moons, and ore, stay hidden until you have been there. Stations and other places in space that the game's own map shows are always visible.</p>
-      <p>You can switch it on or off at any time in the <b>Journal</b> tab.</p>
+      <p>You can switch it on or off at any time in the <b>Journal</b>, under the settings cog.</p>
       <label className="ovl-toggle">
         <input type="checkbox" className="ovl-switch-input" checked={never} onChange={(e) => setNever(e.target.checked)} />
         <span className="ovl-switch" aria-hidden />

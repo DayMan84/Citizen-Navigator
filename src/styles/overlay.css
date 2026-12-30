@@ -438,8 +438,23 @@ body,
 }
 
 /* ─── Map viewport ─── */
+/* Room for the tabs that float at the right of the map. --clear is the same inside a panel that the interface size zooms. */
+.map-wrap.has-side {
+  --side: 58px;
+  --clear: calc(var(--side) / var(--ui-scale, 1));
+}
+
+.map-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
 .map-wrap {
   position: relative;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
   margin: 6px 8px 0;
   overflow: hidden;
@@ -522,7 +537,7 @@ body,
 .map-system-btn {
   position: absolute;
   top: 12px;
-  right: calc(14px + var(--right-inset, 0px));
+  right: calc(14px + var(--right-inset, 0px) + var(--clear, 0px));
   z-index: 30;
   border: 1px solid var(--line);
   background: rgba(2, 12, 24, 0.82);
@@ -726,10 +741,10 @@ body,
 
 .ark-float-panel {
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--clear, 0px) / 2);
   top: max(8px, 2%);
   transform: translateX(-50%);
-  width: min(560px, calc(100% - 24px));
+  width: min(560px, calc(100% - 24px - var(--clear, 0px)));
   max-height: min(78%, calc(100% - 16px));
   overflow: auto;
   background: rgba(3, 14, 28, 0.94);
@@ -743,13 +758,13 @@ body,
 
 .ark-overlay-panel {
   top: max(8px, 2%);
-  width: min(540px, calc(100% - 24px));
+  width: min(540px, calc(100% - 24px - var(--clear, 0px)));
   max-height: min(82%, calc(100% - 16px));
   padding: 8px 10px 12px;
 }
 
 .ark-overlay-panel.ark-display-panel {
-  width: min(560px, calc(100% - 24px));
+  width: min(560px, calc(100% - 24px - var(--clear, 0px)));
 }
 
 /* Keep settings clear of the map toolbar. */
@@ -757,7 +772,7 @@ body,
   .ark-float-panel.ark-overlay-panel.ark-settings-panel {
     top: 48px;
     left: 62px;
-    right: 12px;
+    right: calc(12px + var(--clear, 0px));
     width: auto;
     max-width: 1080px;
     margin-inline: auto;
@@ -1269,7 +1284,7 @@ body,
 .info-chrome {
   position: absolute;
   top: 52px;
-  right: calc(14px + var(--right-inset, 0px));
+  right: calc(14px + var(--right-inset, 0px) + var(--clear, 0px));
   z-index: 35;
   display: flex;
   flex-direction: column;
@@ -1783,7 +1798,7 @@ body,
 
 .nav-hud-strip.place-side {
   top: 56px;
-  right: calc(14px + var(--right-inset, 0px));
+  right: calc(14px + var(--right-inset, 0px) + var(--clear, 0px));
   width: min(210px, 34vw);
   flex-direction: column;
   align-items: flex-end;
@@ -1852,7 +1867,7 @@ body,
 
 .nav-hud.corner-tr {
   top: 48px;
-  right: calc(14px + var(--right-inset, 0px));
+  right: calc(14px + var(--right-inset, 0px) + var(--clear, 0px));
 }
 
 .nav-hud.corner-bl {
@@ -1862,7 +1877,7 @@ body,
 
 .nav-hud.corner-br {
   bottom: 14px;
-  right: calc(14px + var(--right-inset, 0px));
+  right: calc(14px + var(--right-inset, 0px) + var(--clear, 0px));
 }
 
 .shell.bare .nav-hud.corner-tl,
@@ -2668,6 +2683,45 @@ body,
 .map-tools button:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* The tabs at the right are the same rail, mirrored. In a low window the list scrolls. */
+.map-tools.map-side {
+  left: auto;
+  /* 14px from the edge of the map and level with the tools. The map has a margin of 8px here and 6px above. */
+  right: 23px;
+  top: calc(50% + 3px);
+  max-height: calc(100% - 22px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+/* Next to the survey, caves, replay and photo planner, which fill the whole map with their own controls. */
+.map-tools.map-side.beside {
+  position: relative;
+  right: auto;
+  top: auto;
+  transform: none;
+  align-self: center;
+  margin: 0 8px 0 -2px;
+}
+
+.map-side button { flex: none; padding: 0; }
+.map-side button:focus-visible { outline: 2px solid #96e5ff; outline-offset: -2px; }
+
+.map-side-tip {
+  position: absolute;
+  z-index: 90;
+  translate: 0 -50%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: rgba(2, 12, 24, 0.96);
+  color: #f2fbff;
+  font: 600 13px/1 var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .measure-banner {

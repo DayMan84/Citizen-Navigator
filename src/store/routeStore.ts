@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { getBody } from '@/data/stanton'
 import { loadOres, type Ore } from '@/data/ores'
-import { loadShips, type Ship } from '@/data/ships'
+import { findShip, loadShips, type Ship } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useTrip } from '@/hooks/useTrip'
 import { WARN_KM, globalOf } from '@/nav/danger'
@@ -55,6 +55,9 @@ export const loadFigures = () => Promise.all([
   loadShips().then((v) => { ships = v }, (err) => console.warn(err)),
   loadOres().then((v) => { ores = v.ores }, (err) => console.warn(err)),
 ])
+
+/** The drive of a ship by its code and name, with what was learned from flying it. */
+export const driveOf = (key: string, name: string) => driveFor(ships, findShip(ships, key) ? key : name, null, useRoutes.getState().learned[name])
 
 export function currentDrive() {
   const { frame } = useTelemetry.getState()

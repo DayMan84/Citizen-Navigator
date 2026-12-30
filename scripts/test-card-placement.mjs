@@ -9,7 +9,7 @@ const { outputFiles } = await build({
 })
 const m = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 const wide = { x: 0, y: 0, width: 3440, height: 1440 }
-const card = { corner: 'bl', width: 0.24, screen: 'main', place: null, strip: 'off' }
+const card = { corner: 'bl', width: 0.24, screen: 'main', place: null, strip: 'off', shape: 'card' }
 const inside = (r, a) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height
 
 test('an ultrawide gets the same card as a 16:9 screen of the same height', () => {
@@ -54,4 +54,40 @@ test('a saved spot comes back exactly', () => {
   const r = m.dragCard({ x: 40, y: 900, width: 614, height: 422 }, 'tr', -250, 170, wide)
   const saved = { ...card, width: r.width / m.sizingWidth(wide), place: { x: r.x, y: r.y } }
   assert.deepEqual(m.cardRect(wide, saved), r)
+})
+
+test('the passenger block stays on the screen', () => {
+  for (const area of [wide, { x: 1920, y: -200, width: 1920, height: 1080 }]) for (const tall of [false, true]) {
+    assert(inside(m.barRect(area, tall, null), area))
+    assert(inside(m.barRect(area, tall, { x: 9000, y: 9000 }), area))
+  }
+  assert.equal(m.barRect(wide, true, null).y, Math.round(8 * 2560 / 1920))
+})
+test('the column with the passengers makes the rectangle wider and leaves the card where it was', () => {
+  for (const strip of ['off', 'top', 'bottom', 'left', 'right']) {
+    const base = { ...card, strip, place: { x: 900, y: 500 } }, frame = m.frameOf({ ...base, passengers: true }), L = m.cardLayout(frame)
+    const before = m.cardRect(wide, base), r = m.cardRect(wide, { ...base, passengers: true }), scale = r.width / L.width
+    assert(Math.abs(r.height - before.height) <= 1)
+    assert(Math.abs(r.width - before.width - m.PAX.column * scale) <= 1.5, strip)
+    assert(Math.abs(r.x + L.card.x * scale - 900) <= 1 && Math.abs(r.y + L.card.y * scale - 500) <= 1, strip)
+    const back = m.placeOf(r, wide, frame).place
+    assert(Math.abs(back.x - 900) <= 1 && Math.abs(back.y - 500) <= 1, strip)
+  }
+  for (const shape of ['ring', 'dash']) assert.equal(m.frameOf({ ...card, shape, passengers: true }), m.frameOf({ ...card, shape }))
+})
+test('the passenger bar only takes the mouse from a pointer that moves over it', () => {
+  const box = { x: 100, y: 100, width: 300, height: 40 }
+  let h = m.HOVER_IDLE
+  // Hidden by the game and lying still where the bar is.
+  for (let t = 0; t < 5000; t += 100) { h = m.hover(h, { x: 150, y: 110 }, box, t); assert.equal(h.open, false) }
+  h = m.hover(h, { x: 90, y: 90 }, box, 5000)
+  h = m.hover(h, { x: 150, y: 110 }, box, 5100)
+  assert.equal(h.open, false, 'only passing over')
+  h = m.hover(h, { x: 152, y: 110 }, box, 5300)
+  assert.equal(h.open, true)
+  h = m.hover(h, { x: 152, y: 110 }, box, 9400)
+  assert.equal(h.open, false, 'left lying there')
+  h = m.hover(h, { x: 153, y: 110 }, box, 9500)
+  assert.equal(h.open, true)
+  assert.equal(m.hover(h, { x: 0, y: 0 }, box, 9600).open, false)
 })

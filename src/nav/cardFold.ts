@@ -1,4 +1,4 @@
-import { CARD, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { CARD, PAX, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
 
 type Outline = { x: number; y: number; width: number; height: number; cut: number }
 
@@ -78,6 +78,9 @@ export function foldPose(t: number, strip: Strip): FoldPose {
   const whole = { ...panel, y: top ? from - STRIP.row : from, height: panel.height + STRIP.row }
   return { panel, whole, disc, marks, small: swing, merged, cells }
 }
+
+/** A panel's outline with the passengers' column added on its left. */
+export const withPassengers = <T extends Outline>(panel: T): T => ({ ...panel, x: panel.x - PAX.column, width: panel.width + PAX.column })
 
 /** Share of the whole move spent folding. The rest is the glide to the edge. */
 const FOLDING = 0.8

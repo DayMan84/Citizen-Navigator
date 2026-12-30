@@ -23,6 +23,7 @@ import { GameLogWatcher } from './services/gameLogWatcher'
 import { RELEASES_PAGE, Updater } from './services/updater'
 import { JumpRecorder } from './services/jumpRecorder'
 import { loadSettings, saveSettings, type OverlaySettings, type SettingsPatch } from './services/settings'
+import { passengerWindows } from './services/passengerWindows'
 import { closeTitle, showTitle } from './services/titleWindow'
 import { promptShowLocation } from './services/showLocationPrompt'
 import {
@@ -136,6 +137,8 @@ function cardBounds(from: Electron.Rectangle, all: OverlaySettings['gameCard']) 
   return rect
 }
 
+let passengers: ReturnType<typeof passengerWindows> | null = null
+
 /** Puts the card where it belongs now, such as after a change of ship during the game. */
 function refitCard() {
   if (!win || win.isDestroyed() || interactive || placing) return
@@ -145,19 +148,19 @@ function refitCard() {
   win.webContents.send('overlay:window-state', windowState())
 }
 
-export type CardFit = { ship: string | null; only: boolean; shape: Shape; strip: Strip; area: Area | null }
+export type CardFit = { ship: string | null; only: boolean; shape: Shape; strip: Strip; area: Area | null; passengers?: boolean }
 
 /** What the flight card looks like now, and for which ship. */
 function fitCard(fit: CardFit) {
   if (!fit || !['card', 'ring', 'dash'].includes(fit.shape) || !['off', 'top', 'bottom', 'left', 'right'].includes(fit.strip)) return
-  const { ship, shape, strip, area } = fit
+  const { ship, shape, strip, area } = fit, passengers = Boolean(fit.passengers)
   if (area && ![area.x, area.y, area.width, area.height].every(Number.isFinite)) return
   cardShip = typeof ship === 'string' && /^[a-z0-9][\w-]{0,79}$/i.test(ship) ? ship : null
   cardOnly = Boolean(fit.only)
   const settings = loadSettings()
   const { gameCard } = settings
-  if (gameCard.shape !== shape || gameCard.strip !== strip || JSON.stringify(gameCard.area ?? null) !== JSON.stringify(area)) {
-    saveSettings({ ...settings, gameCard: { ...gameCard, shape, strip, area } })
+  if (gameCard.shape !== shape || gameCard.strip !== strip || Boolean(gameCard.passengers) !== passengers || JSON.stringify(gameCard.area ?? null) !== JSON.stringify(area)) {
+    saveSettings({ ...settings, gameCard: { ...gameCard, shape, strip, area, passengers } })
   }
   refitCard()
 }
@@ -382,6 +385,12 @@ function createWindow() {
   win.on('show', applyTopState)
   win.webContents.on('did-finish-load', applyTopState)
 
+  passengers = passengerWindows({
+    win,
+    read: () => loadSettings().passengers,
+    save: (places) => { saveSettings({ ...loadSettings(), passengers: places }) },
+  })
+
   win.loadURL(APP_PAGE)
 
   win.on('moved', () => {
@@ -518,6 +527,7 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
   bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
   bind(settings.hotkeys.seatbeltSign, () => sendCommand('seatbelt-sign'))
+  bind(settings.hotkeys.passengerList, () => sendCommand('passenger-list'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
@@ -632,6 +642,8 @@ ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, o
 
 ipcMain.handle('settings:get', () => loadSettings())
 
+/** For the page to ask once it listens: the log may have been read before that. */
+ipcMain.handle('nav:missions', () => gameLogWatcher.missions.list)
 ipcMain.handle('nav:prompt-showlocation', () => runShowLocationPrompt())
 
 ipcMain.handle('settings:set', (_e, partial: SettingsPatch) => {
@@ -683,6 +695,12 @@ ipcMain.on('overlay:forget-ship', (event, ship: unknown) => {
 })
 
 ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
+
+for (const [channel, act] of Object.entries({
+  'passengers:bar': (v: unknown) => passengers?.setState(v),
+  'passengers:drag': (v: unknown) => passengers?.drag(v),
+  'passengers:reset': () => passengers?.reset(),
+})) ipcMain.on(channel, (event, v: unknown) => { if (event.sender === win?.webContents) act(v) })
 
 ipcMain.on('title:show', (event, title: unknown) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !win.isVisible()) return

@@ -10,7 +10,7 @@ export type NavPosition = ParsedPosition & { source: 'clipboard' | 'log' }
 
 export type OverlayCommand = 'toggle-chrome' | 'toggle-background' | 'toggle-follow'
   | 'mini-zoom-in' | 'mini-zoom-out' | 'mini-zoom-reset' | 'log-ore' | 'next-ore'
-  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet' | 'cave-crumb' | 'cave-back' | 'seatbelt-sign'
+  | 'report-pvp' | 'report-griefing' | 'area-active' | 'area-quiet' | 'cave-crumb' | 'cave-back' | 'seatbelt-sign' | 'passenger-list'
 
 export type CardDrag = { phase: 'start' | 'move' | 'end'; grip: Grip; dx: number; dy: number }
 
@@ -55,6 +55,9 @@ contextBridge.exposeInMainWorld('scNav', {
   setCardPlacing: (value: boolean): Promise<void> => ipcRenderer.invoke('overlay:set-card-placing', value),
   fitCard: (fit: unknown) => ipcRenderer.send('overlay:fit-card', fit),
   setCardOnly: (only: boolean) => ipcRenderer.send('overlay:card-only', only),
+  passengerBar: (state: unknown) => ipcRenderer.send('passengers:bar', state),
+  dragPassengerBar: (drag: unknown) => ipcRenderer.send('passengers:drag', drag),
+  resetPassengerBar: () => ipcRenderer.send('passengers:reset'),
   forgetShip: (ship: string) => ipcRenderer.send('overlay:forget-ship', ship),
   dragCard: (drag: CardDrag) => ipcRenderer.send('overlay:drag-card', drag),
   getInteractive: (): Promise<boolean> => ipcRenderer.invoke('overlay:get-interactive'),
@@ -125,6 +128,7 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('nav:log-event', handler)
     return () => ipcRenderer.removeListener('nav:log-event', handler)
   },
+  missions: (): Promise<import('./services/missionLog').LogMission[]> => ipcRenderer.invoke('nav:missions'),
   onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => {
     const handler = (_: Electron.IpcRendererEvent, hint: { message: string; warn?: boolean }) => cb(hint)
     ipcRenderer.on('nav:hint', handler)

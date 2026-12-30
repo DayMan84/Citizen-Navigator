@@ -1,10 +1,11 @@
-import { toggleSign } from '@/store/passengerStore'
+import { toggleList, toggleSign } from '@/store/passengerStore'
 import { useEffect } from 'react'
 import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
+import { fromLog } from '@/store/missionNoteStore'
 import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
@@ -85,6 +86,7 @@ export function useNativeBridge() {
           return useOreFinds.setState({ patch: event.patch })
         }
         if (event.type === 'shard') return joined(event.shard)
+        if (event.type === 'missions') return fromLog(event.list)
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)
@@ -158,6 +160,7 @@ export function useNativeBridge() {
         else if (command === 'cave-crumb') crumbKey('drop')
         else if (command === 'cave-back') crumbKey('back')
         else if (command === 'seatbelt-sign') toggleSign()
+        else if (command === 'passenger-list') toggleList()
         else if (command === 'area-active') {
           if (!(offerShows() && answerOffer(true))) void answer(true)
         }

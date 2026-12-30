@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import './passengers.css'
+import { BELT_BOX, BeltSign } from '@/components/BeltSign'
+import { GameWindow } from '@/components/GameWindow'
 import { FloatingPanel } from '@/components/FloatingPanel'
-import { formatDistance, getBody } from '@/data/stanton'
-import { findShip } from '@/data/ships'
+import { formatDistance } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, RANKS, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
-import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
+import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
+import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
+import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, giveUp, nextBoardMs, rankName, readLetter, readWarning, setSign, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
+import { driveOf, loadFigures } from '@/store/routeStore'
 import { useSystemStore } from '@/store/systemStore'
+import { useWindowStore } from '@/store/windowStore'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const people = (n: number) => `${n} passenger${n === 1 ? '' : 's'}`
@@ -25,48 +29,51 @@ export const useAboard = () => {
 }
 
 /** What the passengers are doing, or how they feel. */
-function status(t: Trip): { text: string; colour: string } {
+export function status(t: Trip): { text: string; colour: string } {
   if (t.failure === 'expired' || t.failure === 'lost') return { text: 'Lost', colour: MOOD_COLOURS.Lost }
   if (t.stage === 'boarding') return { text: `Boarding ${clock(Math.max(0, t.offer.loadS - t.doneS))}`, colour: '#8aeaff' }
   if (t.stage === 'unloading') return { text: `Leaving ${clock(Math.max(0, t.offer.unloadS - t.doneS))}`, colour: '#8aeaff' }
   const mood = moodOf(t)
   return { text: mood, colour: MOOD_COLOURS[mood] }
 }
-const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
-
-function SignIcon({ on }: { on: boolean }) {
-  const colour = on ? '#ffc53d' : '#6d7a86'
-  return (
-    <g fill="none" stroke={colour} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-      <rect x={0.8} y={0.8} width={22.4} height={17.4} rx={3} fill={on ? '#ffc53d' : 'none'} fillOpacity={0.18} />
-      <path d="M1 9.5H7M17 9.5H23" /><rect x={7} y={5.5} width={10} height={8} rx={1.5} /><path d="M12 8V11" />
-    </g>
-  )
+/** How the flight does against the time its passengers expect. Null for a failed flight, or one without a time. */
+export function schedule(t: Trip): { label: string; /** Where there is little room. */ short?: string; value: string; colour?: string } | null {
+  const { etaS } = t.offer
+  if (!etaS || t.failure) return null
+  if (!t.departed && (t.stage === 'boarding' || t.stage === 'ready')) return { label: 'FLIGHT TIME', short: 'TIME', value: clock(etaS) }
+  const left = etaS - (t.flownS ?? 0), close = Math.abs(left) <= etaS * ON_TIME
+  if (t.stage === 'unloading') return { label: close ? 'ON TIME' : left > 0 ? 'EARLY' : 'LATE', value: clock(close ? t.flownS ?? 0 : Math.abs(left)), colour: close || left > 0 ? '#5dffa0' : '#ff5a4f' }
+  return left >= 0 ? { label: 'DUE IN', value: clock(left) } : { label: 'LATE', value: clock(-left), colour: close ? '#ffd24a' : '#ff5a4f' }
 }
+const oclock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+export const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
 
 /** The passengers' mood, the score and the seatbelt sign, in a corner of the flight card. The room narrows downwards. */
 export function CabinMark({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
+  // The block over the game has the sign, larger.
+  const bar = useOverlayStore((s) => s.passengerBar)
   const { text, colour } = status(trip)
-  const air = airLeft(trip)
+  const air = airLeft(trip), due = schedule(trip)
   return (
     <g className="card-cabin" fontWeight={600}>
       <text y={13} fontSize={16} fill={colour} {...(text.length > 12 ? { textLength: 90, lengthAdjust: 'spacingAndGlyphs' as const } : {})}>{text}</text>
       {air ? <text y={33} fontSize={15} fill="#ff5a4f"><tspan fontSize={12}>NO AIR </tspan>{air}</text>
-        : <text y={33} fontSize={17} fill="#fff">{Math.ceil(trip.score)}<tspan dx={7} fontSize={12} fontWeight={500} fill="#a3adb6">{trip.offer.passengers} PAX</tspan></text>}
-      <g transform="translate(0 41)"><SignIcon on={sign} /></g>
+        : <text y={33} fontSize={17} fill="#fff">{Math.ceil(trip.score)}<tspan dx={7} fontSize={12} fontWeight={500} fill={due?.colour ?? '#a3adb6'}>{due ? `${due.short ?? due.label} ${due.value}` : `${trip.offer.passengers} PAX`}</tspan></text>}
+      {!bar && <g transform="translate(0 42)"><BeltSign on={sign} width={66} height={(66 * BELT_BOX.height) / BELT_BOX.width} /></g>}
     </g>
   )
 }
 export function cabinCell(trip: Trip, sign: boolean) {
-  const { text, colour } = status(trip), air = airLeft(trip)
-  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `${trip.offer.passengers} PAX · BELTS ${sign ? 'ON' : 'OFF'}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
+  const { text, colour } = status(trip), air = airLeft(trip), due = schedule(trip)
+  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `${due ? `${due.label} ${due.value}` : `${trip.offer.passengers} PAX`} · BELTS ${sign ? 'ON' : 'OFF'}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
 }
 
 function useCabins() {
   const on = useOverlayStore((s) => s.passengers)
   const [cabins, setCabins] = useState<Cabin[] | null>(null)
-  useEffect(() => { if (on) loadCabins().then(setCabins).catch(() => setCabins([])) }, [on])
+  // The figures of the drives come first, as the flight times need them.
+  useEffect(() => { if (on) loadFigures().then(loadCabins).then(setCabins).catch(() => setCabins([])) }, [on])
   return cabins
 }
 
@@ -89,13 +96,13 @@ function useBoard() {
     const timer = window.setTimeout(() => setNow(Date.now()), nextBoardMs(Date.now()) + 50)
     return () => window.clearTimeout(timer)
   }, [now])
-  const room = cabins && ship ? roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name)) : null
+  const room = cabins && ship ? roomOf(cabins, ship) : null
   const offers = useMemo<Listed[]>(() => {
-    if (!here || room == null) return []
+    if (!here || !ship || room == null) return []
     const route = [destination, ...waypoints.map((w) => w.id), target].filter((id): id is string => !!id)
     const goals = { route, contract: title || objective ? { title: title ?? '', objective: objective ?? '' } : undefined }
-    return offersAt(here, { room, rank, system, now, goals, taken }).filter((o) => { const p = getBody(o.to.id); return p && shown(p) })
-  }, [here, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
+    return offersAt(here, { room, rank, system, now, drive: driveOf(ship.key, ship.name), goals, taken, shown })
+  }, [here, ship, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
   return { here, ship, room, rank, offers }
 }
 
@@ -114,16 +121,23 @@ function Passengers({ covered }: { covered: boolean }) {
   const warning = usePassengers((s) => s.warning)
   const interactive = useNavStore((s) => s.interactive)
   const count = offers.length, at = here?.place.id
-  // Said once on arrival, as the button is only on the map.
+  // Said once on arrival.
   const told = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!at) told.current = undefined
     if (!at || told.current === at || trip || !count) return
     told.current = at
     if (interactive) return
-    void window.scNav?.getSettings?.().then((s) => say(`${count} passenger flights here · ${s.hotkeys.toggleInteractive.replace('CommandOrControl', 'Ctrl')} opens the map`, true, 10_000))
+    void window.scNav?.getSettings?.().then((s) => say(`${count} passenger flights here · ${keyName(s.hotkeys.passengerList)} opens the list`, true, 10_000))
   }, [at, count, trip, interactive])
-  if (!interactive) return null
+  const wanted = useOverlayStore((s) => s.passengerBar)
+  const spread = useDress().style === 'dash'
+  const [hotkey, setHotkey] = useState('')
+  useEffect(() => { void window.scNav?.getSettings?.().then((s) => setHotkey(keyName(s.hotkeys.passengerList))) }, [interactive])
+  const inCard = wanted && !spread && Boolean(trip || (here && count))
+  useEffect(() => { usePassengers.setState({ inCard: inCard ? { count, hotkey } : null }) }, [inCard, count, hotkey])
+  useEffect(() => () => usePassengers.setState({ inCard: null }), [])
+  if (!interactive) return <OverGame board={board} spread={spread} />
   const now = trip && status(trip)
   return (
     <>
@@ -138,19 +152,156 @@ function Passengers({ covered }: { covered: boolean }) {
       {warning && <div className="map-danger pax-warning" role="alert"><strong>Passenger flight</strong><span>{warning}</span><button type="button" className="ovl-chip" onClick={readWarning}>OK</button></div>}
       {open && !covered && (
         <FloatingPanel title="Passenger flights" storageKey="sc-nav-passenger-panel" wide={440} onClose={() => usePassengers.setState({ open: false })}>
-          <Pilot />
-          {trip ? <Flight trip={trip} /> : <Board {...board} />}
-          <Results />
+          <Pages board={board} />
         </FloatingPanel>
       )}
     </>
   )
 }
 
+const keyName = (k: string) => k.replace('CommandOrControl', 'Ctrl')
+
+/** The sign and the button over the game, and the list they open. The rectangle and the circle draw them in the card. */
+function OverGame({ board, spread }: { board: ReturnType<typeof useBoard>; spread: boolean }) {
+  const inCard = usePassengers((s) => Boolean(s.inCard))
+  const bar = useOverlayStore((s) => s.passengerBar)
+  const list = usePassengers((s) => s.gameList)
+  // Going back to the map takes the list along, so it can't pop up in the next game.
+  useEffect(() => closeGameList, [])
+  return (
+    <>
+      {bar && spread && <GameWindow key="block" name="pax-bar" title="Passenger flights"><GameBar board={board} /></GameWindow>}
+      {inCard && !spread && <GameWindow key="spots" name="pax-bar" title="Passenger flights"><HotSpots /></GameWindow>}
+      {list && <GameWindow name="pax-list" title="Passenger flights" onClose={closeGameList}><GameList board={board} /></GameWindow>}
+    </>
+  )
+}
+
+/** The bar is laid out this wide and enlarged to its window. The same as BAR in electron/services/cardPlacement.ts. */
+const BAR_WIDTH = 300, LIST_WIDTH = 1920
+
+/** In flight the player's clicks fire weapons, and the game may have hidden the pointer right here. */
+const useFlying = () => useTelemetry((s) => Boolean(s.frame && s.frame.vehicle != null && s.frame.vehicle < 2 && !s.frame.flight?.landed))
+
+type Spot = { x: number; y: number; width: number; height: number }
+const SPOT_MS = 250
+
+/** Clear buttons over the sign and the flights button that are drawn in the flight card, which lets clicks through. */
+function HotSpots() {
+  const placing = useWindowStore((s) => Boolean(s.placing))
+  const flying = useFlying()
+  const sign = usePassengers((s) => s.sign)
+  const list = usePassengers((s) => s.gameList)
+  const [spots, setSpots] = useState<{ sign?: Spot; list?: Spot }>({})
+  // The card folds, slides and changes size, so look where they are now.
+  useEffect(() => {
+    const look = () => {
+      const next: { sign?: Spot; list?: Spot } = {}
+      for (const el of document.querySelectorAll<SVGElement>('.game-card [data-pax]')) {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        next[el.dataset.pax as 'sign' | 'list'] = { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+      }
+      setSpots((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next))
+    }
+    look()
+    const timer = window.setInterval(look, SPOT_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+  const box = useMemo(() => {
+    const all = Object.values(spots)
+    if (!all.length) return null
+    const x = Math.min(...all.map((s) => s.x)), y = Math.min(...all.map((s) => s.y))
+    return { x, y, width: Math.max(...all.map((s) => s.x + s.width)) - x, height: Math.max(...all.map((s) => s.y + s.height)) - y }
+  }, [spots])
+  const clickable = Boolean(box) && !placing && !flying
+  useEffect(() => { window.scNav?.passengerBar?.({ tall: false, clickable, spot: box }) }, [clickable, box])
+  if (!box) return null
+  const over = (s: Spot) => ({ left: s.x - box.x, top: s.y - box.y, width: s.width, height: s.height })
+  return (
+    <>
+      {spots.sign && <button type="button" role="switch" aria-checked={sign} aria-label="Fasten seatbelt sign" className="game-spot" style={over(spots.sign)} onClick={() => setSign(!sign)} />}
+      {spots.list && <button type="button" aria-expanded={list} aria-label="Passenger flights" className="game-spot" style={over(spots.list)} onClick={toggleList} />}
+    </>
+  )
+}
+
+function GameBar({ board: { here, offers } }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const sign = usePassengers((s) => s.sign)
+  const list = usePassengers((s) => s.gameList)
+  const asking = usePassengers((s) => s.asking)
+  const placing = useWindowStore((s) => Boolean(s.placing))
+  const flying = useFlying()
+  const tall = Boolean(trip) || sign, clickable = placing || !flying
+  const [key, setKey] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const from = useRef<{ x: number; y: number } | null>(null)
+  useEffect(() => { void window.scNav?.getSettings?.().then((s) => setKey(keyName(s.hotkeys.passengerList))) }, [])
+  useEffect(() => { window.scNav?.passengerBar?.({ tall, clickable }) }, [tall, clickable])
+  useEffect(() => {
+    const view = box.current?.ownerDocument.defaultView
+    if (!view) return
+    const fit = () => setZoom(view.innerWidth / BAR_WIDTH || 1)
+    fit()
+    view.addEventListener('resize', fit)
+    return () => view.removeEventListener('resize', fit)
+  }, [])
+  const drag = (phase: 'start' | 'move' | 'end') => (e: ReactPointerEvent<HTMLElement>) => {
+    if (phase === 'start') {
+      if (e.button !== 0) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      from.current = { x: e.screenX, y: e.screenY }
+    }
+    if (!from.current) return
+    window.scNav?.dragPassengerBar?.({ phase, dx: e.screenX - from.current.x, dy: e.screenY - from.current.y })
+    if (phase === 'end') from.current = null
+  }
+  const now = trip && status(trip), count = offers.length
+  return (
+    <div ref={box} className="game-bar" style={{ zoom }}>
+      {tall && (
+        <button type="button" role="switch" aria-checked={sign} aria-label="Fasten seatbelt sign" className={`game-sign ${sign ? 'on' : ''}`} onClick={() => setSign(!sign)}>
+          <BeltSign on={sign} />
+        </button>
+      )}
+      <div className="game-flights">
+        <span className="game-grip" title="Drag to move" onPointerDown={drag('start')} onPointerMove={drag('move')} onPointerUp={drag('end')} onPointerCancel={drag('end')} />
+        <button type="button" className={here && count && !trip ? 'ready' : ''} aria-expanded={list} onClick={toggleList}>
+          {asking ? <span><b style={{ color: '#ffd24a' }}>Transfer passengers?</b></span> : trip && now ? <span><b style={{ color: now.colour }}>{now.text}</b> {Math.ceil(trip.score)} · {trip.offer.to.name}</span> : <span>{here && count > 0 && <b>{count} </b>}Passenger flights</span>}
+          {key && <kbd>{key}</kbd>}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function GameList({ board }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const warning = usePassengers((s) => s.warning)
+  const ui = useOverlayStore((s) => s.uiScale)
+  const box = useRef<HTMLElement>(null)
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => {
+    const view = box.current?.ownerDocument.defaultView
+    if (view?.screen.height) setZoom((Math.min(view.screen.width, (view.screen.height * 16) / 9) / LIST_WIDTH) * ui)
+  }, [ui])
+  return (
+    <section ref={box} className="game-list" aria-label="Passenger flights">
+      <header className="float-head" style={{ zoom }}><h2>Passenger flights</h2><button type="button" className="icon-btn" aria-label="Close passenger flights" autoFocus onClick={closeGameList}>×</button></header>
+      <div className="float-body" style={{ zoom }}>
+        {warning && <p className="pax-air" role="alert">{warning}</p>}
+        <Pages board={board} />
+      </div>
+      <footer style={{ zoom }}>Esc closes this. Then click the game to go on.</footer>
+    </section>
+  )
+}
+
 function SignSwitch({ on }: { on: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} className="pax-sign" onClick={() => setSign(!on)}>
-      <svg viewBox="0 0 24 19" width={24} height={19} aria-hidden><SignIcon on={on} /></svg>Seatbelt sign {on ? 'on' : 'off'}
+      <BeltSign on={on} width={86} height={18} />Seatbelt sign {on ? 'on' : 'off'}
     </button>
   )
 }
@@ -176,22 +327,54 @@ function Pilot() {
   )
 }
 
+/** John's words, for the question on the map and the one in the list. */
+const transferText = (trip: Trip, name: string) => `Would you like to move your ${trip.offer.passengers === 1 ? 'passenger' : 'passengers'} from the ${trip.shipName} to your ${name}? Moving passengers will restart the boarding timer and inconvenience passengers. The process will negatively impact overall flight quality.`
+const move = () => {
+  const { other } = usePassengers.getState()
+  if (other) transferNow(driveOf(other.key, other.name))
+}
+/** While the player sits in another ship: move the passengers, or why that can't be done. */
+function Transfer({ trip }: { trip: Trip }) {
+  const other = usePassengers((s) => s.other)
+  const asking = usePassengers((s) => s.asking)
+  if (!other) return null
+  if (other.can !== 'yes') return <p>{other.can === 'full' ? `Your ${other.name} has room for ${other.room}, so your ${people(trip.offer.passengers)} can't move to it.` : `To move your passengers to your ${other.name}, land it beside your ${trip.shipName}.`}</p>
+  return (
+    <div className="pax-transfer" role={asking ? 'alert' : undefined}>
+      <p>{transferText(trip, other.name)}</p>
+      <button type="button" className="ovl-chip active" onClick={move}>Transfer them</button>
+      {asking && <button type="button" className="ovl-chip" onClick={dontTransfer}>Leave them there</button>}
+    </div>
+  )
+}
+
 function Flight({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
   const [asking, setAsking] = useState(false)
-  const { offer } = trip, now = status(trip), air = airLeft(trip)
+  const points = usePassengers((s) => s.points)
+  const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip), other = usePassengers((s) => s.other)
+  const under = Boolean(trip.departed) || trip.stage === 'flying'
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
-    : trip.stage === 'boarding' ? `Stay on the ground at ${offer.from.name} until everyone is aboard.`
+    : other ? `Your passengers wait in your ${trip.shipName}. Take its pilot seat to go on.`
+    : trip.stage === 'boarding' ? (!trip.parked || trip.astray ? `Land ${trip.board ? 'where you changed ships' : `at ${offer.from.name}`} again, so everyone can come aboard.` : 'Keep the ship on the ground until everyone is aboard. You can leave your seat.')
       : trip.stage === 'ready' ? 'Everyone is aboard. Switch the seatbelt sign on, then take off.'
-        : trip.stage === 'unloading' ? 'Stay on the ground until everyone has left.'
+        : trip.stage === 'unloading' ? 'Keep the ship on the ground until everyone has left. You can leave your seat.'
           : `Fly to ${offer.to.name}. Switch the seatbelt sign on before landing.`
   return (
     <section className="pax-flight">
+      {other && <Transfer trip={trip} />}
       <h3>{offer.from.name} to {offer.to.name}</h3>
       <p>{people(offer.passengers)} in your {trip.shipName}</p>
       <dl>
         <div><dt>{trip.stage === 'boarding' || trip.stage === 'unloading' ? 'Now' : 'Mood'}</dt><dd style={{ color: now.colour }}>{now.text}</dd></div>
         <div><dt>Score</dt><dd>{Math.ceil(trip.score)}</dd></div>
+        {due && offer.etaS && (
+          <div>
+            <dt>{trip.stage === 'unloading' ? 'Arrival' : under ? 'Expected arrival' : 'Expected flight time'}</dt>
+            <dd style={{ color: due.colour }}>{under && trip.stage !== 'unloading' ? `${oclock(Date.now() + (offer.etaS - (trip.flownS ?? 0)) * 1000)} (${due.label === 'LATE' ? `${due.value} late` : `in ${due.value}`})`
+              : trip.stage === 'unloading' ? (due.label === 'ON TIME' ? 'On time' : `${due.value} ${due.label.toLowerCase()}`) : due.value}</dd>
+          </div>
+        )}
         <div><dt>Pays now</dt><dd>{Math.round((offer.points * trip.score) / 100)} points</dd></div>
       </dl>
       {air && <p className="pax-air" role="alert">Life support is off. Passengers survive another {air}.</p>}
@@ -199,7 +382,7 @@ function Flight({ trip }: { trip: Trip }) {
       <footer>
         <SignSwitch on={sign} />
         {!trip.failure && (asking
-          ? <><span>End this flight without points?</span><button type="button" className="ovl-chip" onClick={giveUp}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
+          ? <><span>{counts(trip) ? `End this flight? It counts as a failed flight. ${costText(points, afterFailure(points, trip, 'cancelled'))}` : 'End this flight? Before take-off this costs nothing.'}</span><button type="button" className="ovl-chip" onClick={() => giveUp()}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
           : <button type="button" className="ovl-chip" onClick={() => setAsking(true)}>Give up flight</button>)}
       </footer>
     </section>
@@ -228,7 +411,8 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
                 <div>
                   <strong>{o.to.name}</strong>
                   <span>{o.match && <em>{WHY[o.match]}</em>}{PORT_NAMES[o.kind]} · {formatDistance(o.metres)}</span>
-                  <span>{people(o.passengers)} · boarding {clock(o.loadS)} · up to {o.points} points</span>
+                  <span>{people(o.passengers)} · boarding {clock(o.loadS)} · up to {mostPoints(o)} points</span>
+                  <span>Expected flight time {clock(o.etaS!)}, arriving about {oclock(Date.now() + (o.loadS + o.etaS!) * 1000)}</span>
                 </div>
                 <button type="button" className="ovl-chip" aria-label={`Accept the flight to ${o.to.name}`} onClick={() => accept(o)}>Accept</button>
               </li>
@@ -240,17 +424,60 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
   )
 }
 
-const FAILED = { complaints: 'Failed: complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
-function Results() {
+const FAILED = { cancelled: 'Cancelled', complaints: 'Failed: passenger complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
+/** How many flights the history shows. */
+const HISTORY = 20
+function arrival({ flownS, etaS }: Result) {
+  if (flownS == null || !etaS) return null
+  const left = etaS - flownS
+  return Math.abs(left) <= etaS * ON_TIME ? 'on time' : `${clock(Math.abs(left))} ${left > 0 ? 'early' : 'late'}`
+}
+function History() {
   const results = usePassengers((s) => s.results)
-  if (!results.length) return null
+  if (!results.length) return <p className="pax-none">No flights yet. Each one is listed here once it is over.</p>
+  const last = results.slice(-HISTORY).reverse()
   return (
-    <details className="pax-results">
-      <summary>Latest flights</summary>
-      <ul>{results.slice(-10).reverse().map((r) => (
-        <li key={r.at}><span>{r.to}</span><span>{r.failure ? FAILED[r.failure] : `Score ${r.score}`}</span><span>{r.points > 0 ? '+' : r.points < 0 ? '−' : ''}{Math.abs(r.points)}</span></li>
-      ))}</ul>
-    </details>
+    <ul className="pax-history">
+      {last.map((r) => (
+        <li key={r.at} className={r.failure ? 'failed' : ''}>
+          <div>
+            <strong>{r.from ? `${r.from} to ${r.to}` : `To ${r.to}`}</strong>
+            <span>{[new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), r.ship, people(r.passengers)].filter(Boolean).join(' · ')}</span>
+            <span><b>{r.failure ? FAILED[r.failure] : 'Completed'}</b>{!r.failure && [`score ${r.score}`, arrival(r)].filter(Boolean).map((x) => ` · ${x}`)}</span>
+            {r.notes?.map((n) => <small key={n}>{n}</small>)}
+          </div>
+          <span>{r.points > 0 ? '+' : r.points < 0 ? '−' : ''}{Math.abs(r.points).toLocaleString('en-US')}<small>points</small></span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const TABS = [['flights', 'Flights'], ['history', 'History']] as const
+/** What the window with the flights has in it, on the map and over the game. */
+function Pages({ board }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const [page, setPage] = useState<(typeof TABS)[number][0]>('flights')
+  const id = useId()
+  return (
+    <>
+      <Pilot />
+      <div role="tablist" aria-label="Passenger flights" className="pax-tabs"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+          e.preventDefault()
+          const other = e.currentTarget.querySelector<HTMLElement>('[aria-selected=false]')
+          other?.click()
+          other?.focus()
+        }}>
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`${id}-${key}`} aria-selected={page === key} aria-controls={`${id}-page`} tabIndex={page === key ? 0 : -1} onClick={() => setPage(key)}>{label}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}-page`} aria-labelledby={`${id}-${page}`}>
+        {page === 'history' ? <History /> : trip ? <Flight trip={trip} /> : <Board {...board} />}
+      </div>
+    </>
   )
 }
 
@@ -278,7 +505,53 @@ export function PassengerLetter() {
   )
 }
 
-/** Says what the green grid is, in the view that shows it. */
+/** Asks before the end of passenger mode costs the player a flight and points. */
+export function PassengerLeave() {
+  const leaving = usePassengers((s) => Boolean(s.leaving))
+  const trip = usePassengers((s) => s.trip)
+  const points = usePassengers((s) => s.points)
+  const interactive = useNavStore((s) => s.interactive)
+  const box = useRef<HTMLDialogElement>(null)
+  const open = Boolean(leaving && trip && interactive)
+  useEffect(() => { if (open && !box.current?.open) box.current?.showModal() }, [open])
+  if (!open || !trip) return null
+  return (
+    <dialog ref={box} className="update-prompt pax-letter" aria-labelledby="pax-leave-title" onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); stay() }}>
+      <h2 id="pax-leave-title">Cancel your passenger flight?</h2>
+      <p>Turning off passenger mode cancels your flight to {trip.offer.to.name} with {people(trip.offer.passengers)}. It counts as a failed flight.</p>
+      <p>{costText(points, afterFailure(points, trip, trip.failure ?? 'cancelled'))}</p>
+      <footer>
+        <button type="button" className="ovl-chip" onClick={() => leaveNow()}>Turn off and fail the flight</button>
+        <button type="button" className="ovl-chip active" autoFocus onClick={stay}>Keep flying</button>
+      </footer>
+    </dialog>
+  )
+}
+
+/** Asks what happens to the passengers when the player takes another ship. Over the game the list asks it. */
+export function PassengerTransfer() {
+  const other = usePassengers((s) => s.other)
+  const trip = usePassengers((s) => s.trip)
+  const asking = usePassengers((s) => s.asking)
+  const interactive = useNavStore((s) => s.interactive)
+  const box = useRef<HTMLDialogElement>(null)
+  const open = Boolean(asking && other?.can === 'yes' && trip && interactive)
+  useEffect(() => { if (open && !box.current?.open) box.current?.showModal() }, [open])
+  if (!open || !trip || !other) return null
+  return (
+    <dialog ref={box} className="update-prompt pax-letter" aria-labelledby="pax-move-title" onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); dontTransfer() }}>
+      <h2 id="pax-move-title">Transfer your passengers?</h2>
+      <p>{transferText(trip, other.name)}</p>
+      <p>If you leave them there, they wait until you are back in your {trip.shipName}.</p>
+      <footer>
+        <button type="button" className="ovl-chip" onClick={move}>Transfer them</button>
+        <button type="button" className="ovl-chip active" autoFocus onClick={dontTransfer}>Leave them there</button>
+      </footer>
+    </dialog>
+  )
+}
+
+/** Says what the green glow is, in the view that shows it. */
 export function TrafficLegend() {
   const on = useOverlayStore((s) => s.passengers && s.showTraffic)
   const away = useNavStore((s) => Boolean(s.focusRequest))

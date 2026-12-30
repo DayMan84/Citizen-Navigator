@@ -24,6 +24,14 @@ const CALM_S = 1
 const REVIVE_S = 20
 /** A frame gap longer than this says nothing about what happened in it. */
 const GAP_S = 1.5
+/** Ours to choose: what changing ships costs, and for how long it leaves everyone a mood lower. */
+export const TRANSFER_COST = 5
+const UPSET_S = 180
+/** Ours to choose: this close to the expected flight time is on time. */
+export const ON_TIME = 0.1
+/** Beyond that, each percent of the flight time early or late is a point of the score, up to these. */
+export const MOST_EARLY = 10
+export const MOST_LATE = 20
 /** Lifted off, for a ship the game never calls landed because it was docked. */
 const MOVING = 1
 
@@ -32,22 +40,28 @@ export type Mood = 'Happy' | 'Uncomfortable' | 'Agitated' | 'Unhappy' | 'Angry' 
 const MOODS: [number, Mood][] = [[90, 'Happy'], [70, 'Uncomfortable'], [50, 'Agitated'], [30, 'Unhappy'], [FAIL_BELOW, 'Angry']]
 export const MOOD_COLOURS: Record<Mood, string> = { Happy: '#5dffa0', Uncomfortable: '#d8f05a', Agitated: '#ffd24a', Unhappy: '#ffb02e', Angry: '#ff7a3c', Furious: '#ff5a4f', Lost: '#ff5a4f' }
 
-export function moodOf(t: Pick<Trip, 'score' | 'failure' | 'airOffS'>): Mood {
+export function moodOf(t: Pick<Trip, 'score' | 'failure' | 'airOffS' | 'upsetS'>): Mood {
   if (t.failure === 'expired' || t.failure === 'lost') return 'Lost'
-  const mood = MOODS.find(([from]) => t.score >= from)?.[1] ?? 'Furious'
+  const band = MOODS.findIndex(([from]) => t.score >= from)
+  const mood = band < 0 ? 'Furious' : MOODS[Math.min(MOODS.length - 1, band + (t.upsetS ? 1 : 0))][1]
   return mood === 'Happy' && t.airOffS > NO_AIR_GRACE_S ? 'Uncomfortable' : mood
 }
 
 export type Stop = { id: string; name: string; system: string }
+/** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
+export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
 export type Offer = {
   id: string; from: Stop; to: Stop; passengers: number
   /** Seconds to get everyone on, and off again. */
   loadS: number; unloadS: number
-  /** Rank points for a perfect flight. */
+  /** Rank points for a score of 100. Arriving early can pay more. */
   points: number
   metres: number
+  /** Seconds from take-off to landing that the passengers expect. Flights saved by an older version have none. */
+  etaS?: number
 }
-export type Failure = 'complaints' | 'expired' | 'lost'
+/** Cancelled is the player switching passenger mode off in the middle of a flight. */
+export type Failure = 'complaints' | 'expired' | 'lost' | 'cancelled'
 /** boarding, then ready with everyone on, flying, and unloading at the destination. */
 export type Stage = 'boarding' | 'ready' | 'flying' | 'unloading'
 export type Trip = {
@@ -62,11 +76,29 @@ export type Trip = {
   /** Metres a second when the pilot was last at the controls. */
   lastSpeed?: number
   signFaults: number; turns: number; airlessS: number
+  /** How many of `signFaults` were landings. Flights saved by an older version do not have it. */
+  signLandings?: number
   /** Seconds since the last take-off or landing. */
   sinceMoveS: number
   gS: number; calmS: number; gCounted: boolean
   /** Life support has been seen on in this ship, so its absence means something. */
   airSeen: boolean; airOff: boolean; airOffS: number
+  /** Has taken off with passengers, even if they are now boarding another ship. */
+  departed?: boolean
+  /** Where the ship was last seen standing. Null once it moves. */
+  spot?: Spot | null
+  /** Where people board. Left out for the port the flight starts from. */
+  board?: Spot
+  /** The ship was last flown somewhere else than where people board. */
+  astray?: boolean
+  /** The player has flown another ship since, so where they are says nothing about this one. */
+  left?: boolean
+  /** How often everyone had to change ships, and the seconds they stay upset about it. */
+  transfers?: number; upsetS?: number
+  /** Seconds since the first take-off. */
+  flownS?: number
+  /** Points of the score lost to being late so far, and won by arriving early. */
+  lateCost?: number; earlyBonus?: number
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -75,13 +107,14 @@ export type Trip = {
 
 export type Happening =
   | { kind: 'boarded' | 'takeoff' | 'landed' | 'airOff' | 'airOn' | 'expired' | 'complaints' | 'lost' }
+  | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
   | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number }
   /** The flight is over: delivered, or failed and due a letter. */
   | { kind: 'over'; failure?: Failure }
 
 export const newTrip = (offer: Offer, ship: string, shipName: string, now: number): Trip => ({
-  offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, turns: 0, airlessS: 0,
-  sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, startedAt: now,
+  offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, signLandings: 0, turns: 0, airlessS: 0,
+  sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, flownS: 0, lateCost: 0, earlyBonus: 0, startedAt: now,
 })
 
 /** What one frame says, as far as passengers care. */
@@ -106,6 +139,15 @@ export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra:
     ...(piloting ? { landed: f.flight?.landed, speed: f.flight?.speed, g: f.flight?.g, air: f.lifeSupport } : {}),
   }
 }
+/** Everyone moves to another ship, which stands beside the first. Before take-off the new ship brings its own flight time. */
+export function transfer(t: Trip, ship: string, shipName: string, etaS?: number) {
+  t.departed ||= t.stage === 'flying'
+  if (etaS && t.offer.etaS && !t.departed) t.offer = { ...t.offer, etaS }
+  t.board = t.spot ?? { port: t.offer.from }
+  // Like being late, it never fails a flight by itself.
+  t.score -= Math.min(TRANSFER_COST, Math.max(0, t.score - FAIL_BELOW))
+  Object.assign(t, { ship, shipName, stage: 'boarding', doneS: 0, parked: true, astray: false, left: false, lastSpeed: undefined, spot: t.board, transfers: (t.transfers ?? 0) + 1, upsetS: UPSET_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0 } satisfies Partial<Trip>)
+}
 export const shipKey = (f: Pick<Frame, 'ship' | 'shipClass'>) => f.shipClass || f.ship || ''
 
 /** Moves a flight on by one frame. The trip is changed in place. */
@@ -118,21 +160,25 @@ export function step(t: Trip, m: Moment): Happening[] {
     if ((m.revived && !m.died) || t.deadS >= REVIVE_S) out.push({ kind: 'over', failure: 'lost' })
     return out
   }
-  if (m.died && t.stage === 'flying' && !t.parked) {
+  if (m.died && (t.stage === 'flying' || t.departed) && !t.parked) {
     // Passengers who were already dead are not lost twice, but the letter still waits for the pilot to wake up.
     t.failure = 'lost'
     t.deadS = 0
     return [{ kind: 'lost' }]
   }
 
+  if (m.piloting) t.left = false
+  if (t.upsetS && t.stage !== 'boarding') t.upsetS = Math.max(0, t.upsetS - m.dt)
   const wasParked = t.parked
   if (m.piloting && m.landed) t.parked = true
   else if (m.piloting && m.landed === false && (m.speed ?? 0) > MOVING) t.parked = false
   // A docked ship is not landed, so there the pilot leaving the seat is what ends the flight.
-  else if (!m.piloting && m.present && m.atDestination && t.stage === 'flying' && (t.lastSpeed ?? 0) < MOVING) t.parked = true
+  else if (!m.piloting && !t.left && m.present && m.atDestination && t.stage === 'flying' && (t.lastSpeed ?? 0) < MOVING) t.parked = true
   if (m.piloting) t.lastSpeed = m.speed
 
-  if (t.stage === 'boarding' && t.parked && m.atOrigin) {
+  // Only the pilot can take the ship away, so boarding goes on wherever else the player is.
+  if (m.piloting) t.astray = !m.atOrigin
+  if (t.stage === 'boarding' && t.parked && !t.astray) {
     t.doneS += m.dt
     if (t.doneS >= t.offer.loadS) {
       t.stage = 'ready'
@@ -143,17 +189,31 @@ export function step(t: Trip, m: Moment): Happening[] {
   const fault = (what: 'takeoff' | 'landing' | 'turn', cost: number) => {
     t.score = Math.max(0, t.score - cost)
     if (what === 'turn') t.turns++
-    else t.signFaults++
+    else {
+      t.signFaults++
+      if (what === 'landing' && t.signLandings != null) t.signLandings++
+    }
     out.push({ kind: 'fault', what, cost })
   }
   const aboard = t.stage === 'ready' || t.stage === 'flying'
   if (aboard && wasParked !== t.parked) {
     if (!t.parked) {
       t.stage = 'flying'
+      t.departed = true
       out.push({ kind: 'takeoff' })
     } else out.push({ kind: 'landed' })
     if (!m.sign && t.sinceMoveS >= BOUNCE_S && !t.failure) fault(t.parked ? 'landing' : 'takeoff', SIGN_COST)
     t.sinceMoveS = 0
+  }
+
+  // The clock also runs through a stop on the way. Being late alone never fails a flight.
+  if ((t.stage === 'flying' || (t.departed && t.stage !== 'unloading')) && t.offer.etaS && !t.failure) {
+    t.flownS = (t.flownS ?? 0) + m.dt
+    const late = Math.max(0, -timeScore(t.flownS, t.offer.etaS)), more = late - (t.lateCost ?? 0)
+    if (more > 0) {
+      t.score -= Math.min(more, Math.max(0, t.score - FAIL_BELOW))
+      t.lateCost = late
+    }
   }
 
   if (t.stage === 'flying' && !t.parked) {
@@ -203,15 +263,30 @@ export function step(t: Trip, m: Moment): Happening[] {
     return out
   }
 
-  if (t.stage === 'flying' && t.parked && m.atDestination) {
+  if (t.stage === 'flying' && t.parked && m.atDestination && !t.left) {
     t.stage = 'unloading'
     t.doneS = 0
+    if (t.offer.etaS) {
+      t.earlyBonus = Math.max(0, timeScore(t.flownS ?? 0, t.offer.etaS))
+      t.score += t.earlyBonus
+      out.push({ kind: 'arrived', change: t.earlyBonus || -(t.lateCost ?? 0) })
+    }
   } else if (t.stage === 'unloading' && t.parked) {
     t.doneS += m.dt
     if (t.doneS >= t.offer.unloadS) out.push({ kind: 'over' })
   }
   return out
 }
+
+/** What the flight time does to the score: above zero for early, below it for late. */
+export function timeScore(flownS: number, etaS: number) {
+  const off = (etaS - flownS) / etaS
+  // The small extra keeps a round share from falling just short of its point.
+  const points = Math.floor((Math.abs(off) - ON_TIME) * 100 + 1e-6)
+  return points <= 0 ? 0 : off > 0 ? Math.min(MOST_EARLY, points) : -Math.min(MOST_LATE, points)
+}
+/** The most a flight can pay, for a perfect one that is early. */
+export const mostPoints = (o: Pick<Offer, 'points' | 'etaS'>) => Math.round(o.points * (o.etaS ? 1 + MOST_EARLY / 100 : 1))
 
 /** John's ranks. How many points each takes, and how many passengers it may carry, are ours. */
 export const RANKS = [
@@ -222,7 +297,7 @@ export const RANKS = [
   { name: 'Senior First Officer', from: 7500, most: 90 },
   { name: 'Captain', from: 15_000, most: 200 },
 ] as const
-/** Points past Captain that count as a full rank, for working out what is left after losing one. */
+/** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500
 
 export const rankAt = (points: number) => Math.max(0, RANKS.filter((r) => points >= r.from).length - 1)
@@ -232,48 +307,84 @@ export function rankShare(points: number) {
   const span = i + 1 < RANKS.length ? RANKS[i + 1].from - RANKS[i].from : CAPTAIN_SPAN
   return Math.min(1, (points - RANKS[i].from) / span)
 }
-/** One full rank down, as far through the lower one as the pilot was through this. A Cadet starts over. */
-export function demoted(points: number) {
-  const i = rankAt(points)
-  if (i <= 0) return 0
-  const low = RANKS[i - 1].from, top = RANKS[i].from
-  return Math.min(top - 1, Math.floor(low + rankShare(points) * (top - low)))
+/**
+ * What a failure costs, in times what the flight pays for a score of 100, so it weighs the same at every rank. Ours to
+ * choose. Calling a flight off costs as much as complaints, or it would be the cheap way out of a bad one.
+ */
+export const FAILURE_COST: Record<Failure, number> = { cancelled: 2, complaints: 2, expired: 5, lost: 5 }
+/** Whether calling the flight off counts as a failure: from take-off on, also after a landing somewhere else. */
+export const counts = (t: Pick<Trip, 'stage' | 'failure' | 'departed'>) => Boolean(t.failure || t.departed) || t.stage === 'flying' || t.stage === 'unloading'
+/** The pilot's points after a failure. The rank follows from them. */
+export const afterFailure = (points: number, t: Pick<Trip, 'offer'>, failure: Failure) => Math.max(0, points - t.offer.points * FAILURE_COST[failure])
+/** What that does to the pilot, for the warning and the letter. */
+export function costText(before: number, after: number) {
+  const was = RANKS[rankAt(before)].name, now = RANKS[rankAt(after)].name, lost = before - after
+  if (!lost) return `You have no rank points to lose, so you stay a ${was}.`
+  const points = `${lost.toLocaleString('en-US')} rank point${lost === 1 ? '' : 's'}`
+  return was === now ? `This costs you ${points}. You keep your rank of ${was}.`
+    : `This costs you ${points}. That is below the minimum for ${was}, so your rank drops to ${now}.`
 }
 export const earned = (t: Pick<Trip, 'offer' | 'score'>) => Math.round((t.offer.points * t.score) / 100)
 
-export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure }
+export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure
+  /** The rest is missing from flights recorded before there was a history. */
+  from?: string; ship?: string
+  /** The flight time and the expected one in seconds, for a flight that got there. */
+  flownS?: number; etaS?: number
+  /** What cost points on the way. */
+  notes?: string[]
+}
+/** What the history keeps of a flight that is over. */
+export const resultOf = (t: Trip, now: number, points: number): Result => ({
+  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName,
+  ...(t.failure ? { failure: t.failure } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
+  // How late it was has a place of its own for a flight that got there.
+  notes: complaintsOf(t.failure ? t : { ...t, lateCost: 0 }),
+})
 /** The pilot rating: the average of the latest flights, a failed one counting as nothing. */
 export const RATED = 20
 export function ratingOf(results: Result[]) {
   const last = results.slice(-RATED)
-  return last.length ? last.reduce((sum, r) => sum + (r.failure ? 0 : r.score), 0) / last.length : null
+  return last.length ? last.reduce((sum, r) => sum + (r.failure ? 0 : Math.min(100, r.score)), 0) / last.length : null
 }
 
 export type Letter = { failure: Failure; at: number; to: string; passengers: number; before: number; after: number; complaints: string[] }
-export function complaintsOf(t: Pick<Trip, 'signFaults' | 'turns' | 'airlessS'>) {
-  const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
-  return [
-    ...(t.signFaults ? [`The seatbelt sign was off for a take-off or landing ${times(t.signFaults)}.`] : []),
-    ...(t.turns ? [`Passengers were thrown about without a seatbelt sign ${times(t.turns)}.`] : []),
-    ...(t.airlessS >= 1 ? [`The cabin was without life support for ${t.airlessS < 60 ? `${Math.round(t.airlessS)} seconds` : `${Math.floor(t.airlessS / 60)} min ${Math.round(t.airlessS % 60)} s`}.`] : []),
-  ]
+export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCost, flownS, offer, transfers }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'> & Partial<Pick<Trip, 'lateCost' | 'flownS' | 'offer' | 'transfers'>>) {
+  const often = (n: number) => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`)
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+  const out: string[] = []
+  if (signLandings == null) {
+    if (signFaults) out.push(`The seatbelt sign was off during ${signFaults === 1 ? 'a take-off or landing' : `${signFaults} take-offs or landings`}.`)
+  } else {
+    if (signFaults > signLandings) out.push(`You took off${often(signFaults - signLandings)} without the seatbelt sign on.`)
+    if (signLandings) out.push(`You landed${often(signLandings)} without the seatbelt sign on.`)
+  }
+  if (turns) out.push(`${turns === 1 ? 'A hard turn' : 'Hard turns'} threw people about${often(turns)} while the seatbelt sign was off.`)
+  if (transfers) out.push(`Everyone had to change ships${often(transfers)}.`)
+  const span = (s: number) => [s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')
+  const s = Math.round(airlessS)
+  if (s >= 1) out.push(`The cabin had no life support for ${span(s)}.`)
+  if (lateCost && offer?.etaS) out.push(`The flight was ${span(Math.round((flownS ?? 0) - offer.etaS))} behind schedule.`)
+  return out
 }
 /** The words of a letter from corporate. */
 export function letterText(l: Letter): { subject: string; body: string[] } {
-  const people = l.passengers === 1 ? 'the passenger' : `all ${l.passengers} passengers`
-  const rank = l.before !== l.after && rankAt(l.before) !== rankAt(l.after)
-    ? `Your rank is reduced from ${RANKS[rankAt(l.before)].name} to ${RANKS[rankAt(l.after)].name}, effective immediately.`
-    : 'You are already a Cadet, the lowest rank there is. Your progress towards the next one has been cancelled.'
+  const people = l.passengers === 1 ? 'your passenger' : `all ${l.passengers} passengers`
+  const rank = costText(l.before, l.after)
   if (l.failure === 'complaints') return {
     subject: 'Complaints about your flight',
-    body: [`We are displeased with your performance on the flight to ${l.to}. Your passengers left the ship angry, and their complaints have reached this office.`, rank],
+    body: [`We are displeased with your performance on the flight to ${l.to}. ${l.passengers === 1 ? 'Your passenger left the ship angry, and their complaint has' : 'Your passengers left the ship angry, and their complaints have'} reached this office.`, rank],
   }
   if (l.failure === 'expired') return {
     subject: 'Loss of all passengers',
     body: [`Life support on your flight to ${l.to} stayed off until ${people} had died. This was avoidable, and there is no excuse for it.`, rank],
   }
+  if (l.failure === 'cancelled') return {
+    subject: 'Cancelled flight',
+    body: [`You called off your flight to ${l.to} with ${l.passengers === 1 ? 'a passenger' : `${l.passengers} passengers`} on board. The company counts this as a failed flight.`, rank],
+  }
   return {
     subject: 'Loss of ship and life',
-    body: [`Your ship was lost on the way to ${l.to}, and ${people} died with it. The company has informed the families. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
+    body: [`Your ship was lost on the way to ${l.to}, and ${people} died with it. The company has informed the ${l.passengers === 1 ? 'family' : 'families'}. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
   }
 }

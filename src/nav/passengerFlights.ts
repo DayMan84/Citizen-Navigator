@@ -1,7 +1,10 @@
 import type { Frame } from '../../electron/services/telemetry'
+import { findShip } from '@/data/ships'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
-import { currentGlobalPosition } from './frames'
-import { RANKS, type Offer, type Stop } from './passengers'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
+import { RANKS, type Offer, type Spot, type Stop } from './passengers'
+import { firstObstruction } from './qtRoute'
+import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
 
 /** Virtual passenger flights, worked out from the map alone. The same place offers everyone the same routes for half an hour. */
@@ -28,6 +31,9 @@ const SCU_EACH = 4
 const UNKNOWN_ROOM = 2
 export const roomIn = (c: Cabin | undefined) => (c ? (c.seats ?? 0) + c.crew - 1 + Math.ceil((c.scu ?? 0) / SCU_EACH) : UNKNOWN_ROOM)
 
+/** Room in a ship, by its code or its name. */
+export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
+
 export type PortKind = 'city' | 'station' | 'stop' | 'outpost'
 export const PORT_NAMES: Record<PortKind, string> = { city: 'Landing zone', station: 'Station', stop: 'Rest stop', outpost: 'Outpost' }
 const STATIONS = new Set(['Everus Harbor', 'Baijini Point', 'Port Tressler', 'Seraphim Station', 'Orbituary', 'Ruin Station'])
@@ -47,7 +53,7 @@ export function portKind(p: Pick<MapPlace, 'name' | 'kind' | 'poiType' | 'qtMark
 export type Port = { place: MapPlace; kind: PortKind }
 let version = -1
 let list: Port[] = []
-let made = new Map<string, Route[]>()
+let made = new Map<string, { count: number; queue: Route[] }>()
 export function getPorts(): Port[] {
   if (version !== getDataVersion()) {
     version = getDataVersion()
@@ -85,6 +91,23 @@ export function portHere(f: Frame | undefined, where: Where): Port | null {
   return best
 }
 
+/** Close enough on open ground for people to walk from one ship to the other. */
+const WALK_M = 1000
+/** Where the ship under the player stands, to find it again once the world has turned. */
+export function spotHere(f: Frame, where: Where): Spot | null {
+  const port = portHere(f, where)
+  if (port) return { port: stopOf(port, where.system) }
+  const body = where.pos && f.flight?.landed ? containerForPoint(where.pos) : null
+  return body ? { ground: { body: body.id, km: globalToLocalKm(where.pos!, body, where.at) } } : null
+}
+export function isBeside(spot: Spot, f: Frame, where: Where) {
+  if (spot.port) return isAt(spot.port, f, where)
+  const body = spot.ground && where.pos && f.flight?.landed ? getBody(spot.ground.body) : undefined
+  if (!body) return false
+  const km = globalToLocalKm(where.pos!, body, where.at)
+  return Math.hypot(...km.map((v, i) => v - spot.ground!.km[i])) * 1000 < WALK_M
+}
+
 /** Whether the player is at one stop, even while the map shows another system. */
 export function isAt(stop: Stop, f: Frame | undefined, where: Where) {
   const system = f && currentSystem(f)
@@ -118,34 +141,63 @@ const OUTPOST_MOST = 6
 
 export type Route = { id: string; from: Port; to: Port; /** Share of the seats asked for. */ share: number }
 
-/** Flights leaving a port, before any ship is known. */
-export function routesFrom(port: Port, slot: number): Route[] {
-  const ports = getPorts(), id = `${port.place.id}|${slot}`
-  const known = made.get(id)
-  if (known) return known
-  const next = dice(id), pull = port.kind === 'outpost' ? PULL_FROM_OUTPOST : PULL
-  const [low, high] = FLIGHTS[port.kind]
-  const pool = ports.filter((p) => p !== port).map((p) => ({
-    p, w: pull[p.kind] / (1 + distanceMeters(port.place.position, p.place.position) / FAR_M),
-  }))
-  const out: Route[] = []
-  for (let n = low + Math.floor(next() * (high - low + 1)); n > 0 && pool.length; n--) {
-    let r = next() * pool.reduce((sum, c) => sum + c.w, 0)
-    const i = Math.max(0, pool.findIndex((c) => (r -= c.w) <= 0))
-    out.push({ id: `${id}|${out.length}`, from: port, to: pool[i].p, share: 0.25 + 0.75 * next() })
-    pool.splice(i, 1)
+/** Which places the player may hear of. The fog hides the others, on the board as on the map. */
+export type Shown = (p: MapPlace) => boolean
+
+/**
+ * Flights leaving a port, before any ship is known. Every other port gets a place in the queue by chance and by how
+ * much it draws, and the first ones fly. So a place that comes out of the fog joins without mixing up the others.
+ */
+export function routesFrom(port: Port, slot: number, shown: Shown = () => true): Route[] {
+  const id = `${port.place.id}|${slot}`
+  let known = made.get(id)
+  if (!known) {
+    const pull = port.kind === 'outpost' ? PULL_FROM_OUTPOST : PULL
+    const [low, high] = FLIGHTS[port.kind]
+    known = {
+      count: low + Math.floor(dice(id)() * (high - low + 1)),
+      queue: getPorts().filter((p) => p !== port).map((to) => {
+        const next = dice(`${id}|${to.place.id}`)
+        const weight = pull[to.kind] / (1 + distanceMeters(port.place.position, to.place.position) / FAR_M)
+        return { turn: -Math.log(1 - next()) / weight, id: `${id}|${to.place.id}`, from: port, to, share: 0.25 + 0.75 * next() }
+      }).sort((x, y) => x.turn - y.turn),
+    }
+    // Older half hours are of no use any more.
+    if (made.size > 2000) made.clear()
+    made.set(id, known)
   }
-  // Older half hours are of no use any more.
-  if (made.size > 2000) made.clear()
-  made.set(id, out)
-  return out
+  return known.queue.filter((r) => shown(r.to.place)).slice(0, known.count)
 }
 
 export const seatsFor = (room: number, rank: number) => Math.min(room, RANKS[rank].most)
 
 const stopOf = (p: Port, system: string): Stop => ({ id: p.place.id, name: p.place.name.replace(/^R&R /, ''), system })
+/** Seconds from take-off to the jump, and from the end of the jump to standing still, for a typical ship. Ours to choose. */
+const LEAVE_S: Record<PortKind, number> = { city: 180, station: 60, stop: 60, outpost: 120 }
+const LAND_S: Record<PortKind, number> = { city: 240, station: 120, stop: 120, outpost: 180 }
+/** What a typical ship averages by hand, in metres a second. */
+const TYPICAL_CRUISE = 660
+/** How long a flight should take from take-off to landing, to the next ten seconds. */
+export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
+  const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
+  const metres = distanceMeters(a, b), byHand = metres / drive.cruise
+  let jump = jumpS(metres, drive)
+  // With a world in the way it takes another jump, around it.
+  const body = firstObstruction(a, b)
+  if (body) jump += jumpS(2 * (body.radiusKm ?? 0) * 1000, drive)
+  if (drive.fullM) jump += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
+  const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
+  return Math.ceil((ends + Math.min(jump, byHand)) / 10) * 10
+}
+
+/** The flight time of a flight already taken, in another ship. */
+export function etaIn(o: Offer, drive: Drive, at: number) {
+  const [from, to] = [o.from, o.to].map((s) => getPorts().find((p) => p.place.id === s.id))
+  return from && to ? expectedS({ from, to }, drive, at) : undefined
+}
+
 /** A flight for this ship and pilot. Null when there is no room for anyone. */
-export function offerFor(r: Route, { room, rank, system, slot }: { room: number; rank: number; system: string; slot: number }): Offer | null {
+export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: number; rank: number; system: string; slot: number; drive: Drive }): Offer | null {
   const small = r.from.kind === 'outpost' || r.to.kind === 'outpost'
   const limit = Math.min(seatsFor(room, rank), small ? OUTPOST_MOST : Infinity)
   if (limit < 1) return null
@@ -155,7 +207,7 @@ export function offerFor(r: Route, { room, rank, system, slot }: { room: number;
   const loadS = 15 + 2 * passengers
   return {
     id: r.id, from: stopOf(r.from, system), to: stopOf(r.to, system), passengers, metres,
-    loadS, unloadS: Math.round(loadS * 0.6),
+    loadS, unloadS: Math.round(loadS * 0.6), etaS: expectedS(r, drive, at),
     // Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred.
     points: Math.round((12 + 5 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
   }
@@ -176,12 +228,12 @@ export function matchOf(p: MapPlace, goals: Goals): Match | undefined {
 }
 
 /** The flights on the board at a port, those going the player's way first. */
-export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; goals: Goals; taken?: string[] }): Listed[] {
+export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; goals: Goals; taken?: string[]; shown?: Shown }): Listed[] {
   const slot = slotAt(o.now)
-  const routes = [...routesFrom(port, slot)]
+  const routes: Route[] = routesFrom(port, slot, o.shown)
   // Someone always wants to go where the player is going anyway.
   for (const p of getPorts()) {
-    if (p !== port && matchOf(p.place, o.goals) && !routes.some((r) => r.to === p)) {
+    if (p !== port && (o.shown?.(p.place) ?? true) && matchOf(p.place, o.goals) && !routes.some((r) => r.to === p)) {
       const id = `${port.place.id}|${slot}|${p.place.id}`
       routes.push({ id, from: port, to: p, share: 0.25 + 0.75 * dice(id)() })
     }
@@ -196,10 +248,10 @@ export function offersAt(port: Port, o: { room: number; rank: number; system: st
 /** How many people each kind of port sends, compared with the others. */
 const CROWD: Record<PortKind, number> = { city: 1, station: 0.8, stop: 0.5, outpost: 0.2 }
 /** Everything leaving every port right now, for the traffic map. */
-export function traffic(now: number) {
+export function traffic(now: number, shown: Shown = () => true) {
   const slot = slotAt(now)
-  return getPorts().map((port) => {
-    const routes = routesFrom(port, slot)
+  return getPorts().filter((p) => shown(p.place)).map((port) => {
+    const routes = routesFrom(port, slot, shown)
     return { port, flights: routes.length, routes: routes.map((r) => ({ to: r.to, weight: r.share * Math.min(CROWD[port.kind], CROWD[r.to.kind]) })) }
   })
 }

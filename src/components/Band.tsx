@@ -1,18 +1,22 @@
 import { useId } from 'react'
+import { usePassengers } from '@/store/passengerStore'
 import { RING } from '../../electron/services/cardPlacement'
+import { BandButton, BandSign, useBandCabin } from '@/components/CardPassengers'
 import { fit, useInfoCells } from '@/components/InfoStrip'
 import { lerp } from '@/nav/cardFold'
 import { bandArc, bandPath, onBand, shares, textAt, type RingPose } from '@/nav/ringFold'
 import { STANDARD, type Theme } from '@/nav/themes'
 import type { Row } from '@/nav/mode'
 import { ZoneIcons, type Zone } from '@/components/ZoneMarks'
+import type { Mood } from '@/nav/passengers'
 
 /** Room each kind of readout gets along the band. */
-const WEIGHT = { main: 1.45, wide: 1.25, info: 1 }
+const WEIGHT = { main: 1.45, wide: 1.25, info: 1, sign: 1.95, cabin: 1.35 }
 
 /** The round card's readouts, all in one band: a ring round the globe, or a line once it opens. */
-export function Band({ pose, rows, about, fill, width, preview, zone, theme = STANDARD }: {
-  theme?: Theme;  pose: RingPose; rows: Row[]; about: boolean; fill: number; /** Width of the window, in the ring's units. */ width: number; preview: boolean; zone: Zone
+export function Band({ pose, rows, about, fill, width, preview, zone, mood, theme = STANDARD, passengers = false }: {
+  /** Whether the passengers have their part of the band. */ passengers?: boolean
+  theme?: Theme;  pose: RingPose; rows: Row[]; about: boolean; fill: number; /** Width of the window, in the ring's units. */ width: number; preview: boolean; zone: Zone; mood?: Mood | null
 }) {
   const id = useId()
   const extra = useInfoCells(preview)
@@ -23,9 +27,13 @@ export function Band({ pose, rows, about, fill, width, preview, zone, theme = ST
   })
   // The large readouts take the top of the ring. Cut at the top, the same ring runs the other way round from there.
   const left = Math.ceil(info.length / 2)
+  // Across from them, the passengers get the foot of the ring.
+  const cabin = useBandCabin(), aboard = usePassengers((s) => Boolean(s.trip))
+  const sign = passengers && aboard ? [{ key: 'sign', title: '', value: '', unit: '', colour: '', main: false, weight: WEIGHT.sign }] : []
+  const flight = passengers ? [{ key: 'cabin', ...cabin, main: false, weight: WEIGHT.cabin }] : []
   const cells = pose.up
-    ? [...[...info.slice(0, left), ...main.slice(0, 2)].reverse(), ...[...main.slice(2), ...info.slice(left)].reverse()]
-    : [...info.slice(0, left), ...main, ...info.slice(left)]
+    ? [...[...info.slice(0, left), ...main.slice(0, 2)].reverse(), ...sign, ...flight, ...[...main.slice(2), ...info.slice(left)].reverse()]
+    : [...flight, ...info.slice(0, left), ...main, ...info.slice(left), ...sign]
   const spans = shares(cells.map((c) => c.weight))
   const edge = pose.thickness / 2
   // Opened out there is no minimap, so the zone icons sit at the right hand end of the line, on the side facing the screen.
@@ -37,6 +45,7 @@ export function Band({ pose, rows, about, fill, width, preview, zone, theme = ST
       <path d={bandArc(pose, 0, 1, -edge + 2)} fill="none" stroke={theme.accent} strokeOpacity={0.55} strokeWidth={2} />
       {cells.map((c, i) => {
         const { from, to } = spans[i]
+        if (c.key === 'sign') return <BandSign key="sign" pose={pose} from={from} to={to} />
         const { flipped, opacity } = textAt(pose, (from + to) / 2)
         const room = (to - from) * pose.length - 20
         const length = c.value.length + (c.unit ? c.unit.length * 0.76 + 0.4 : 0)
@@ -48,6 +57,7 @@ export function Band({ pose, rows, about, fill, width, preview, zone, theme = ST
         return (
           <g key={c.key}>
             {i > 0 && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={theme.line} strokeOpacity={0.45} />}
+            {c.key === 'cabin' && <BandButton pose={pose} from={from} to={to} theme={theme} />}
             <path id={`${key}-t`} d={line(12)} fill="none" />
             <path id={`${key}-v`} d={line(c.main ? -17 : -13)} fill="none" />
             <g textAnchor="middle" opacity={opacity < 1 ? opacity : undefined}>
@@ -61,7 +71,7 @@ export function Band({ pose, rows, about, fill, width, preview, zone, theme = ST
           </g>
         )
       })}
-      {pose.open > 0.9 && <g transform={`translate(${end.x - 4} ${end.y + (pose.up ? -1 : 1) * (edge + 22)})`} opacity={pose.open * 10 - 9}><ZoneIcons zone={zone} /></g>}
+      {pose.open > 0.9 && <g transform={`translate(${end.x - 4} ${end.y + (pose.up ? -1 : 1) * (edge + 22)})`} opacity={pose.open * 10 - 9}><ZoneIcons zone={zone} mood={mood} /></g>}
     </svg>
   )
 }

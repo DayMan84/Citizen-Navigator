@@ -5,12 +5,12 @@ import { BookmarksPanel } from '@/components/BookmarksPanel'
 import { FloatingPanel } from '@/components/FloatingPanel'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MapContextMenu } from '@/components/MapContextMenu'
+import { MapSideBar, type SideTab } from '@/components/MapSideBar'
 import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
 import { NavFeedback } from '@/components/NavFeedback'
 import { NavHud } from '@/components/NavHud'
-import { NotesPanel } from '@/components/NotesPanel'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
 import { TextureJobBar } from '@/components/TextureJobBar'
 import { PoiFilterPanel } from '@/components/PoiFilterPanel'
@@ -42,13 +42,14 @@ import { startApproaches } from '@/store/approachStore'
 import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { startJournal } from '@/store/journalStore'
 import { FogLegend, JournalPanel } from '@/components/Journal'
+import { MissionAsk } from '@/components/MissionAsk'
+import { startMissionNotes } from '@/store/missionNoteStore'
 import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
 import { MissionEnd, MissionsPanel } from '@/components/MissionsPanel'
 import { startMissions } from '@/store/missionStore'
 import { startOps } from '@/store/opsStore'
-import { FieldGuide } from '@/components/FieldGuide'
 import { startGuide, useGuide } from '@/store/guideStore'
 import { ExpeditionsPanel } from '@/components/ExpeditionsPanel'
 import { startAdventures } from '@/store/adventureStore'
@@ -62,21 +63,19 @@ import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
 import { ReplayView, useReplaying } from '@/replay/ReplayView'
-import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import { CavesPanel } from '@/components/CavesPanel'
 import { CaveView } from '@/components/CaveView'
 import { startCaves, useCaves } from '@/store/caveStore'
 import { PhotoView } from '@/photo/PhotoView'
-import { PhotoLibrary } from '@/photo/PhotoLibrary'
 import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
-import { MapPassengers, PassengerLetter, TrafficLegend } from '@/components/Passengers'
+import { MapPassengers, PassengerLeave, PassengerLetter, PassengerTransfer, TrafficLegend } from '@/components/Passengers'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'missions' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
+type ArkTab = 'search' | SideTab | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -129,6 +128,7 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(startMissionNotes, [])
   useEffect(startCaves, [])
   useEffect(() => void startGuide(), [])
   useEffect(startAdventures, [])
@@ -146,8 +146,10 @@ export default function App() {
   const systemId = useSystemStore((s) => s.systemId)
   const [section, setSection] = useState<SettingsSection>('map')
   const [tab, setTab] = useState<ArkTab>('search')
+  // A second click on an open tab closes it.
+  const pick = (id: ArkTab) => setTab(tab === id ? 'search' : id)
   const guideAsked = useGuide((s) => s.asked)
-  useEffect(() => { if (guideAsked) setTab('guide') }, [guideAsked])
+  useEffect(() => { if (guideAsked) setTab('journal') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
   const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
   const focusName = selected?.name ?? destination?.name
@@ -165,6 +167,8 @@ export default function App() {
   const caving = useCaves((s) => s.openId !== null)
   // Both lie over the map, so its own controls have nothing to work on.
   const covered = surveying || caving
+  // The replay and the photo planner fill the map too, with controls up to its edges.
+  const sideFloats = chrome && !covered && !replaying && !planning
   const placing = useWindowStore((s) => s.placing) && inGame
   // Also sizes the window for the card's shape and the readouts beside it.
   useEffect(startCockpit, [])
@@ -201,7 +205,8 @@ export default function App() {
           <MapDrawingBar />
         </div>
 
-        <div className="map-wrap">
+        <div className="map-row">
+        <div className={`map-wrap ${sideFloats ? 'has-side' : ''}`}>
           {chrome && (
             <>
               <div className="ark-corner tl" />
@@ -231,6 +236,7 @@ export default function App() {
           {interactive && !caving && <TrafficLegend />}
           <MapPassengers covered={covered} />
           {interactive && <MissionEnd />}
+          {interactive && <MissionAsk />}
           {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (
@@ -263,11 +269,6 @@ export default function App() {
               <BookmarksPanel onLocate={() => setTab('search')} />
             </div>
           )}
-          {chrome && tab === 'notes' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <NotesPanel />
-            </div>
-          )}
           {chrome && tab === 'routes' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel">
               <div>
@@ -292,15 +293,8 @@ export default function App() {
             </FloatingPanel>
           )}
           {chrome && tab === 'journal' && (
-            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
+            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" wide={500} onClose={() => setTab('search')}>
               <JournalPanel />
-              <ReplayLibrary />
-              <PhotoLibrary />
-            </FloatingPanel>
-          )}
-          {chrome && tab === 'guide' && (
-            <FloatingPanel title="Field guide" storageKey="sc-nav-guide-panel" wide={500} onClose={() => setTab('search')}>
-              <FieldGuide />
             </FloatingPanel>
           )}
           {chrome && tab === 'caves' && !caving && (
@@ -322,6 +316,8 @@ export default function App() {
             </div>
           )}
         </div>
+        {chrome && <MapSideBar open={tab} beside={!sideFloats} onPick={pick} />}
+        </div>
 
         {chrome && (
           <footer className="ark-footer">
@@ -340,15 +336,6 @@ export default function App() {
                 {(
                   [
                     ['search', 'SEARCH'],
-                    ['bookmarks', 'BOOKMARKS'],
-                    ['notes', 'NOTES'],
-                    ['routes', 'ROUTES'],
-                    ['ops', 'OPERATIONS'],
-                    ['missions', 'MISSIONS'],
-                    ['expeditions', 'EXPEDITIONS'],
-                    ['journal', 'JOURNAL'],
-                    ['guide', 'FIELD GUIDE'],
-                    ['caves', 'CAVES'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const
@@ -357,7 +344,7 @@ export default function App() {
                     key={id}
                     type="button"
                     className={`ark-tab ${tab === id ? 'active' : ''}`}
-                    onClick={() => setTab(tab === id && id !== 'search' ? 'search' : id)}
+                    onClick={() => pick(id)}
                   >
                     <span className="ark-tab-label">{label}</span>
                   </button>
@@ -378,6 +365,8 @@ export default function App() {
       <ExplorerNotice />
       <UpdatePrompt />
       <PassengerLetter />
+      <PassengerLeave />
+      <PassengerTransfer />
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { useDangerAlert } from '@/components/DangerAlert'
 import { cabinCell, useAboard } from '@/components/Passengers'
 import { useHub } from '@/hooks/useFold'
 import { LAYOUTS, LAYOUT_NAMES, PIECES, PIECE_NAMES, boxOf, columnsFor, dragPiece, fitLayout, type Layout, type LayoutId, type Piece, type PieceGrip, type PieceId } from '@/nav/dash'
+import { moodOf } from '@/nav/passengers'
 import { themedPath, type Theme } from '@/nav/themes'
 import { useApproaches } from '@/store/approachStore'
 import { ScopeButton } from '@/components/CardPlacer'
@@ -20,10 +21,10 @@ type Cell = { key: string; label: string; value: string; unit?: string; colour?:
 const UNIT = 1000
 
 /** A few readouts on a panel of any shape. They line up in whichever rows and columns leave the text largest. */
-export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 72 by 40, and the readouts make room for it. */ icons?: ReactNode }) {
+export function DashPanel({ cells, piece, theme, fill, icons, three }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 40 high, and the readouts make room for it. */ icons?: ReactNode; /** The box is 72 wide, or 110 with three icons. */ three?: boolean }) {
   const W = piece.width * UNIT, H = piece.height * UNIT
   const cut = Math.min(12, H * 0.2)
-  const aside = icons ? Math.min(W * 0.26, H * 1.1) : 0
+  const aside = icons ? Math.min(W * (three ? 0.36 : 0.26), H * (three ? 1.65 : 1.1)) : 0
   const columns = columnsFor(cells.length, W - aside, H)
   const rows = Math.ceil(cells.length / columns)
   const w = (W - aside) / columns, h = H / rows
@@ -31,7 +32,7 @@ export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[];
     <svg viewBox={`0 0 ${W} ${H}`} className="dash-panel" aria-hidden>
       <path d={themedPath(theme.shape, { x: 0, y: 0, width: W, height: H, cut })} fill={theme.plate} fillOpacity={fill} stroke={theme.edge} strokeOpacity={0.6} strokeWidth={1.3} />
       <PanelTrim theme={theme} width={W} height={H} cut={cut} />
-      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside / 1.8} viewBox="-70 -20 72 40">{icons}</svg>}
+      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside / (three ? 2.75 : 1.8)} viewBox={three ? '-108 -20 110 40' : '-70 -20 72 40'}>{icons}</svg>}
       {cells.map((c, i) => {
         const x = (i % columns) * w, y = Math.floor(i / columns) * h
         const pad = Math.min(14, w * 0.09)
@@ -102,7 +103,7 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
     <div className={`dash ${motion ? '' : 'still'}`} role="status" aria-label="Flight card">
       {pieces.map((id) => (
         <div key={`${ship?.key}-${id}`} className={`dash-piece ${id === 'map' && mapAway ? 'away' : ''}`} style={lies(layout[id])}>
-          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} icons={id === 'main2' && (mapAway || !layout.map.on) && (zone.law || zone.armistice !== undefined) ? <ZoneIcons zone={zone} /> : undefined} />}
+          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} three={Boolean(aboard && zone.law && zone.armistice !== undefined)} icons={id === 'main2' && (mapAway || !layout.map.on) && (aboard || zone.law || zone.armistice !== undefined) ? <ZoneIcons zone={zone} mood={aboard && moodOf(aboard)} /> : undefined} />}
         </div>
       ))}
       {placing && <DashPlacer key={ship?.key} layout={layout} lies={lies} aspect={aspect} onDraft={setDraft} />}

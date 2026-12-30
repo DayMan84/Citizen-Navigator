@@ -17,19 +17,32 @@
 .pax-pilot dd, .pax-flight dd { margin: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pax-flight h3, .pax-board h3 { margin: 0; font: 600 15px/1.3 var(--font-body); }
 .pax-flight p, .pax-board p { margin: 0; }
-.pax-flight, .pax-board { padding-top: 12px; border-top: 1px solid var(--line); }
 .pax-flight footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pax-transfer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid #ffd24a; background: #ffd24a14; }
+.pax-transfer p { flex-basis: 100%; }
 .pax-air { color: #ff8a80; font-weight: 600; }
-.pax-board ul, .pax-results ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.pax-board ul, .pax-history { display: grid; margin: 0; padding: 0; list-style: none; }
 .pax-board li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 8px; border-top: 1px solid #ffffff1c; }
 .pax-board li > div { display: grid; gap: 1px; min-width: 0; }
 .pax-board li strong { font-size: 14px; }
 .pax-board li span { opacity: 0.85; }
 .pax-board li.match { background: #5dffa018; box-shadow: inset 3px 0 #5dffa0; }
 .pax-board li em { margin-right: 8px; color: #5dffa0; font-style: normal; font-weight: 600; }
-.pax-results summary { padding: 6px 0; font: 600 13px/1.4 var(--font-body); cursor: pointer; }
-.pax-results li { display: grid; grid-template-columns: 1fr auto 48px; gap: 10px; padding: 4px 0; font: 500 13px/1.4 var(--font-body); font-variant-numeric: tabular-nums; }
-.pax-results li span:last-child { text-align: right; }
+.pax-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.pax-tabs button { min-height: 32px; background: rgba(2, 12, 24, 0.6); border: 1px solid var(--line); color: var(--text); font: 600 13px/1.2 var(--font-body); cursor: pointer; }
+.pax-tabs button:hover { border-color: var(--accent); }
+.pax-tabs button[aria-selected='true'] { background: #25222a; border-color: #916338; color: #ffbb77; }
+.pax-tabs button:focus-visible { outline: 2px solid #96e5ff; outline-offset: 1px; }
+.pax-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 8px; border-top: 1px solid #ffffff1c; font: 500 13px/1.4 var(--font-body); }
+.pax-history li > div { display: grid; gap: 1px; }
+.pax-history strong { font-size: 14px; }
+.pax-history b { color: #5dffa0; }
+.pax-history .failed b { color: #ff8a80; }
+.pax-history small { font-size: 12px; opacity: 0.8; }
+.pax-history li > span { color: #5dffa0; font-size: 15px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.pax-history li > span small { display: block; color: var(--text); font-weight: 500; }
+.pax-history .failed > span { color: #ff8a80; }
+.pax-none { margin: 0; font: 500 13px/1.4 var(--font-body); }
 
 .pax-letter { border-top: 4px solid #ff7a3c; }
 .pax-letter small { display: block; margin-bottom: 6px; opacity: 0.8; }
@@ -41,3 +54,27 @@
 /* The fog has its own legend in this corner. */
 .jr-legend ~ .pax-legend { left: 190px; }
 .card-cabin text { paint-order: stroke; stroke: #000a; stroke-width: 2.5px; }
+
+/* Over the game, in windows of their own. */
+.game-bar { display: grid; gap: 6px; width: 300px; color: #fff; font: 600 14px/1.2 var(--font-body); user-select: none; }
+.game-sign { display: block; height: 76px; padding: 8px 16px; background: #050709f2; border: 1px solid #ffffff2e; border-radius: 6px; cursor: pointer; }
+.game-sign.on { border-color: #ffd92e; }
+.game-sign svg { display: block; width: 100%; height: 100%; }
+.game-sign.on svg { filter: drop-shadow(0 0 4px #ffb30088); }
+.game-flights { display: flex; height: 42px; background: #050709f2; border: 1px solid #ffffff3d; border-radius: 6px; overflow: hidden; }
+.game-flights:has(.ready) { border-color: #5dffa0; }
+.game-grip { flex: none; width: 18px; background: radial-gradient(circle, #9fb2c0 1.3px, transparent 1.6px) center / 6px 7px; cursor: move; touch-action: none; }
+.game-flights button { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 10px 0 6px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.game-flights button:hover, .game-sign:hover { background-color: #14202cf2; }
+.game-flights button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-flights .ready b { color: #5dffa0; }
+.game-flights kbd { flex: none; color: #b4c3ce; font: 500 12px/1 var(--font-body); }
+/* Nearly clear, so the pointer still finds it. */
+.game-spot { position: absolute; padding: 0; background: #00000003; border: 0; border-radius: 6px; cursor: pointer; }
+.game-spot:hover { background: #ffffff24; }
+.game-list { display: flex; flex-direction: column; height: 100%; background: #06101cf7; border: 1px solid var(--line); }
+.game-list .float-head { -webkit-app-region: drag; }
+.game-list .float-head button { -webkit-app-region: no-drag; }
+.game-list .float-body { color: var(--text); }
+.game-list footer { flex: none; padding: 7px 12px; border-top: 1px solid var(--line-dim); color: #b4c3ce; font: 500 12px/1.3 var(--font-body); }
+.game-list .pax-flight footer { padding: 0; border: 0; color: inherit; }

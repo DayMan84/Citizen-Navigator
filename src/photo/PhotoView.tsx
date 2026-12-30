@@ -278,7 +278,7 @@ function Save({ body, timed }: { body: MapPlace; timed: boolean }) {
   const system = useSystemStore((s) => s.systemId)
   if (!spot) return null
   const title = name.trim() || `${subject?.name || body.name} looking ${compassOf(bearing)}`
-  const save = () => setNote(savePlan({ name: title.slice(0, 80), system, bodyId: body.id, spot, subject, heightM, bearing, lens, at, leadMin: lead, note: text.trim().slice(0, 500) }) ? 'Saved. You find it in the Journal tab under Photo plans.' : `It could not be saved. ${MOST_PLANS} plans is the most, and the browser storage may be full.`)
+  const save = () => setNote(savePlan({ name: title.slice(0, 80), system, bodyId: body.id, spot, subject, heightM, bearing, lens, at, leadMin: lead, note: text.trim().slice(0, 500) }) ? 'Saved. You find it in the Journal, under Photos.' : `It could not be saved. ${MOST_PLANS} plans is the most, and the browser storage may be full.`)
   const route = () => {
     const pin = makePin(localKmToGlobal(spot.km, getBody(body.id)!), Date.now(), 'Photo plan', `Photo: ${title}`.slice(0, 60), getBody(body.id))
     Object.assign(pin, { containerId: body.id, containerName: body.name, localKm: spot.km, icon: 'Landmark', note: `Look ${compassOf(bearing)} (${Math.round(bearing)}°)` })
