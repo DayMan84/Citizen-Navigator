@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
+import { MoodFace } from '@/components/MoodFace'
 import { useHub } from '@/hooks/useFold'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { armisticeOf, lawOf, type Emblem, type Law } from '@/nav/law'
+import type { Mood } from '@/nav/passengers'
 import { useOverlayStore } from '@/store/overlayStore'
 
 const RED = '#ff5a4f'
@@ -106,9 +108,10 @@ export function LawMark({ law }: { law: Law }) {
   )
 }
 
-/** Both icons side by side, with their right edge at the origin. */
-export function ZoneIcons({ zone, size = 1.35 }: { zone: Zone; size?: number }) {
+/** The icons side by side, with their right edge at the origin. `mood` is that of the passengers on board. */
+export function ZoneIcons({ zone, mood, size = 1.35 }: { zone: Zone; mood?: Mood | null; size?: number }) {
   const icons = [
+    mood && <MoodFace key="mood" mood={mood} />,
     zone.armistice !== undefined && <Bullets key="armistice" armistice={zone.armistice} />,
     zone.law && <LawMark key="law" law={zone.law} />,
   ].filter(Boolean)

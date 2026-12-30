@@ -7,7 +7,7 @@ import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, RANKS, afterFailure, costText, counts, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
@@ -15,6 +15,7 @@ import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { accept, closeGameList, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
+import { driveOf, loadFigures } from '@/store/routeStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -36,6 +37,16 @@ export function status(t: Trip): { text: string; colour: string } {
   const mood = moodOf(t)
   return { text: mood, colour: MOOD_COLOURS[mood] }
 }
+/** How the flight does against the time its passengers expect. Null for a failed flight, or one without a time. */
+export function schedule(t: Trip): { label: string; /** Where there is little room. */ short?: string; value: string; colour?: string } | null {
+  const { etaS } = t.offer
+  if (!etaS || t.failure) return null
+  if (t.stage === 'boarding' || t.stage === 'ready') return { label: 'FLIGHT TIME', short: 'TIME', value: clock(etaS) }
+  const left = etaS - (t.flownS ?? 0), close = Math.abs(left) <= etaS * ON_TIME
+  if (t.stage === 'unloading') return { label: close ? 'ON TIME' : left > 0 ? 'EARLY' : 'LATE', value: clock(close ? t.flownS ?? 0 : Math.abs(left)), colour: close || left > 0 ? '#5dffa0' : '#ff5a4f' }
+  return left >= 0 ? { label: 'DUE IN', value: clock(left) } : { label: 'LATE', value: clock(-left), colour: close ? '#ffd24a' : '#ff5a4f' }
+}
+const oclock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 export const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
 
 /** The passengers' mood, the score and the seatbelt sign, in a corner of the flight card. The room narrows downwards. */
@@ -44,25 +55,26 @@ export function CabinMark({ trip }: { trip: Trip }) {
   // The block over the game has the sign, larger.
   const bar = useOverlayStore((s) => s.passengerBar)
   const { text, colour } = status(trip)
-  const air = airLeft(trip)
+  const air = airLeft(trip), due = schedule(trip)
   return (
     <g className="card-cabin" fontWeight={600}>
       <text y={13} fontSize={16} fill={colour} {...(text.length > 12 ? { textLength: 90, lengthAdjust: 'spacingAndGlyphs' as const } : {})}>{text}</text>
       {air ? <text y={33} fontSize={15} fill="#ff5a4f"><tspan fontSize={12}>NO AIR </tspan>{air}</text>
-        : <text y={33} fontSize={17} fill="#fff">{Math.ceil(trip.score)}<tspan dx={7} fontSize={12} fontWeight={500} fill="#a3adb6">{trip.offer.passengers} PAX</tspan></text>}
+        : <text y={33} fontSize={17} fill="#fff">{Math.ceil(trip.score)}<tspan dx={7} fontSize={12} fontWeight={500} fill={due?.colour ?? '#a3adb6'}>{due ? `${due.short ?? due.label} ${due.value}` : `${trip.offer.passengers} PAX`}</tspan></text>}
       {!bar && <g transform="translate(0 42)"><BeltSign on={sign} width={66} height={(66 * BELT_BOX.height) / BELT_BOX.width} /></g>}
     </g>
   )
 }
 export function cabinCell(trip: Trip, sign: boolean) {
-  const { text, colour } = status(trip), air = airLeft(trip)
-  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `${trip.offer.passengers} PAX · BELTS ${sign ? 'ON' : 'OFF'}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
+  const { text, colour } = status(trip), air = airLeft(trip), due = schedule(trip)
+  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `${due ? `${due.label} ${due.value}` : `${trip.offer.passengers} PAX`} · BELTS ${sign ? 'ON' : 'OFF'}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
 }
 
 function useCabins() {
   const on = useOverlayStore((s) => s.passengers)
   const [cabins, setCabins] = useState<Cabin[] | null>(null)
-  useEffect(() => { if (on) loadCabins().then(setCabins).catch(() => setCabins([])) }, [on])
+  // The figures of the drives come first, as the flight times need them.
+  useEffect(() => { if (on) loadFigures().then(loadCabins).then(setCabins).catch(() => setCabins([])) }, [on])
   return cabins
 }
 
@@ -87,11 +99,11 @@ function useBoard() {
   }, [now])
   const room = cabins && ship ? roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name)) : null
   const offers = useMemo<Listed[]>(() => {
-    if (!here || room == null) return []
+    if (!here || !ship || room == null) return []
     const route = [destination, ...waypoints.map((w) => w.id), target].filter((id): id is string => !!id)
     const goals = { route, contract: title || objective ? { title: title ?? '', objective: objective ?? '' } : undefined }
-    return offersAt(here, { room, rank, system, now, goals, taken, shown })
-  }, [here, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
+    return offersAt(here, { room, rank, system, now, drive: driveOf(ship.key, ship.name), goals, taken, shown })
+  }, [here, ship, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
   return { here, ship, room, rank, offers }
 }
 
@@ -323,7 +335,7 @@ function Flight({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
   const [asking, setAsking] = useState(false)
   const points = usePassengers((s) => s.points)
-  const { offer } = trip, now = status(trip), air = airLeft(trip)
+  const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip)
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
     : trip.stage === 'boarding' ? `Stay on the ground at ${offer.from.name} until everyone is aboard.`
       : trip.stage === 'ready' ? 'Everyone is aboard. Switch the seatbelt sign on, then take off.'
@@ -336,6 +348,13 @@ function Flight({ trip }: { trip: Trip }) {
       <dl>
         <div><dt>{trip.stage === 'boarding' || trip.stage === 'unloading' ? 'Now' : 'Mood'}</dt><dd style={{ color: now.colour }}>{now.text}</dd></div>
         <div><dt>Score</dt><dd>{Math.ceil(trip.score)}</dd></div>
+        {due && offer.etaS && (
+          <div>
+            <dt>{trip.stage === 'flying' ? 'Expected arrival' : trip.stage === 'unloading' ? 'Arrival' : 'Expected flight time'}</dt>
+            <dd style={{ color: due.colour }}>{trip.stage === 'flying' ? `${oclock(Date.now() + (offer.etaS - (trip.flownS ?? 0)) * 1000)} (${due.label === 'LATE' ? `${due.value} late` : `in ${due.value}`})`
+              : trip.stage === 'unloading' ? (due.label === 'ON TIME' ? 'On time' : `${due.value} ${due.label.toLowerCase()}`) : due.value}</dd>
+          </div>
+        )}
         <div><dt>Pays now</dt><dd>{Math.round((offer.points * trip.score) / 100)} points</dd></div>
       </dl>
       {air && <p className="pax-air" role="alert">Life support is off. Passengers survive another {air}.</p>}
@@ -372,7 +391,8 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
                 <div>
                   <strong>{o.to.name}</strong>
                   <span>{o.match && <em>{WHY[o.match]}</em>}{PORT_NAMES[o.kind]} · {formatDistance(o.metres)}</span>
-                  <span>{people(o.passengers)} · boarding {clock(o.loadS)} · up to {o.points} points</span>
+                  <span>{people(o.passengers)} · boarding {clock(o.loadS)} · up to {mostPoints(o)} points</span>
+                  <span>Expected flight time {clock(o.etaS!)}, arriving about {oclock(Date.now() + (o.loadS + o.etaS!) * 1000)}</span>
                 </div>
                 <button type="button" className="ovl-chip" aria-label={`Accept the flight to ${o.to.name}`} onClick={() => accept(o)}>Accept</button>
               </li>

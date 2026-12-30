@@ -24,6 +24,11 @@ const CALM_S = 1
 const REVIVE_S = 20
 /** A frame gap longer than this says nothing about what happened in it. */
 const GAP_S = 1.5
+/** Ours to choose: this close to the expected flight time is on time. */
+export const ON_TIME = 0.1
+/** Beyond that, each percent of the flight time early or late is a point of the score, up to these. */
+export const MOST_EARLY = 10
+export const MOST_LATE = 20
 /** Lifted off, for a ship the game never calls landed because it was docked. */
 const MOVING = 1
 
@@ -43,9 +48,11 @@ export type Offer = {
   id: string; from: Stop; to: Stop; passengers: number
   /** Seconds to get everyone on, and off again. */
   loadS: number; unloadS: number
-  /** Rank points for a perfect flight. */
+  /** Rank points for a score of 100. Arriving early can pay more. */
   points: number
   metres: number
+  /** Seconds from take-off to landing that the passengers expect. Flights saved by an older version have none. */
+  etaS?: number
 }
 /** Cancelled is the player switching passenger mode off in the middle of a flight. */
 export type Failure = 'complaints' | 'expired' | 'lost' | 'cancelled'
@@ -70,6 +77,10 @@ export type Trip = {
   gS: number; calmS: number; gCounted: boolean
   /** Life support has been seen on in this ship, so its absence means something. */
   airSeen: boolean; airOff: boolean; airOffS: number
+  /** Seconds since the first take-off. */
+  flownS?: number
+  /** Points of the score lost to being late so far, and won by arriving early. */
+  lateCost?: number; earlyBonus?: number
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -78,13 +89,14 @@ export type Trip = {
 
 export type Happening =
   | { kind: 'boarded' | 'takeoff' | 'landed' | 'airOff' | 'airOn' | 'expired' | 'complaints' | 'lost' }
+  | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
   | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number }
   /** The flight is over: delivered, or failed and due a letter. */
   | { kind: 'over'; failure?: Failure }
 
 export const newTrip = (offer: Offer, ship: string, shipName: string, now: number): Trip => ({
   offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, signLandings: 0, turns: 0, airlessS: 0,
-  sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, startedAt: now,
+  sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, flownS: 0, lateCost: 0, earlyBonus: 0, startedAt: now,
 })
 
 /** What one frame says, as far as passengers care. */
@@ -162,6 +174,16 @@ export function step(t: Trip, m: Moment): Happening[] {
     t.sinceMoveS = 0
   }
 
+  // The clock also runs through a stop on the way. Being late alone never fails a flight.
+  if (t.stage === 'flying' && t.offer.etaS && !t.failure) {
+    t.flownS = (t.flownS ?? 0) + m.dt
+    const late = Math.max(0, -timeScore(t.flownS, t.offer.etaS)), more = late - (t.lateCost ?? 0)
+    if (more > 0) {
+      t.score -= Math.min(more, Math.max(0, t.score - FAIL_BELOW))
+      t.lateCost = late
+    }
+  }
+
   if (t.stage === 'flying' && !t.parked) {
     if (m.piloting && Math.abs(m.g ?? 0) > HIGH_G) {
       t.calmS = 0
@@ -212,12 +234,27 @@ export function step(t: Trip, m: Moment): Happening[] {
   if (t.stage === 'flying' && t.parked && m.atDestination) {
     t.stage = 'unloading'
     t.doneS = 0
+    if (t.offer.etaS) {
+      t.earlyBonus = Math.max(0, timeScore(t.flownS ?? 0, t.offer.etaS))
+      t.score += t.earlyBonus
+      out.push({ kind: 'arrived', change: t.earlyBonus || -(t.lateCost ?? 0) })
+    }
   } else if (t.stage === 'unloading' && t.parked) {
     t.doneS += m.dt
     if (t.doneS >= t.offer.unloadS) out.push({ kind: 'over' })
   }
   return out
 }
+
+/** What the flight time does to the score: above zero for early, below it for late. */
+export function timeScore(flownS: number, etaS: number) {
+  const off = (etaS - flownS) / etaS
+  // The small extra keeps a round share from falling just short of its point.
+  const points = Math.floor((Math.abs(off) - ON_TIME) * 100 + 1e-6)
+  return points <= 0 ? 0 : off > 0 ? Math.min(MOST_EARLY, points) : -Math.min(MOST_LATE, points)
+}
+/** The most a flight can pay, for a perfect one that is early. */
+export const mostPoints = (o: Pick<Offer, 'points' | 'etaS'>) => Math.round(o.points * (o.etaS ? 1 + MOST_EARLY / 100 : 1))
 
 /** John's ranks. How many points each takes, and how many passengers it may carry, are ours. */
 export const RANKS = [
@@ -239,7 +276,7 @@ export function rankShare(points: number) {
   return Math.min(1, (points - RANKS[i].from) / span)
 }
 /**
- * What a failure costs, in times the most points the flight could pay, so it weighs the same at every rank. Ours to
+ * What a failure costs, in times what the flight pays for a score of 100, so it weighs the same at every rank. Ours to
  * choose. Calling a flight off costs as much as complaints, or it would be the cheap way out of a bad one.
  */
 export const FAILURE_COST: Record<Failure, number> = { cancelled: 2, complaints: 2, expired: 5, lost: 5 }
@@ -262,11 +299,11 @@ export type Result = { at: number; score: number; points: number; passengers: nu
 export const RATED = 20
 export function ratingOf(results: Result[]) {
   const last = results.slice(-RATED)
-  return last.length ? last.reduce((sum, r) => sum + (r.failure ? 0 : r.score), 0) / last.length : null
+  return last.length ? last.reduce((sum, r) => sum + (r.failure ? 0 : Math.min(100, r.score)), 0) / last.length : null
 }
 
 export type Letter = { failure: Failure; at: number; to: string; passengers: number; before: number; after: number; complaints: string[] }
-export function complaintsOf({ signFaults, signLandings, turns, airlessS }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'>) {
+export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCost, flownS, offer }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'> & Partial<Pick<Trip, 'lateCost' | 'flownS' | 'offer'>>) {
   const often = (n: number) => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`)
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
   const out: string[] = []
@@ -277,8 +314,10 @@ export function complaintsOf({ signFaults, signLandings, turns, airlessS }: Pick
     if (signLandings) out.push(`You landed${often(signLandings)} without the seatbelt sign on.`)
   }
   if (turns) out.push(`${turns === 1 ? 'A hard turn' : 'Hard turns'} threw people about${often(turns)} while the seatbelt sign was off.`)
+  const span = (s: number) => [s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')
   const s = Math.round(airlessS)
-  if (s >= 1) out.push(`The cabin had no life support for ${[s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')}.`)
+  if (s >= 1) out.push(`The cabin had no life support for ${span(s)}.`)
+  if (lateCost && offer?.etaS) out.push(`The flight was ${span(Math.round((flownS ?? 0) - offer.etaS))} behind schedule.`)
   return out
 }
 /** The words of a letter from corporate. */

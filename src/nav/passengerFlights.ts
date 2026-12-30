@@ -2,6 +2,8 @@ import type { Frame } from '../../electron/services/telemetry'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { currentGlobalPosition } from './frames'
 import { RANKS, type Offer, type Stop } from './passengers'
+import { firstObstruction } from './qtRoute'
+import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
 
 /** Virtual passenger flights, worked out from the map alone. The same place offers everyone the same routes for half an hour. */
@@ -149,8 +151,26 @@ export function routesFrom(port: Port, slot: number, shown: Shown = () => true):
 export const seatsFor = (room: number, rank: number) => Math.min(room, RANKS[rank].most)
 
 const stopOf = (p: Port, system: string): Stop => ({ id: p.place.id, name: p.place.name.replace(/^R&R /, ''), system })
+/** Seconds from take-off to the jump, and from the end of the jump to standing still, for a typical ship. Ours to choose. */
+const LEAVE_S: Record<PortKind, number> = { city: 180, station: 60, stop: 60, outpost: 120 }
+const LAND_S: Record<PortKind, number> = { city: 240, station: 120, stop: 120, outpost: 180 }
+/** What a typical ship averages by hand, in metres a second. */
+const TYPICAL_CRUISE = 660
+/** How long a flight should take from take-off to landing, to the next ten seconds. */
+export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
+  const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
+  const metres = distanceMeters(a, b), byHand = metres / drive.cruise
+  let jump = jumpS(metres, drive)
+  // With a world in the way it takes another jump, around it.
+  const body = firstObstruction(a, b)
+  if (body) jump += jumpS(2 * (body.radiusKm ?? 0) * 1000, drive)
+  if (drive.fullM) jump += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
+  const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
+  return Math.ceil((ends + Math.min(jump, byHand)) / 10) * 10
+}
+
 /** A flight for this ship and pilot. Null when there is no room for anyone. */
-export function offerFor(r: Route, { room, rank, system, slot }: { room: number; rank: number; system: string; slot: number }): Offer | null {
+export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: number; rank: number; system: string; slot: number; drive: Drive }): Offer | null {
   const small = r.from.kind === 'outpost' || r.to.kind === 'outpost'
   const limit = Math.min(seatsFor(room, rank), small ? OUTPOST_MOST : Infinity)
   if (limit < 1) return null
@@ -160,7 +180,7 @@ export function offerFor(r: Route, { room, rank, system, slot }: { room: number;
   const loadS = 15 + 2 * passengers
   return {
     id: r.id, from: stopOf(r.from, system), to: stopOf(r.to, system), passengers, metres,
-    loadS, unloadS: Math.round(loadS * 0.6),
+    loadS, unloadS: Math.round(loadS * 0.6), etaS: expectedS(r, drive, at),
     // Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred.
     points: Math.round((12 + 5 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
   }
@@ -181,7 +201,7 @@ export function matchOf(p: MapPlace, goals: Goals): Match | undefined {
 }
 
 /** The flights on the board at a port, those going the player's way first. */
-export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; goals: Goals; taken?: string[]; shown?: Shown }): Listed[] {
+export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; goals: Goals; taken?: string[]; shown?: Shown }): Listed[] {
   const slot = slotAt(o.now)
   const routes: Route[] = routesFrom(port, slot, o.shown)
   // Someone always wants to go where the player is going anyway.

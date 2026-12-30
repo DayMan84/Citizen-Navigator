@@ -171,6 +171,10 @@ function tell(h: Happening, t: Trip) {
     case 'boarded':
       if (useOverlayStore.getState().passengerSound) playCabin()
       return say(`${t.offer.passengers} passengers aboard · seatbelt sign on before take-off`, true, 12_000)
+    case 'arrived': {
+      const s = Math.abs(Math.round(t.offer.etaS! - t.flownS!)), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+      return say(h.change > 0 ? `${time} ahead of schedule · +${h.change}` : h.change < 0 ? `${time} behind schedule · −${-h.change}` : 'Arrived on time', h.change >= 0)
+    }
     case 'fault': return say(h.what === 'turn' ? `Over 4 g without the seatbelt sign · −${h.cost}` : `No seatbelt sign on ${h.what === 'takeoff' ? 'take-off' : 'landing'} · −${h.cost}`)
     case 'airOff':
       set({ warning: 'Life support is off. Your passengers are uncomfortable and will not survive five minutes of this.' })
@@ -222,7 +226,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   last = f
 }
 /** What of a flight can be seen, so nothing is drawn again without a reason. */
-const shown = (t: Trip) => [t.stage, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), t.parked, t.failure].join()
+const shown = (t: Trip) => [t.stage, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure].join()
 
 /** Boards change every half hour. */
 export const nextBoardMs = (now: number) => SLOT_MS - (now % SLOT_MS)

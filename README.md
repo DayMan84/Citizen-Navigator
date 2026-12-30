@@ -388,7 +388,7 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and stay on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
 
@@ -404,15 +404,18 @@ Every flight starts with a score of 100:
 | Landing without the seatbelt sign | 10 |
 | More than 4 g for over 5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
+| Arriving late | 1 for each percent past the on-time window, up to 20 |
 
-The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
+Every flight has an expected flight time, which fits the distance and your ship. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
+
+The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
 
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,
 - you die and lose the ship in flight, or
 - you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
 
-A failed flight takes rank points off your total: twice the most the flight could pay for complaints or a cancelled flight, and five times for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
 Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
 

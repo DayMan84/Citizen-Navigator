@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/passengerFlights', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const names = ['nav/passengers', 'nav/passengerFlights', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -23,7 +23,8 @@ const mod = { exports: {} }
 new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
 const m = mod.exports
 await m.loadSystemDump('stanton')
-const { cabins } = read('cabins.json')
+const { cabins } = read('cabins.json'), { ships } = read('ships.json')
+const drive = m.driveFor(ships, 'Drake Cutlass Black', null)
 
 const T = Date.parse('2026-12-30T12:00:00Z')
 const A = { id: 'a', name: 'Lorville', system: 'stanton' }, B = { id: 'b', name: 'Orison', system: 'stanton' }
@@ -184,7 +185,7 @@ test('letters say what went wrong and what it costs', () => {
 
 const room = (ship) => m.roomIn(m.findShip(cabins, ship))
 const port = (name) => m.getPorts().find((p) => p.place.name === name) ?? assert.fail(name)
-const board = (name, extra) => m.offersAt(port(name), { room: 200, rank: 5, system: 'stanton', now: T, goals: { route: [] }, ...extra })
+const board = (name, extra) => m.offersAt(port(name), { room: 200, rank: 5, system: 'stanton', now: T, drive, goals: { route: [] }, ...extra })
 test('bigger ships have more room, and fighters have none', () => {
   assert.equal(room('AEGS_Gladius'), 0)
   assert(room('AEGS_Avenger_Titan') < room('DRAK_Cutlass_Black') && room('DRAK_Cutlass_Black') < room('RSI_Constellation_Taurus') && room('RSI_Constellation_Taurus') < room('CRUS_Starlifter_C2'))
@@ -266,6 +267,50 @@ test('life support is on, off or unknown', () => {
   const ship = (...parts) => m.decodeFrame(msg(header, field(3, field(2, msg(field(1, 'Titan'), ...parts))))).lifeSupport
   assert.deepEqual([ship(field(9, field(5, 1))), ship(field(9, field(1, 1))), ship()], [true, false, undefined])
 })
+test('being early or late moves the score, within limits', () => {
+  const score = (flown) => m.timeScore(flown, 600)
+  assert.deepEqual([600, 660, 540, 666, 534, 720, 480, 420, 60, 780, 6000].map(score), [0, 0, 0, -1, 1, -10, 10, 10, 10, -20, -20])
+  const timed = (flown, etaS = 600, before = () => {}) => {
+    const f = fly()
+    f.t.offer = { ...offer, etaS }
+    f.board()
+    assert.equal(f.t.flownS, 0, 'boarding does not count')
+    before(f)
+    f.go(flown, { sign: true })
+    f.land(true)
+    return f
+  }
+  const early = timed(300)
+  assert.deepEqual([early.t.score, early.t.earlyBonus, m.earned(early.t), m.mostPoints(early.t.offer)], [110, 10, 44, 44])
+  assert.equal(early.all.find((h) => h.kind === 'arrived').change, 10)
+  assert.equal(timed(600).t.score, 100)
+  const late = timed(6000)
+  assert.deepEqual([late.t.score, late.t.failure, late.all.find((h) => h.kind === 'arrived').change], [80, undefined, -20])
+  // Not even a flight that has gone badly already fails for being late.
+  const bad = timed(6000, 600, (f) => { f.t.score = 12 })
+  assert.deepEqual([bad.t.score, bad.t.failure], [10, undefined])
+  assert.deepEqual(m.complaintsOf({ ...late.t, flownS: 725, signFaults: 0, turns: 0, airlessS: 0 }), ['The flight was 2 minutes and 5 seconds behind schedule.'])
+  // A flight saved before there were times goes on without one.
+  const old = fly()
+  old.board(); old.go(9000, { sign: true }); old.land(true)
+  assert.deepEqual([old.t.score, old.all.some((h) => h.kind === 'arrived')], [100, false])
+  assert.equal(m.ratingOf([{ score: 110 }]), 100)
+})
+test('landing at another place does not stop the clock', () => {
+  const f = fly()
+  f.t.offer = { ...offer, etaS: 600 }
+  f.board(); f.go(100, { sign: true }); f.go(100, { landed: true, speed: 0, sign: true }); f.go(100, { sign: true })
+  assert.equal(Math.round(f.t.flownS), 300)
+})
+test('the expected time fits the distance and the ship', () => {
+  const all = (ship) => ['Lorville', 'Everus Harbor', 'Orison'].flatMap((p) => board(p, { drive: m.driveFor(ships, ship, null) }))
+  const slow = all('Avenger Titan'), quick = all('890 Jump')
+  assert(slow.length > 5)
+  for (const o of slow) assert(o.etaS % 10 === 0 && o.etaS >= 120 && o.etaS < 3600, `${o.to.name} ${o.etaS}`)
+  const far = [...slow].sort((a, b) => b.metres - a.metres)[0]
+  assert.notEqual(far.etaS, quick.find((o) => o.id === far.id).etaS)
+  if (process.env.SHOW) for (const ship of ['Avenger Titan', 'Cutlass Black', 'C2 Hercules Starlifter', '890 Jump']) console.log(ship, all(ship).map((o) => `${o.from.name}>${o.to.name} ${(o.metres / 1e9).toFixed(1)}Gm ${(o.etaS / 60).toFixed(1)}m`).join(' | '))
+})
 test('a whole flight, from the board to the rank points, and a crash after it', () => {
   m.useOverlayStore.setState({ passengers: true, passengerSound: false })
   m.useNavStore.setState({ interactive: false })
@@ -291,8 +336,9 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   m.setSign(false)
   frames(list[0].unloadS + 4, down, orison)
   assert.equal(state().trip, null)
-  assert.equal(state().points, Math.round(list[0].points * 0.9))
-  assert.deepEqual([state().results.length, state().results[0].score, state().letter], [1, 90, null])
+  assert(list[0].etaS > 200)
+  assert.equal(state().points, list[0].points)
+  assert.deepEqual([state().results.length, state().results[0].score, state().letter], [1, 100, null])
 
   const back = board('Orison', { room: 14, rank: 0 })[0]
   m.accept(back, at)

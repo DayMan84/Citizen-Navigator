@@ -1,4 +1,5 @@
 import { CabinMark, useAboard } from '@/components/Passengers'
+import { moodOf } from '@/nav/passengers'
 import { QuantumWarp } from './QuantumWarp'
 import { ZoneIcons, useZone } from './ZoneMarks'
 import { WormholeTunnel } from './WormholeTunnel'
@@ -600,6 +601,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const whole = column ? withPassengers(pose.whole) : pose.whole
   const icon = useMarkerIcon()
   const zone = useZone(preview)
+  const mood = !preview && aboard ? moodOf(aboard) : null
   const guidance = useApproaches((s) => s.guidance)
   const approach = !preview && guidance?.near && !card.trip?.travelling ? guidance : null
   const markerColor = useOverlayStore((s) => s.markerColor)
@@ -715,7 +717,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
 
   return (
     <div ref={root} data-folding={fold > 0 || undefined} data-exiting={exiting} data-arriving={arriving || undefined} className={`game-card ${ring ? 'round' : ''} ${motion ? '' : 'still'}`} role="status" aria-label="Flight card" style={{ aspectRatio: `${layout.width} / ${layout.height}`, transform: pose.slide ? `translateY(${pose.slide * 100}%)` : undefined }}>
-      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} theme={theme} passengers={inCard} />}
+      {ringed && <Band pose={ringed} rows={card.rows} about={card.about} fill={fill} width={layout.width} preview={preview} zone={zone} mood={mood} theme={theme} passengers={inCard} />}
       <div className="game-card-part" style={box({ ...layout.card, ...CARD })}>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="game-card-back" aria-hidden>
         {ringed
@@ -786,7 +788,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         )}
         {!preview && aboard && !inCard && <g transform={ring ? 'translate(-46 400)' : 'translate(20 42)'}><CabinMark trip={aboard} /></g>}
         {/* Opposite the mode. */}
-        <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} /></g>
+        <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} mood={mood} /></g>
         <circle className="card-confidence" cx={ring ? -39 : 27} cy={ring ? -50 : 23} r={6.5} fill={dot} />
         {ring ? card.position.text.split(' · ').map((part, i) => (
           <text key={i} className="card-confidence" x={-46} y={-26 + i * 14} fontSize={11.5} fontWeight={600} letterSpacing={0.5} fill={dot}>{part}</text>
@@ -892,7 +894,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
           )
         })}
         {/* Beside the last readout once the card has folded. */}
-        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} size={1.2} /></g>}
+        {!ring && fold > 0.8 && <g transform={`translate(${pose.cells[3].x + pose.cells[3].width / 2 - 10} ${pose.cells[3].y})`} opacity={fold * 5 - 4}><ZoneIcons zone={zone} mood={mood} size={1.2} /></g>}
         {!preview && pose.marks > 0 && (!danger || approach) && <BrakeCue id={card.ahead?.id} metres={card.ahead?.metres ?? null} now={card.now} small={!!approach} />}
         {!preview && pose.marks > 0 && <OreNote small={!!approach} />}
         {!preview && pose.marks > 0 && <CardDanger small={!!approach} />}
