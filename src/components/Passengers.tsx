@@ -7,7 +7,7 @@ import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, RANKS, afterFailure, costText, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, RANKS, afterFailure, costText, counts, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
@@ -322,6 +322,7 @@ function Pilot() {
 function Flight({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
   const [asking, setAsking] = useState(false)
+  const points = usePassengers((s) => s.points)
   const { offer } = trip, now = status(trip), air = airLeft(trip)
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
     : trip.stage === 'boarding' ? `Stay on the ground at ${offer.from.name} until everyone is aboard.`
@@ -342,7 +343,7 @@ function Flight({ trip }: { trip: Trip }) {
       <footer>
         <SignSwitch on={sign} />
         {!trip.failure && (asking
-          ? <><span>End this flight without points?</span><button type="button" className="ovl-chip" onClick={giveUp}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
+          ? <><span>{counts(trip) ? `End this flight? It counts as a failed flight. ${costText(points, afterFailure(points, trip, 'cancelled'))}` : 'End this flight? Before take-off this costs nothing.'}</span><button type="button" className="ovl-chip" onClick={() => giveUp()}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
           : <button type="button" className="ovl-chip" onClick={() => setAsking(true)}>Give up flight</button>)}
       </footer>
     </section>

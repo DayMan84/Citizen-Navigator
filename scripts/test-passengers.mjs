@@ -317,7 +317,23 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   m.usePassengers.setState({ points: 2000, letter: null })
   frames(2, down, orison)
   const last = board('Orison', { room: 14, rank: 2 }).find((o) => o.id !== back.id)
+  // Before take-off both ways out are free, also with everyone aboard.
   m.accept(last, at)
+  m.giveUp(at)
+  assert.deepEqual([state().trip, state().points, state().letter], [null, 2000, null])
+  m.accept(last, at)
+  frames(last.loadS + 2, down, orison)
+  assert.equal(state().trip.stage, 'ready')
+  m.leave(() => off++)
+  assert.deepEqual([off, state().trip, state().leaving, state().points, state().letter], [2, null, null, 2000, null])
+  // After it they are not, not even after landing again.
+  off = 1
+  const fly = () => { m.accept(last, at); frames(last.loadS + 2, down, orison); frames(30, {}); frames(10, down, orison); assert.equal(state().trip.stage, 'flying') }
+  fly()
+  m.giveUp(at)
+  assert.deepEqual([state().trip, state().letter.failure, state().points], [null, 'cancelled', 2000 - 2 * last.points])
+  m.usePassengers.setState({ points: 2000, letter: null })
+  fly()
   m.leave(() => off++)
   assert.equal(off, 1)
   m.stay()

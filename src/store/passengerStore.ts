@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import { getBody } from '@/data/stanton'
 import { isAt, portHere, SLOT_MS, type Port } from '@/nav/passengerFlights'
-import { RANKS, afterFailure, complaintsOf, earned, letterText, moodOf, momentOf, newTrip, rankAt, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { RANKS, afterFailure, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
 import { useNavStore, type PlayerFix } from './navStore'
@@ -80,12 +80,20 @@ export function accept(offer: Offer, now = Date.now()) {
   savePassengers(now)
 }
 
-/** Ends a flight without pay. A flight that has already failed has to be landed. */
-export function giveUp() {
-  if (!live || live.failure) return
-  live = null
-  set({ trip: null })
-  savePassengers()
+/** Calls the flight off: free before take-off, a failure after it. A flight that has already failed has to be landed. */
+export function giveUp(now = Date.now()) {
+  if (live && !live.failure) callOff(now)
+}
+function callOff(now: number) {
+  if (!live) return
+  if (counts(live)) {
+    live.failure ??= 'cancelled'
+    finish(live, now)
+  } else {
+    live = null
+    set({ trip: null, leaving: null })
+  }
+  savePassengers(now)
 }
 
 export function setSign(sign: boolean) {
@@ -141,21 +149,19 @@ function finish(t: Trip, now: number) {
   if (promoted) announce(rankName(points), 'You have been promoted', `Up to ${RANKS[rankAt(points)].most} passengers a flight`)
 }
 
-/** Runs what switches passenger mode off. In the middle of a flight the player is asked first. */
+/** Runs what switches passenger mode off. After take-off that costs the flight, so the player is asked first. */
 export function leave(off: () => void) {
-  if (live && useOverlayStore.getState().passengers) set({ leaving: off })
-  else off()
+  const on = useOverlayStore.getState().passengers
+  if (live && on && counts(live)) return set({ leaving: off })
+  if (on) callOff(Date.now())
+  off()
 }
 export const stay = () => set({ leaving: null })
 /** The player agreed: the flight fails, and the mode goes off. */
 export function leaveNow(now = Date.now()) {
   const off = get().leaving
   if (!off) return
-  if (live) {
-    live.failure ??= 'cancelled'
-    finish(live, now)
-    savePassengers(now)
-  }
+  callOff(now)
   set({ leaving: null })
   off()
 }

@@ -409,7 +409,7 @@ The score decides the mood on your flight card: happy from 90, uncomfortable fro
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,
 - you die and lose the ship in flight, or
-- you turn off passenger mode during a flight. The app asks first.
+- you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
 
 A failed flight takes rank points off your total: twice the most the flight could pay for complaints or a cancelled flight, and five times for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 

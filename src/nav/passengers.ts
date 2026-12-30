@@ -243,6 +243,8 @@ export function rankShare(points: number) {
  * choose. Calling a flight off costs as much as complaints, or it would be the cheap way out of a bad one.
  */
 export const FAILURE_COST: Record<Failure, number> = { cancelled: 2, complaints: 2, expired: 5, lost: 5 }
+/** Whether calling the flight off counts as a failure: from take-off on, also after a landing somewhere else. */
+export const counts = (t: Pick<Trip, 'stage' | 'failure'>) => Boolean(t.failure) || t.stage === 'flying' || t.stage === 'unloading'
 /** The pilot's points after a failure. The rank follows from them. */
 export const afterFailure = (points: number, t: Pick<Trip, 'offer'>, failure: Failure) => Math.max(0, points - t.offer.points * FAILURE_COST[failure])
 /** What that does to the pilot, for the warning and the letter. */
@@ -293,7 +295,7 @@ export function letterText(l: Letter): { subject: string; body: string[] } {
   }
   if (l.failure === 'cancelled') return {
     subject: 'Cancelled flight',
-    body: [`You left passenger service in the middle of your flight to ${l.to}, and ${l.passengers === 1 ? 'your passenger' : `your ${l.passengers} passengers`} never got there. The company counts this as a failed flight.`, rank],
+    body: [`You called off your flight to ${l.to} with ${l.passengers === 1 ? 'a passenger' : `${l.passengers} passengers`} on board. The company counts this as a failed flight.`, rank],
   }
   return {
     subject: 'Loss of ship and life',
