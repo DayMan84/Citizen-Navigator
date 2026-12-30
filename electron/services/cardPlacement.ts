@@ -9,7 +9,7 @@ export type Shape = 'card' | 'ring' | 'dash'
 export type Area = { x: number; y: number; width: number; height: number }
 /** Where the card goes in one ship. */
 export type Spot = { place: { x: number; y: number }; width: number }
-/** What the card's box is made of: the card with its strip and maybe the row with the passengers, or the ring alone. */
+/** What the card's box is made of: the card with its strip and maybe the column with the passengers, or the ring alone. */
 export type Frame = Strip | 'ring' | `${Strip}+pax`
 export type CardSettings = {
   corner: 'tl' | 'tr' | 'bl' | 'br'
@@ -20,7 +20,7 @@ export type CardSettings = {
   place: { x: number; y: number } | null
   strip: Strip
   shape: Shape
-  /** The passengers have a row in the card. Only the rectangle grows for it. */
+  /** The passengers have a column in the card. Only the rectangle grows for it. */
   passengers?: boolean
   /** Box round the separate pieces. */
   area?: Area | null
@@ -31,8 +31,8 @@ export type CardSettings = {
 /** The card's own layout units, and the strip beside it with a small gap. */
 export const CARD = { width: 604, height: 415 }
 export const STRIP = { row: 58, column: 150, gap: 6 }
-/** The row with the seatbelt sign. It shares the card's frame, on the side away from the strip. */
-export const PAX = { row: 66 }
+/** The column with the seatbelt sign, on the left inside the card's frame. A strip above or below runs along under it too. */
+export const PAX = { column: 214 }
 /**
  * The round card's box, and the line its ring opens into. The box is what the player places. The window is as
  * wide as the line, so it reaches past the box on the side with room.
@@ -50,19 +50,18 @@ export function cardLayout(frame: Frame) {
     const box = { x: 0, y: 0, width: RING.size, height: RING.size }
     return { width: RING.size, height: RING.size, card: box, strip: box }
   }
-  const row = frame.endsWith('+pax') ? PAX.row : 0
+  const pax = frame.endsWith('+pax') ? PAX.column : 0
   const strip = frame.replace('+pax', '') as Strip
-  const above = strip === 'top' ? 0 : row
   const w = strip === 'left' || strip === 'right' ? STRIP.column + STRIP.gap : 0
   const h = strip === 'top' || strip === 'bottom' ? STRIP.row + STRIP.gap : 0
   return {
-    width: CARD.width + w,
-    height: CARD.height + h + row,
-    card: { x: strip === 'left' ? w : 0, y: strip === 'top' ? h : above },
+    width: CARD.width + w + pax,
+    height: CARD.height + h,
+    card: { x: (strip === 'left' ? w : 0) + pax, y: strip === 'top' ? h : 0 },
     strip: {
-      x: strip === 'right' ? CARD.width + STRIP.gap : 0,
-      y: strip === 'bottom' ? above + CARD.height + STRIP.gap : above,
-      width: w ? STRIP.column : CARD.width,
+      x: strip === 'right' ? pax + CARD.width + STRIP.gap : 0,
+      y: strip === 'bottom' ? CARD.height + STRIP.gap : 0,
+      width: w ? STRIP.column : CARD.width + pax,
       height: h ? STRIP.row : CARD.height,
     },
   }

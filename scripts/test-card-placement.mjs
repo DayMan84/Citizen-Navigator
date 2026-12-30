@@ -63,12 +63,12 @@ test('the passenger block stays on the screen', () => {
   }
   assert.equal(m.barRect(wide, true, null).y, Math.round(8 * 2560 / 1920))
 })
-test('the row with the passengers makes the rectangle taller and leaves the card where it was', () => {
+test('the column with the passengers makes the rectangle wider and leaves the card where it was', () => {
   for (const strip of ['off', 'top', 'bottom', 'left', 'right']) {
     const base = { ...card, strip, place: { x: 900, y: 500 } }, frame = m.frameOf({ ...base, passengers: true }), L = m.cardLayout(frame)
     const before = m.cardRect(wide, base), r = m.cardRect(wide, { ...base, passengers: true }), scale = r.width / L.width
-    assert.equal(r.width, before.width)
-    assert(Math.abs(r.height - before.height - m.PAX.row * scale) <= 1.5, strip)
+    assert(Math.abs(r.height - before.height) <= 1)
+    assert(Math.abs(r.width - before.width - m.PAX.column * scale) <= 1.5, strip)
     assert(Math.abs(r.x + L.card.x * scale - 900) <= 1 && Math.abs(r.y + L.card.y * scale - 500) <= 1, strip)
     const back = m.placeOf(r, wide, frame).place
     assert(Math.abs(back.x - 900) <= 1 && Math.abs(back.y - 500) <= 1, strip)

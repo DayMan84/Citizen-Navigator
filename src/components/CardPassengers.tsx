@@ -4,7 +4,7 @@ import { fit } from '@/components/InfoStrip'
 import { bandArc, onBand, textAt, type RingPose } from '@/nav/ringFold'
 import type { Theme } from '@/nav/themes'
 import { PAX } from '../../electron/services/cardPlacement'
-import { usePassengers } from '@/store/passengerStore'
+import { rankName, usePassengers } from '@/store/passengerStore'
 
 /**
  * The passengers as a part of the flight card: the seatbelt sign, how the flight goes, and the button for the list.
@@ -19,38 +19,50 @@ function useCabin() {
   return { trip, sign, now, air, count: inCard?.count ?? 0, hotkey: inCard?.hotkey ?? '' }
 }
 
-const SIGN = { x: 16, y: 8, width: 236, height: PAX.row - 16 }
+/** The same rows as the readouts on the card's right: the middle of the first, and the distance to the next. */
+const ROW = { first: 68, step: 93 }
+const LEFT = 16, WIDE = PAX.column - 2 * LEFT, SIGN = 76
 
-/** A row along the top or bottom of the rectangle, inside its frame. */
-export function PassengerRow({ x, y, width, line, theme, fill }: { x: number; y: number; width: number; /** Where the row meets the rest of the card. */ line: 'top' | 'bottom'; theme: Theme; fill: number }) {
+/** The column on the left inside the rectangle's frame. Folded, it is as low as a row and only has the button. */
+export function PassengerColumn({ x, y, height, joined, theme, fill }: { x: number; y: number; height: number; /** How far it has become one with a strip on its left. */ joined: number; theme: Theme; fill: number }) {
   const { trip, sign, now, air, count, hotkey } = useCabin()
-  const edge = line === 'top' ? 0 : PAX.row
-  // Folded beside a column of readouts there is only room for the button.
-  const narrow = width < 480
-  const button = narrow ? { x: 8, width: width - 16 } : { x: width - 150, width: 134 }
-  const scale = Math.min((SIGN.width - 16) / BELT_BOX.width, (SIGN.height - 4) / BELT_BOX.height)
+  const rank = usePassengers((s) => rankName(s.points))
+  const open = Math.min(Math.max((height - 240) / 140, 0), 1)
+  const button = 46 + 18 * open, top = height - button - (6 + 18 * open)
+  const scale = (WIDE - 12) / BELT_BOX.width
+  const cells = trip && now
+    ? [{ label: `${trip.offer.passengers} PASSENGER${trip.offer.passengers === 1 ? '' : 'S'}`, value: now.text, colour: now.colour },
+        air ? { label: 'NO LIFE SUPPORT', value: air, colour: '#ff5a4f' } : { label: 'SCORE', value: String(Math.ceil(trip.score)), colour: theme.value }]
+    : [{ label: 'PILOT RANK', value: rank, colour: theme.value }, { label: 'FLIGHTS HERE', value: String(count), colour: '#5dffa0' }]
+  // Open, the number stands above the button.
+  const many = !trip && open < 0.5 ? count : 0
   return (
     <g className="card-passengers" transform={`translate(${x} ${y})`} fontWeight={600}>
-      <line x1={14} x2={width - 14} y1={edge} y2={edge} stroke={theme.line} strokeOpacity={0.45} />
-      {!narrow && trip && now && (
-        <>
+      {joined > 0 && <line x1={0} x2={0} y1={14} y2={height - 14} stroke={theme.line} strokeOpacity={0.4 * joined} />}
+      <line x1={PAX.column} x2={PAX.column} y1={11 + 12 * open} y2={height - 11 - 13 * open} stroke={theme.line} strokeOpacity={0.4} />
+      {open > 0 && (
+        <g opacity={open}>
           <g data-pax="sign">
-            <rect {...SIGN} rx={5} fill="#050709" fillOpacity={Math.max(fill, 0.8)} stroke={sign ? '#ffd92e' : '#6d7a86'} strokeWidth={1.4} />
-            <g transform={`translate(${SIGN.x + (SIGN.width - BELT_BOX.width * scale) / 2} ${SIGN.y + (SIGN.height - BELT_BOX.height * scale) / 2 + 2})`}>
+            <rect x={LEFT} y={ROW.first - SIGN / 2 - 4} width={WIDE} height={SIGN} rx={5} fill="#050709" fillOpacity={Math.max(fill, 0.8)} stroke={sign ? '#ffd92e' : '#6d7a86'} strokeWidth={1.4} />
+            <g transform={`translate(${LEFT + 6} ${ROW.first - 2 - (BELT_BOX.height * scale) / 2})`}>
               <BeltSign on={sign} width={BELT_BOX.width * scale} height={BELT_BOX.height * scale} />
             </g>
           </g>
-          <text x={268} y={28} fontSize={fit(now.text, 176, 20)} fill={now.colour}>{now.text}</text>
-          {air ? <text x={268} y={51} fontSize={18} fill="#ff5a4f"><tspan fontSize={13}>NO AIR </tspan>{air}</text>
-            : <text x={268} y={51} fontSize={20} fill={theme.value}>{Math.ceil(trip.score)}<tspan dx={8} fontSize={14} fontWeight={500} fill={theme.label}>{trip.offer.passengers} PAX</tspan></text>}
-        </>
+          {cells.map(({ label, value, colour }, i) => (
+            <g key={i} transform={`translate(${LEFT + 2} ${ROW.first + (i + 1) * ROW.step})`}>
+              <line x1={0} x2={WIDE - 4} y1={-53.5} y2={-53.5} stroke={theme.line} strokeOpacity={0.45} />
+              <text y={-20} fontSize={fit(label, WIDE, 19, 0.68)} fontWeight={500} letterSpacing={0.6} fill={theme.label}>{label}</text>
+              <text y={16} fontSize={fit(value, WIDE, 33)} fill={colour}>{value}</text>
+            </g>
+          ))}
+          <line x1={LEFT + 2} x2={PAX.column - LEFT - 2} y1={ROW.first + 3 * ROW.step - 53.5} y2={ROW.first + 3 * ROW.step - 53.5} stroke={theme.line} strokeOpacity={0.45} />
+        </g>
       )}
-      {!narrow && !trip && <text x={20} y={39} fontSize={20} fill={theme.value}><tspan fill="#5dffa0">{count}</tspan> passenger flight{count === 1 ? '' : 's'} here</text>}
-      <g data-pax="list">
-        <rect x={button.x} y={SIGN.y} width={button.width} height={SIGN.height} rx={5} fill={theme.accent} fillOpacity={0.12} stroke={theme.accent} strokeOpacity={0.8} strokeWidth={1.4} />
+      <g data-pax="list" transform={`translate(0 ${top})`}>
+        <rect x={LEFT} width={WIDE} height={button} rx={5} fill={theme.accent} fillOpacity={0.12} stroke={theme.accent} strokeOpacity={0.8} strokeWidth={1.4} />
         <g textAnchor="middle">
-          <text x={button.x + button.width / 2} y={29} fontSize={16} letterSpacing={0.6} fill={theme.value}>{narrow && count ? `${count} ` : ''}FLIGHTS</text>
-          <text x={button.x + button.width / 2} y={47} fontSize={12.5} fontWeight={500} fill={theme.label}>{hotkey}</text>
+          <text x={PAX.column / 2} y={button / 2 - 2} fontSize={16 + 3 * open} letterSpacing={0.6} fill={theme.value}>{many ? `${many} ` : ''}FLIGHT{many === 1 ? '' : 'S'}</text>
+          <text x={PAX.column / 2} y={button / 2 + 15 + 2 * open} fontSize={12.5 + open} fontWeight={500} fill={theme.label}>{hotkey}</text>
         </g>
       </g>
     </g>

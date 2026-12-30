@@ -5,7 +5,7 @@ import { WormholeTunnel } from './WormholeTunnel'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CARD, RING, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { CARD, RING, STRIP, cardLayout, type Frame, type Strip } from '../../electron/services/cardPlacement'
 import { InfoStrip, stripSide } from '@/components/InfoStrip'
 import { SpaceView } from '@/components/SpaceView'
 import { ApproachView } from '@/components/ApproachView'
@@ -27,9 +27,9 @@ import { useMiniZoom } from '@/hooks/useMiniZoom'
 import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
-import { PassengerRow } from '@/components/CardPassengers'
+import { PassengerColumn } from '@/components/CardPassengers'
 import { usePassengers } from '@/store/passengerStore'
-import { cardMove, withRow, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
+import { cardMove, withPassengers, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
 import { jumpPercent, type Trip } from '@/nav/jump'
 import { useBodyTexture } from '@/map/textures'
 import { useMappedOre, useMyFinds, useOreHeat, useOreSpots } from '@/components/OreFinder'
@@ -593,10 +593,11 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   // The round card keeps the globe's place in the rectangle's own units, and bends its readouts itself.
   const pose = ringed
     ? { ...cardMove(0, 'off', edge), disc: ringed.video && lerp(0.55, 1, ringed.video), marks: ringed.marks }
-    : cardMove(fold, side, edge, inCard)
-  const row = inCard && !ring
-  const plate = piece ? { ...pose.panel, width: MAP.width } : row ? withRow(pose.panel, side) : pose.panel
-  const whole = row ? withRow(pose.whole, side) : pose.whole
+    : cardMove(fold, side, edge)
+  const column = inCard && !ring
+  const frame: Frame = column ? `${side}+pax` : side
+  const plate = piece ? { ...pose.panel, width: MAP.width } : column ? withPassengers(pose.panel) : pose.panel
+  const whole = column ? withPassengers(pose.whole) : pose.whole
   const icon = useMarkerIcon()
   const zone = useZone(preview)
   const guidance = useApproaches((s) => s.guidance)
@@ -613,7 +614,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   }, [replay, reduced])
   const layout = ringed
     ? { width: placing ? RING.size : RING.line, height: RING.size, card: { x: ringed.centre.x - DISC.x, y: ringed.centre.y - DISC.y } }
-    : piece ? { ...MAP, card: { x: 0, y: 0 } } : cardLayout(row ? `${side}+pax` : side)
+    : piece ? { ...MAP, card: { x: 0, y: 0 } } : cardLayout(frame)
   const box = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => ({
     left: `${(x / layout.width) * 100}%`, top: `${(y / layout.height) * 100}%`,
     width: `${(width / layout.width) * 100}%`, height: `${(height / layout.height) * 100}%`,
@@ -868,7 +869,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
 
         </g>}
         {!ring && !piece && pose.marks > 0 && <line x1={425} x2={425} y1={23} y2={391} stroke={theme.line} strokeOpacity={0.4 * pose.marks} />}
-        {row && <PassengerRow x={plate.x} y={side === 'top' ? pose.panel.y + pose.panel.height : plate.y} width={plate.width} line={side === 'top' ? 'top' : 'bottom'} theme={theme} fill={fill} />}
+        {column && <PassengerColumn x={plate.x} y={plate.y} height={plate.height} joined={side === 'left' ? pose.merged : 0} theme={theme} fill={fill} />}
         {!ring && !piece && <FoldLines pose={pose} side={side} theme={theme} />}
         {!ring && !piece && card.rows.map(({ title, value, unit = '', colour }, i) => {
           const cell = pose.cells[i]
@@ -903,7 +904,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         )}
       </svg>
       </div>
-      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(row ? `${side}+pax` : side).strip)}><InfoStrip preview={preview} side={side} fill={fill} merged={pose.merged} theme={theme} /></div>}
+      {!ring && side !== 'off' && <div className="game-card-part" style={box(cardLayout(frame).strip)}><InfoStrip frame={frame} preview={preview} side={side} fill={fill} merged={pose.merged} theme={theme} /></div>}
     </div>
   )
 }

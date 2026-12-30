@@ -1,4 +1,4 @@
-import { STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { STRIP, cardLayout, type Frame, type Strip } from '../../electron/services/cardPlacement'
 import { PanelTrim } from '@/components/PanelTrim'
 import { STANDARD, themedPath, type Theme } from '@/nav/themes'
 import { useHub } from '@/hooks/useFold'
@@ -61,9 +61,9 @@ export function twoLines(text: string) {
 }
 
 /** Extra readouts along one side of the flight card. */
-export function InfoStrip({ side, fill, merged = 0, preview = false, theme = STANDARD }: { theme?: Theme; preview?: boolean; side: Exclude<Strip, 'off'>; fill: number; /** 1 once the card's own panel lies behind it. */ merged?: number }) {
+export function InfoStrip({ side, frame = side, fill, merged = 0, preview = false, theme = STANDARD }: { theme?: Theme; preview?: boolean; side: Exclude<Strip, 'off'>; /** The card's box, where the passengers make it wider. */ frame?: Frame; fill: number; /** 1 once the card's own panel lies behind it. */ merged?: number }) {
   const cells = useInfoCells(preview)
-  const { width: W, height: H } = cardLayout(side).strip
+  const { width: W, height: H } = cardLayout(frame).strip
   const column = W === STRIP.column
   // Ship names are the longest text, so they get more room in a row.
   const weights = cells.map((c) => (!column && c.wide ? 1.3 : 1))
