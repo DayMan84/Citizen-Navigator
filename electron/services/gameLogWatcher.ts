@@ -13,6 +13,8 @@ export type LogEvent =
   | { type: 'route-cleared'; at: number; line: string }
   /** Game version such as 5.0, and the whole of it such as 5.0.205.51942, from the first lines of the log. */
   | { type: 'patch'; patch: string; build: string; at: number }
+  /** The shard the player joined, or null when the game was started again. */
+  | { type: 'shard'; shard: string | null; at: number }
   | { type: 'status'; message: string; at: number }
 
 // Coarse location signals from game.log (never precise XYZ).
@@ -25,6 +27,9 @@ const LOCATION_PATTERNS: RegExp[] = [
 ]
 
 const PATCH_RE = /\bFileVersion: ((\d{1,2}\.\d{1,2})\.\d[\d.]{0,24})/
+
+/** Written each time the player joins the game's universe. */
+const SHARD_RE = /<Join PU>.*?\bshard\[(\w{1,80})\]/
 
 const SYSTEM_RE = /Changing system to\s+([A-Za-z0-9]+)/i
 
@@ -121,7 +126,7 @@ export class GameLogWatcher {
     try {
       const stat = fs.statSync(this.filePath)
       this.offset = Math.max(0, stat.size - 256_000)
-      if (this.offset) this.readName()
+      if (this.offset) { this.readName(); this.readShard() }
       this.onEvent?.({
         type: 'status',
         message: `Watching ${this.filePath}`,
@@ -158,6 +163,22 @@ export class GameLogWatcher {
     }
   }
 
+  /** The player may have joined their shard long before the part of the log that is read. */
+  private readShard() {
+    const size = 1_000_000, fd = fs.openSync(this.filePath, 'r')
+    try {
+      // From the end, a little into the piece after it in case the line was cut in two.
+      for (let end = this.offset; end > 0; end -= size) {
+        const from = Math.max(0, end - size), buf = Buffer.alloc(Math.min(end + 1000, this.offset) - from)
+        const text = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, from))
+        const last = text.split('\n').filter((line) => SHARD_RE.test(line)).at(-1)
+        if (last) return this.onEvent?.({ type: 'shard', shard: SHARD_RE.exec(last)![1], at: Date.now() })
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
+  }
+
   stop() {
     this.watcher?.close()
     this.watcher = null
@@ -177,6 +198,7 @@ export class GameLogWatcher {
       if (stat.size < this.offset) {
         this.offset = 0
         this.buffer = ''
+        this.onEvent?.({ type: 'shard', shard: null, at: Date.now() })
       }
       if (stat.size === this.offset) return
 
@@ -245,6 +267,9 @@ export class GameLogWatcher {
     for (const event of this.deaths.line(line)) this.onEvent?.(event)
 
     this.readPatch(line)
+
+    const [, shard] = SHARD_RE.exec(line) ?? []
+    if (shard) return void this.onEvent?.({ type: 'shard', shard, at })
 
     const inventory = INVENTORY_RE.exec(line)
     if (inventory || ARRIVED_RE.test(line)) {

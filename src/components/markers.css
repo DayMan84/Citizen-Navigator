@@ -60,3 +60,6 @@
 .op-briefing { margin:0; white-space:pre-wrap; overflow-wrap:anywhere }
 .pins label > input[type=checkbox] { flex:0 0 auto; width:auto; margin-right:6px }
 .op-tag.friend > span { margin-right:4px }
+.map-danger.mission-end { z-index:75; background:#020c18; width:min(400px,90%) }
+.map-danger.mission-end > .pins { display:grid }
+.pins label > input[type=checkbox] { flex:none }
