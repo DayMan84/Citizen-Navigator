@@ -48,6 +48,7 @@ To build the same zip on your own computer, for example to try it first, run `np
 
 - Installed copies look at the latest release and offer to update when its tag, such as `v0.2.0`, is higher than their own version. They only install a file with the exact name that `npm run package` gives it, and check it against the SHA-256 that GitHub lists. Drafts and pre-releases are ignored.
 - An app run from source is never replaced. It links to the releases page instead.
+- The icon is `public/app-icon.ico`. `npm run icon` draws it again from the app's mark, after a change to `.ark-brand-mark`.
 - The exe is not code signed, so Windows SmartScreen warns about it.
 - Settings are in `%APPDATA%\sc-nav-overlay`, shared with the development version. Bookmarks, notes, markers and display options are kept separately by each, because the development version runs from `localhost`.
 
