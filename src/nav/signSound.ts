@@ -1,7 +1,8 @@
-/** John's chime, when the file is there. A copy without it makes a similar one. */
-let url: string | undefined
+/** The recorded chimes, when the files are there. A copy without them makes its own for the sign. */
+let sign: string | undefined, cabin: string | undefined
 try {
-  url = Object.values(import.meta.glob<string>('/src/sounds/beep-tone.mp3', { query: '?url', import: 'default', eager: true }))[0]
+  sign = Object.values(import.meta.glob<string>('/src/sounds/*tritone*.{wav,mp3}', { query: '?url', import: 'default', eager: true }))[0]
+  cabin = Object.values(import.meta.glob<string>(['/src/sounds/*chime*.{wav,mp3}', '!/src/sounds/*tritone*'], { query: '?url', import: 'default', eager: true }))[0]
 } catch { /* Outside Vite, as in the tests. */ }
 
 let context: AudioContext | undefined
@@ -21,11 +22,22 @@ function chime() {
   }
 }
 
+function play(url: string, instead: () => void) {
+  const sound = new Audio(url)
+  sound.volume = 0.6
+  void sound.play().catch(instead)
+}
+
 export function playSign() {
   try {
-    if (!url) return chime()
-    const sound = new Audio(url)
-    sound.volume = 0.6
-    void sound.play().catch(chime)
+    if (sign) play(sign, chime)
+    else chime()
   } catch { /* No sound device. The sign still shows. */ }
+}
+
+/** The cabin calls the pilot when everyone is aboard. Silent without the recording. */
+export function playCabin() {
+  try {
+    if (cabin) play(cabin, () => {})
+  } catch { /* No sound device. The message still shows. */ }
 }

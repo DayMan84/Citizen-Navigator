@@ -3,7 +3,7 @@ import type { Frame } from '../../electron/services/telemetry'
 import { getBody } from '@/data/stanton'
 import { isAt, portHere, SLOT_MS, type Port } from '@/nav/passengerFlights'
 import { RANKS, complaintsOf, demoted, earned, letterText, moodOf, momentOf, newTrip, rankAt, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
-import { playSign } from '@/nav/signSound'
+import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
 import { useNavStore, type PlayerFix } from './navStore'
 import { useOverlayStore } from './overlayStore'
@@ -128,7 +128,9 @@ function finish(t: Trip, now: number) {
 
 function tell(h: Happening, t: Trip) {
   switch (h.kind) {
-    case 'boarded': return say(`${t.offer.passengers} passengers aboard · seatbelt sign on before take-off`, true, 12_000)
+    case 'boarded':
+      if (useOverlayStore.getState().passengerSound) playCabin()
+      return say(`${t.offer.passengers} passengers aboard · seatbelt sign on before take-off`, true, 12_000)
     case 'fault': return say(h.what === 'turn' ? `Over 4 g without the seatbelt sign · −${h.cost}` : `No seatbelt sign on ${h.what === 'takeoff' ? 'take-off' : 'landing'} · −${h.cost}`)
     case 'airOff':
       set({ warning: 'Life support is off. Your passengers are uncomfortable and will not survive five minutes of this.' })

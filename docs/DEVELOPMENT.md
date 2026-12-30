@@ -438,7 +438,7 @@ Run **node --test scripts/test-field-guide.mjs** for the tests.
 - **Life support** is a flag that the game leaves out when it is off. It only counts in flight, and only once it was seen on in that flight. If the pilot leaves the seat, the last reading stands.
 - **Death in flight** counts as losing the ship, because the game does not say whether the ship survived. The letter waits for the respawn event, or for 20 seconds alive.
 - **Our own guesses**, to adjust after flying them: rank thresholds and passenger limits (`RANKS`), points per flight, boarding times, the cost of missing life support, and 4 SCU for each passenger.
-- **Seatbelt sound:** `src/sounds/beep-tone.mp3` is used if it is there. Without it the app makes its own chime.
+- **Sounds:** a file in `src/sounds` with `tritone` in its name plays for the seatbelt sign, and one with only `chime` plays when everyone is aboard. Without them the sign has a chime made by the app, and boarding is silent. Only commit files we may share.
 
 Run **node --test scripts/test-passengers.mjs** for the tests.
 

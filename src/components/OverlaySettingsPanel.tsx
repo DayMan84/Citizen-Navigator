@@ -935,7 +935,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           <PanelSection title="Passenger flights" hint="Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.">
             <Toggle label="Passenger mode" k="passengers" />
             {s.passengers && <>
-              <Toggle label="Seatbelt sign sound" k="passengerSound" />
+              <Toggle label="Cabin sounds" k="passengerSound" />
               <Toggle label="Traffic on the map" k="showTraffic" />
               <KeyList ids={['seatbeltSign']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
             </>}
