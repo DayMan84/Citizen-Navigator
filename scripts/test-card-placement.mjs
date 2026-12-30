@@ -9,7 +9,7 @@ const { outputFiles } = await build({
 })
 const m = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'))
 const wide = { x: 0, y: 0, width: 3440, height: 1440 }
-const card = { corner: 'bl', width: 0.24, screen: 'main', place: null, strip: 'off' }
+const card = { corner: 'bl', width: 0.24, screen: 'main', place: null, strip: 'off', shape: 'card' }
 const inside = (r, a) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height
 
 test('an ultrawide gets the same card as a 16:9 screen of the same height', () => {
@@ -56,16 +56,24 @@ test('a saved spot comes back exactly', () => {
   assert.deepEqual(m.cardRect(wide, saved), r)
 })
 
-test('the passenger bar lies beside the card, on the same side when the sign makes it taller', () => {
-  for (const area of [wide, { x: 1920, y: -200, width: 1920, height: 1080 }]) for (const corner of ['bl', 'br', 'tl', 'tr']) {
-    const box = m.cardRect(area, { ...card, width: 0.36, corner }), low = m.barRect(area, box, false, null), tall = m.barRect(area, box, true, null)
-    for (const r of [low, tall]) {
-      assert(inside(r, area), JSON.stringify(r))
-      assert(corner[0] === 'b' ? r.y + r.height <= box.y : r.y >= box.y + box.height, corner)
-    }
+test('the passenger block stays on the screen', () => {
+  for (const area of [wide, { x: 1920, y: -200, width: 1920, height: 1080 }]) for (const tall of [false, true]) {
+    assert(inside(m.barRect(area, tall, null), area))
+    assert(inside(m.barRect(area, tall, { x: 9000, y: 9000 }), area))
   }
-  assert.equal(m.barRect(wide, null, true, null).y, Math.round(8 * 2560 / 1920))
-  assert(inside(m.barRect(wide, null, true, { x: 9000, y: 9000 }), wide))
+  assert.equal(m.barRect(wide, true, null).y, Math.round(8 * 2560 / 1920))
+})
+test('the row with the passengers makes the rectangle taller and leaves the card where it was', () => {
+  for (const strip of ['off', 'top', 'bottom', 'left', 'right']) {
+    const base = { ...card, strip, place: { x: 900, y: 500 } }, frame = m.frameOf({ ...base, passengers: true }), L = m.cardLayout(frame)
+    const before = m.cardRect(wide, base), r = m.cardRect(wide, { ...base, passengers: true }), scale = r.width / L.width
+    assert.equal(r.width, before.width)
+    assert(Math.abs(r.height - before.height - m.PAX.row * scale) <= 1.5, strip)
+    assert(Math.abs(r.x + L.card.x * scale - 900) <= 1 && Math.abs(r.y + L.card.y * scale - 500) <= 1, strip)
+    const back = m.placeOf(r, wide, frame).place
+    assert(Math.abs(back.x - 900) <= 1 && Math.abs(back.y - 500) <= 1, strip)
+  }
+  for (const shape of ['ring', 'dash']) assert.equal(m.frameOf({ ...card, shape, passengers: true }), m.frameOf({ ...card, shape }))
 })
 test('the passenger bar only takes the mouse from a pointer that moves over it', () => {
   const box = { x: 100, y: 100, width: 300, height: 40 }

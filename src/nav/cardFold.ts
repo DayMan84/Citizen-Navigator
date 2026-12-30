@@ -1,4 +1,4 @@
-import { CARD, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
+import { CARD, PAX, STRIP, cardLayout, type Strip } from '../../electron/services/cardPlacement'
 
 type Outline = { x: number; y: number; width: number; height: number; cut: number }
 
@@ -79,6 +79,10 @@ export function foldPose(t: number, strip: Strip): FoldPose {
   return { panel, whole, disc, marks, small: swing, merged, cells }
 }
 
+/** A panel's outline with the passengers' row added, on the side away from the strip. */
+export const withRow = <T extends Outline>(panel: T, strip: Strip): T =>
+  ({ ...panel, y: strip === 'top' ? panel.y : panel.y - PAX.row, height: panel.height + PAX.row })
+
 /** Share of the whole move spent folding. The rest is the glide to the edge. */
 const FOLDING = 0.8
 
@@ -86,11 +90,11 @@ const FOLDING = 0.8
  * The whole move: the card folds, then the panel glides to the top or bottom of the space the card had.
  * `slide` is how far everything has moved, as a share of the window's height.
  */
-export function cardMove(t: number, strip: Strip, edge: 'top' | 'bottom') {
+export function cardMove(t: number, strip: Strip, edge: 'top' | 'bottom', row = false) {
   const pose = foldPose(Math.min(t / FOLDING, 1), strip)
-  const layout = cardLayout(strip)
+  const layout = cardLayout(row ? `${strip}+pax` : strip)
   const { whole, panel } = foldPose(1, strip)
-  const end = strip === 'off' ? panel : whole
+  const folded = strip === 'off' ? panel : whole, end = row ? withRow(folded, strip) : folded
   const gap = edge === 'top' ? -(layout.card.y + end.y) : layout.height - (layout.card.y + end.y + end.height)
   return { ...pose, slide: (gap * during(t, FOLDING - 0.04, 1)) / layout.height }
 }

@@ -387,11 +387,11 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press **Passenger flights** beside the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and stay on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
 
-In game mode, a small bar beside the flight card has the seatbelt sign and the button for the list. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, the bar lets clicks through to the game and only the hotkeys work. Drag the bar by its dotted edge to move it.
+In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a row in the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
 Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
 

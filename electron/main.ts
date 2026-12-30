@@ -137,12 +137,6 @@ function cardBounds(from: Electron.Rectangle, all: OverlaySettings['gameCard']) 
   return rect
 }
 
-/** The flight card's own box, without the empty part of a round card's window. */
-function cardBox() {
-  const rect = win!.getBounds(), { shape } = forShip(loadSettings().gameCard, cardShip)
-  if (shape === 'ring' && !placing) return { rect: { ...rect, x: Math.round(rect.x + cardAt * (rect.width - rect.height)), width: rect.height }, spread: false }
-  return { rect, spread: shape === 'dash' }
-}
 let passengers: ReturnType<typeof passengerWindows> | null = null
 
 /** Puts the card where it belongs now, such as after a change of ship during the game. */
@@ -154,19 +148,19 @@ function refitCard() {
   win.webContents.send('overlay:window-state', windowState())
 }
 
-export type CardFit = { ship: string | null; only: boolean; shape: Shape; strip: Strip; area: Area | null }
+export type CardFit = { ship: string | null; only: boolean; shape: Shape; strip: Strip; area: Area | null; passengers?: boolean }
 
 /** What the flight card looks like now, and for which ship. */
 function fitCard(fit: CardFit) {
   if (!fit || !['card', 'ring', 'dash'].includes(fit.shape) || !['off', 'top', 'bottom', 'left', 'right'].includes(fit.strip)) return
-  const { ship, shape, strip, area } = fit
+  const { ship, shape, strip, area } = fit, passengers = Boolean(fit.passengers)
   if (area && ![area.x, area.y, area.width, area.height].every(Number.isFinite)) return
   cardShip = typeof ship === 'string' && /^[a-z0-9][\w-]{0,79}$/i.test(ship) ? ship : null
   cardOnly = Boolean(fit.only)
   const settings = loadSettings()
   const { gameCard } = settings
-  if (gameCard.shape !== shape || gameCard.strip !== strip || JSON.stringify(gameCard.area ?? null) !== JSON.stringify(area)) {
-    saveSettings({ ...settings, gameCard: { ...gameCard, shape, strip, area } })
+  if (gameCard.shape !== shape || gameCard.strip !== strip || Boolean(gameCard.passengers) !== passengers || JSON.stringify(gameCard.area ?? null) !== JSON.stringify(area)) {
+    saveSettings({ ...settings, gameCard: { ...gameCard, shape, strip, area, passengers } })
   }
   refitCard()
 }
@@ -393,7 +387,6 @@ function createWindow() {
 
   passengers = passengerWindows({
     win,
-    card: cardBox,
     read: () => loadSettings().passengers,
     save: (places) => { saveSettings({ ...loadSettings(), passengers: places }) },
   })

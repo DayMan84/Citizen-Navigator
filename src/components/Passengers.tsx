@@ -11,6 +11,7 @@ import { AIR_LEFT_S, MOOD_COLOURS, RANKS, letterText, moodOf, rankAt, rankShare,
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
+import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { accept, closeGameList, giveUp, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
@@ -28,19 +29,19 @@ export const useAboard = () => {
 }
 
 /** What the passengers are doing, or how they feel. */
-function status(t: Trip): { text: string; colour: string } {
+export function status(t: Trip): { text: string; colour: string } {
   if (t.failure === 'expired' || t.failure === 'lost') return { text: 'Lost', colour: MOOD_COLOURS.Lost }
   if (t.stage === 'boarding') return { text: `Boarding ${clock(Math.max(0, t.offer.loadS - t.doneS))}`, colour: '#8aeaff' }
   if (t.stage === 'unloading') return { text: `Leaving ${clock(Math.max(0, t.offer.unloadS - t.doneS))}`, colour: '#8aeaff' }
   const mood = moodOf(t)
   return { text: mood, colour: MOOD_COLOURS[mood] }
 }
-const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
+export const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
 
 /** The passengers' mood, the score and the seatbelt sign, in a corner of the flight card. The room narrows downwards. */
 export function CabinMark({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
-  // The bar over the game has the sign, larger.
+  // The block over the game has the sign, larger.
   const bar = useOverlayStore((s) => s.passengerBar)
   const { text, colour } = status(trip)
   const air = airLeft(trip)
@@ -118,7 +119,14 @@ function Passengers({ covered }: { covered: boolean }) {
     if (interactive) return
     void window.scNav?.getSettings?.().then((s) => say(`${count} passenger flights here · ${keyName(s.hotkeys.passengerList)} opens the list`, true, 10_000))
   }, [at, count, trip, interactive])
-  if (!interactive) return <OverGame board={board} />
+  const wanted = useOverlayStore((s) => s.passengerBar)
+  const spread = useDress().style === 'dash'
+  const [hotkey, setHotkey] = useState('')
+  useEffect(() => { void window.scNav?.getSettings?.().then((s) => setHotkey(keyName(s.hotkeys.passengerList))) }, [interactive])
+  const inCard = wanted && !spread && Boolean(trip || (here && count))
+  useEffect(() => { usePassengers.setState({ inCard: inCard ? { count, hotkey } : null }) }, [inCard, count, hotkey])
+  useEffect(() => () => usePassengers.setState({ inCard: null }), [])
+  if (!interactive) return <OverGame board={board} spread={spread} />
   const now = trip && status(trip)
   return (
     <>
@@ -144,15 +152,17 @@ function Passengers({ covered }: { covered: boolean }) {
 
 const keyName = (k: string) => k.replace('CommandOrControl', 'Ctrl')
 
-/** The sign and the button in a bar over the game, and the list they open. */
-function OverGame({ board }: { board: ReturnType<typeof useBoard> }) {
+/** The sign and the button over the game, and the list they open. The rectangle and the circle draw them in the card. */
+function OverGame({ board, spread }: { board: ReturnType<typeof useBoard>; spread: boolean }) {
+  const inCard = usePassengers((s) => Boolean(s.inCard))
   const bar = useOverlayStore((s) => s.passengerBar)
   const list = usePassengers((s) => s.gameList)
   // Going back to the map takes the list along, so it can't pop up in the next game.
   useEffect(() => closeGameList, [])
   return (
     <>
-      {bar && <GameWindow name="pax-bar" title="Passenger flights"><GameBar board={board} /></GameWindow>}
+      {bar && spread && <GameWindow key="block" name="pax-bar" title="Passenger flights"><GameBar board={board} /></GameWindow>}
+      {inCard && !spread && <GameWindow key="spots" name="pax-bar" title="Passenger flights"><HotSpots /></GameWindow>}
       {list && <GameWindow name="pax-list" title="Passenger flights" onClose={closeGameList}><GameList board={board} /></GameWindow>}
     </>
   )
@@ -161,13 +171,57 @@ function OverGame({ board }: { board: ReturnType<typeof useBoard> }) {
 /** The bar is laid out this wide and enlarged to its window. The same as BAR in electron/services/cardPlacement.ts. */
 const BAR_WIDTH = 300, LIST_WIDTH = 1920
 
+/** In flight the player's clicks fire weapons, and the game may have hidden the pointer right here. */
+const useFlying = () => useTelemetry((s) => Boolean(s.frame && s.frame.vehicle != null && s.frame.vehicle < 2 && !s.frame.flight?.landed))
+
+type Spot = { x: number; y: number; width: number; height: number }
+const SPOT_MS = 250
+
+/** Clear buttons over the sign and the flights button that are drawn in the flight card, which lets clicks through. */
+function HotSpots() {
+  const placing = useWindowStore((s) => Boolean(s.placing))
+  const flying = useFlying()
+  const sign = usePassengers((s) => s.sign)
+  const list = usePassengers((s) => s.gameList)
+  const [spots, setSpots] = useState<{ sign?: Spot; list?: Spot }>({})
+  // The card folds, slides and changes size, so look where they are now.
+  useEffect(() => {
+    const look = () => {
+      const next: { sign?: Spot; list?: Spot } = {}
+      for (const el of document.querySelectorAll<SVGElement>('.game-card [data-pax]')) {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        next[el.dataset.pax as 'sign' | 'list'] = { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+      }
+      setSpots((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next))
+    }
+    look()
+    const timer = window.setInterval(look, SPOT_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+  const box = useMemo(() => {
+    const all = Object.values(spots)
+    if (!all.length) return null
+    const x = Math.min(...all.map((s) => s.x)), y = Math.min(...all.map((s) => s.y))
+    return { x, y, width: Math.max(...all.map((s) => s.x + s.width)) - x, height: Math.max(...all.map((s) => s.y + s.height)) - y }
+  }, [spots])
+  const clickable = Boolean(box) && !placing && !flying
+  useEffect(() => { window.scNav?.passengerBar?.({ tall: false, clickable, spot: box }) }, [clickable, box])
+  if (!box) return null
+  const over = (s: Spot) => ({ left: s.x - box.x, top: s.y - box.y, width: s.width, height: s.height })
+  return (
+    <>
+      {spots.sign && <button type="button" role="switch" aria-checked={sign} aria-label="Fasten seatbelt sign" className="game-spot" style={over(spots.sign)} onClick={() => setSign(!sign)} />}
+      {spots.list && <button type="button" aria-expanded={list} aria-label="Passenger flights" className="game-spot" style={over(spots.list)} onClick={toggleList} />}
+    </>
+  )
+}
+
 function GameBar({ board: { here, offers } }: { board: ReturnType<typeof useBoard> }) {
   const trip = usePassengers((s) => s.trip)
   const sign = usePassengers((s) => s.sign)
   const list = usePassengers((s) => s.gameList)
   const placing = useWindowStore((s) => Boolean(s.placing))
-  // In flight the player's clicks fire weapons, and the game may have hidden the pointer right here.
-  const flying = useTelemetry((s) => Boolean(s.frame && s.frame.vehicle != null && s.frame.vehicle < 2 && !s.frame.flight?.landed))
+  const flying = useFlying()
   const tall = Boolean(trip) || sign, clickable = placing || !flying
   const [key, setKey] = useState('')
   const box = useRef<HTMLDivElement>(null)

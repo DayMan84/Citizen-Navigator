@@ -56,6 +56,9 @@
 .game-flights button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-flights .ready b { color: #5dffa0; }
 .game-flights kbd { flex: none; color: #b4c3ce; font: 500 12px/1 var(--font-body); }
+/* Nearly clear, so the pointer still finds it. */
+.game-spot { position: absolute; padding: 0; background: #00000003; border: 0; border-radius: 6px; cursor: pointer; }
+.game-spot:hover { background: #ffffff24; }
 .game-list { display: flex; flex-direction: column; height: 100%; background: #06101cf7; border: 1px solid var(--line); }
 .game-list .float-head { -webkit-app-region: drag; }
 .game-list .float-head button { -webkit-app-region: no-drag; }

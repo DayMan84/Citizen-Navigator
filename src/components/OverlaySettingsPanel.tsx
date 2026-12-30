@@ -941,7 +941,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Cabin sounds" k="passengerSound" />
               <Toggle label="Traffic on the map" k="showTraffic" />
               <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
-              {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the button back beside the card</button>}
+              {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the separate sign and flight list back</button>}
             </>}
             <p className="ovl-note">Passengers are made up by the app. Flights pay rank points, not UEC, and your record stays on this computer.</p>
           </PanelSection>

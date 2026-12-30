@@ -9,8 +9,8 @@ export type Shape = 'card' | 'ring' | 'dash'
 export type Area = { x: number; y: number; width: number; height: number }
 /** Where the card goes in one ship. */
 export type Spot = { place: { x: number; y: number }; width: number }
-/** What the card's box is made of: the card with its strip, or the ring alone. */
-export type Frame = Strip | 'ring'
+/** What the card's box is made of: the card with its strip and maybe the row with the passengers, or the ring alone. */
+export type Frame = Strip | 'ring' | `${Strip}+pax`
 export type CardSettings = {
   corner: 'tl' | 'tr' | 'bl' | 'br'
   /** Share of the screen width (ultrawides count as 16:9). Measures the card without its strip. */
@@ -20,6 +20,8 @@ export type CardSettings = {
   place: { x: number; y: number } | null
   strip: Strip
   shape: Shape
+  /** The passengers have a row in the card. Only the rectangle grows for it. */
+  passengers?: boolean
   /** Box round the separate pieces. */
   area?: Area | null
   /** Places chosen for one ship, by ship key. They go before `place` and `width`. */
@@ -29,6 +31,8 @@ export type CardSettings = {
 /** The card's own layout units, and the strip beside it with a small gap. */
 export const CARD = { width: 604, height: 415 }
 export const STRIP = { row: 58, column: 150, gap: 6 }
+/** The row with the seatbelt sign. It shares the card's frame, on the side away from the strip. */
+export const PAX = { row: 66 }
 /**
  * The round card's box, and the line its ring opens into. The box is what the player places. The window is as
  * wide as the line, so it reaches past the box on the side with room.
@@ -38,22 +42,26 @@ export const CARD_MIN = { width: 200, height: Math.round((200 * CARD.height) / C
 const MAX_SHARE = 0.6
 
 /** Whole window in layout units, with where the card and the strip start inside it. */
-export const frameOf = (card: Pick<CardSettings, 'shape' | 'strip'>): Frame => (card.shape === 'ring' ? 'ring' : card.strip)
+export const frameOf = (card: Pick<CardSettings, 'shape' | 'strip' | 'passengers'>): Frame =>
+  card.shape === 'ring' ? 'ring' : card.shape === 'card' && card.passengers ? `${card.strip}+pax` : card.strip
 
-export function cardLayout(strip: Frame) {
-  if (strip === 'ring') {
+export function cardLayout(frame: Frame) {
+  if (frame === 'ring') {
     const box = { x: 0, y: 0, width: RING.size, height: RING.size }
     return { width: RING.size, height: RING.size, card: box, strip: box }
   }
+  const row = frame.endsWith('+pax') ? PAX.row : 0
+  const strip = frame.replace('+pax', '') as Strip
+  const above = strip === 'top' ? 0 : row
   const w = strip === 'left' || strip === 'right' ? STRIP.column + STRIP.gap : 0
   const h = strip === 'top' || strip === 'bottom' ? STRIP.row + STRIP.gap : 0
   return {
     width: CARD.width + w,
-    height: CARD.height + h,
-    card: { x: strip === 'left' ? w : 0, y: strip === 'top' ? h : 0 },
+    height: CARD.height + h + row,
+    card: { x: strip === 'left' ? w : 0, y: strip === 'top' ? h : above },
     strip: {
       x: strip === 'right' ? CARD.width + STRIP.gap : 0,
-      y: strip === 'bottom' ? CARD.height + STRIP.gap : 0,
+      y: strip === 'bottom' ? above + CARD.height + STRIP.gap : above,
       width: w ? STRIP.column : CARD.width,
       height: h ? STRIP.row : CARD.height,
     },
@@ -156,21 +164,14 @@ export function ringWindow(box: Rect, area: Rect): { rect: Rect; at: number } {
   return { rect: { x, y: box.y, width, height: box.height }, at: clamp((box.x - x) / Math.max(width - box.width, 1), 0, 1) }
 }
 
-/** The bar with the seatbelt sign and the flights button, on a screen 1920 wide. */
+/** The block with the seatbelt sign and the flights button beside the separate pieces, on a screen 1920 wide. */
 export const BAR = { width: 300, tall: 124, low: 42, gap: 8 }
 
-/** Where the bar goes: its own place if the player chose one, else under or over the flight card, else at the top. */
-export function barRect(area: Rect, card: Rect | null, tall: boolean, place: { x: number; y: number } | null): Rect {
+/** Where the bar goes: its own place if the player chose one, else at the top of the screen. */
+export function barRect(area: Rect, tall: boolean, place: { x: number; y: number } | null): Rect {
   const scale = sizingWidth(area) / 1920
   const width = Math.round(BAR.width * scale), height = Math.round((tall ? BAR.tall : BAR.low) * scale), gap = Math.round(BAR.gap * scale)
-  if (place) return keepInside({ ...place, width, height }, area)
-  if (card) {
-    const under = card.y + card.height + gap, over = card.y - gap - height
-    // The low bar grows into the tall one on the same side.
-    if (under + Math.round(BAR.tall * scale) <= area.y + area.height) return keepInside({ x: card.x, y: under, width, height }, area)
-    if (over - Math.round((BAR.tall - (tall ? BAR.tall : BAR.low)) * scale) >= area.y) return keepInside({ x: card.x, y: over, width, height }, area)
-  }
-  return keepInside({ x: area.x + (area.width - width) / 2, y: area.y + gap, width, height }, area)
+  return keepInside({ ...(place ?? { x: area.x + (area.width - width) / 2, y: area.y + gap }), width, height }, area)
 }
 
 export type Hover = { inside: boolean; x: number; y: number; since: number; moved: number; open: boolean }

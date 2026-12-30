@@ -3,25 +3,23 @@ import { HOVER_IDLE, barRect, hover, sizingWidth, type Rect } from './cardPlacem
 
 /**
  * Two small windows of the page in game mode: a bar with the seatbelt sign and the button for the flight list, and
- * the list itself. The page opens them with window.open and draws into them, so they share its data.
+ * the list itself. Where the flight card has these built in, the bar is only a clear pane over them that takes clicks. The page opens them with window.open and draws into them, so they share its data.
  */
 const BAR_NAME = 'pax-bar', LIST_NAME = 'pax-list'
 const LIST = { width: 460, height: 640 }
 const POLL_MS = 100
 
-export type BarState = { /** The sign is on it. */ tall: boolean; /** The pointer may be used on it. */ clickable: boolean }
+export type BarState = { /** The sign is on it. */ tall: boolean; /** The pointer may be used on it. */ clickable: boolean; /** The part of the flight card it lies over, in the card's window. Without one it is a block of its own. */ spot?: Rect | null }
 export type BarDrag = { phase: 'start' | 'move' | 'end'; dx: number; dy: number }
 export type PassengerPlaces = { bar: { x: number; y: number } | null; list: Rect | null }
 
 type Host = {
   win: BrowserWindow
-  /** The flight card on the screen, and whether it is spread over the cockpit. */
-  card: () => { rect: Rect; spread: boolean }
   read: () => PassengerPlaces
   save: (places: PassengerPlaces) => void
 }
 
-export function passengerWindows({ win, card, read, save }: Host) {
+export function passengerWindows({ win, read, save }: Host) {
   let bar: BrowserWindow | null = null, list: BrowserWindow | null = null
   let state: BarState = { tall: false, clickable: false }
   let dragFrom: Rect | null = null
@@ -29,14 +27,15 @@ export function passengerWindows({ win, card, read, save }: Host) {
   let timer: ReturnType<typeof setInterval> | undefined
 
   const barAt = (): Rect => {
-    const { rect, spread } = card()
+    const rect = win.getBounds(), { spot } = state
+    if (spot) return { x: rect.x + spot.x, y: rect.y + spot.y, width: spot.width, height: spot.height }
     const { bar: place } = read()
     const area = (place ? screen.getDisplayNearestPoint(place) : screen.getDisplayMatching(rect)).bounds
-    return barRect(area, spread ? null : rect, state.tall, place)
+    return barRect(area, state.tall, place)
   }
   const listAt = (): Rect => {
     const { list: kept } = read()
-    const area = (kept ? screen.getDisplayMatching(kept) : screen.getDisplayMatching(card().rect)).bounds
+    const area = (kept ? screen.getDisplayMatching(kept) : screen.getDisplayMatching(win.getBounds())).bounds
     const scale = sizingWidth(area) / 1920
     const width = Math.min(kept?.width ?? Math.round(LIST.width * scale), area.width), height = Math.min(kept?.height ?? Math.round(LIST.height * scale), area.height)
     const x = kept?.x ?? area.x + (area.width - width) / 2, y = kept?.y ?? area.y + (area.height - height) / 2
@@ -98,8 +97,10 @@ export function passengerWindows({ win, card, read, save }: Host) {
 
   return {
     setState(next: unknown) {
-      const { tall, clickable } = (next ?? {}) as Partial<BarState>
-      state = { tall: Boolean(tall), clickable: Boolean(clickable) }
+      const { tall, clickable, spot } = (next ?? {}) as Partial<BarState>
+      const round = spot && [spot.x, spot.y, spot.width, spot.height].every(Number.isFinite) && spot.width >= 1 && spot.height >= 1
+        ? { x: Math.round(spot.x), y: Math.round(spot.y), width: Math.round(spot.width), height: Math.round(spot.height) } : null
+      state = { tall: Boolean(tall), clickable: Boolean(clickable), spot: round }
       place()
     },
     drag(input: unknown) {
@@ -108,13 +109,13 @@ export function passengerWindows({ win, card, read, save }: Host) {
       if (phase === 'start') { dragFrom = bar.getBounds(); return }
       if (!dragFrom || !Number.isFinite(dx) || !Number.isFinite(dy)) return
       const x = Math.round(dragFrom.x + dx!), y = Math.round(dragFrom.y + dy!)
-      const next = barRect(screen.getDisplayNearestPoint({ x: x + Math.round(dragFrom.width / 2), y }).bounds, null, state.tall, { x, y })
+      const next = barRect(screen.getDisplayNearestPoint({ x: x + Math.round(dragFrom.width / 2), y }).bounds, state.tall, { x, y })
       bar.setBounds(next)
       if (phase !== 'end') return
       dragFrom = null
       if (dx || dy) save({ ...read(), bar: { x: next.x, y: next.y } })
     },
-    /** Puts the bar back beside the flight card. */
+    /** Puts the block and the list back where they were at first. */
     reset() { save({ bar: null, list: null }); place() },
   }
 }

@@ -35,6 +35,8 @@ type State = Saved & {
   open: boolean
   /** The list of flights is open over the game, in a window of its own. */
   gameList: boolean
+  /** What the flight card shows of the passengers, or null while it has nothing to show. */
+  inCard: { /** Flights leaving here. */ count: number; hotkey: string } | null
 }
 const EMPTY: Saved = { points: 0, results: [], flown: 0, carried: 0, trip: null, sign: false, letter: null, taken: [], ship: null }
 
@@ -50,7 +52,7 @@ function load(): Saved {
   return EMPTY
 }
 
-export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false }))
+export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, inCard: null }))
 const { getState: get, setState: set } = usePassengers
 
 let savedAt = 0

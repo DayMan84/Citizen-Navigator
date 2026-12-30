@@ -7,6 +7,7 @@ import { LAYOUTS, PIECES, boxOf, fitLayout, readLayout, type Layout } from '@/na
 import { ON_FOOT, flownShip, pickTheme, shipTheme, type Flown } from '@/nav/themes'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useOverlayStore, type CardStyle } from '@/store/overlayStore'
+import { usePassengers } from '@/store/passengerStore'
 import { useWindowStore } from '@/store/windowStore'
 
 /** What the player chose for one ship. Anything left out is the same as in every other ship. */
@@ -78,6 +79,7 @@ export function sendFit() {
   window.scNav?.fitCard?.({
     ship: ship?.key ?? null, only: useCockpit.getState().only,
     shape: (ship && setups.ships[ship.key]?.style) || display.cardStyle, strip: stripSide(display), area: boxOf(layout),
+    passengers: usePassengers.getState().inCard != null,
   })
 }
 
@@ -117,6 +119,7 @@ export function startCockpit() {
   void loadShips().then((list) => { ships = list; look() }).catch(() => undefined)
   const offs = [
     useTelemetry.subscribe(look), useCockpit.subscribe(sendFit), useSetups.subscribe(sendFit), useOverlayStore.subscribe(sendFit),
+    usePassengers.subscribe((s, was) => { if (!s.inCard !== !was.inCard) sendFit() }),
     useWindowStore.subscribe((s, was) => {
       if (was.placing && !s.placing) useCockpit.setState({ editing: null, only: true })
     }),
