@@ -47,7 +47,7 @@ export function portKind(p: Pick<MapPlace, 'name' | 'kind' | 'poiType' | 'qtMark
 export type Port = { place: MapPlace; kind: PortKind }
 let version = -1
 let list: Port[] = []
-let made = new Map<string, Route[]>()
+let made = new Map<string, { count: number; queue: Route[] }>()
 export function getPorts(): Port[] {
   if (version !== getDataVersion()) {
     version = getDataVersion()
@@ -118,27 +118,32 @@ const OUTPOST_MOST = 6
 
 export type Route = { id: string; from: Port; to: Port; /** Share of the seats asked for. */ share: number }
 
-/** Flights leaving a port, before any ship is known. */
-export function routesFrom(port: Port, slot: number): Route[] {
-  const ports = getPorts(), id = `${port.place.id}|${slot}`
-  const known = made.get(id)
-  if (known) return known
-  const next = dice(id), pull = port.kind === 'outpost' ? PULL_FROM_OUTPOST : PULL
-  const [low, high] = FLIGHTS[port.kind]
-  const pool = ports.filter((p) => p !== port).map((p) => ({
-    p, w: pull[p.kind] / (1 + distanceMeters(port.place.position, p.place.position) / FAR_M),
-  }))
-  const out: Route[] = []
-  for (let n = low + Math.floor(next() * (high - low + 1)); n > 0 && pool.length; n--) {
-    let r = next() * pool.reduce((sum, c) => sum + c.w, 0)
-    const i = Math.max(0, pool.findIndex((c) => (r -= c.w) <= 0))
-    out.push({ id: `${id}|${out.length}`, from: port, to: pool[i].p, share: 0.25 + 0.75 * next() })
-    pool.splice(i, 1)
+/** Which places the player may hear of. The fog hides the others, on the board as on the map. */
+export type Shown = (p: MapPlace) => boolean
+
+/**
+ * Flights leaving a port, before any ship is known. Every other port gets a place in the queue by chance and by how
+ * much it draws, and the first ones fly. So a place that comes out of the fog joins without mixing up the others.
+ */
+export function routesFrom(port: Port, slot: number, shown: Shown = () => true): Route[] {
+  const id = `${port.place.id}|${slot}`
+  let known = made.get(id)
+  if (!known) {
+    const pull = port.kind === 'outpost' ? PULL_FROM_OUTPOST : PULL
+    const [low, high] = FLIGHTS[port.kind]
+    known = {
+      count: low + Math.floor(dice(id)() * (high - low + 1)),
+      queue: getPorts().filter((p) => p !== port).map((to) => {
+        const next = dice(`${id}|${to.place.id}`)
+        const weight = pull[to.kind] / (1 + distanceMeters(port.place.position, to.place.position) / FAR_M)
+        return { turn: -Math.log(1 - next()) / weight, id: `${id}|${to.place.id}`, from: port, to, share: 0.25 + 0.75 * next() }
+      }).sort((x, y) => x.turn - y.turn),
+    }
+    // Older half hours are of no use any more.
+    if (made.size > 2000) made.clear()
+    made.set(id, known)
   }
-  // Older half hours are of no use any more.
-  if (made.size > 2000) made.clear()
-  made.set(id, out)
-  return out
+  return known.queue.filter((r) => shown(r.to.place)).slice(0, known.count)
 }
 
 export const seatsFor = (room: number, rank: number) => Math.min(room, RANKS[rank].most)
@@ -176,12 +181,12 @@ export function matchOf(p: MapPlace, goals: Goals): Match | undefined {
 }
 
 /** The flights on the board at a port, those going the player's way first. */
-export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; goals: Goals; taken?: string[] }): Listed[] {
+export function offersAt(port: Port, o: { room: number; rank: number; system: string; now: number; goals: Goals; taken?: string[]; shown?: Shown }): Listed[] {
   const slot = slotAt(o.now)
-  const routes = [...routesFrom(port, slot)]
+  const routes: Route[] = routesFrom(port, slot, o.shown)
   // Someone always wants to go where the player is going anyway.
   for (const p of getPorts()) {
-    if (p !== port && matchOf(p.place, o.goals) && !routes.some((r) => r.to === p)) {
+    if (p !== port && (o.shown?.(p.place) ?? true) && matchOf(p.place, o.goals) && !routes.some((r) => r.to === p)) {
       const id = `${port.place.id}|${slot}|${p.place.id}`
       routes.push({ id, from: port, to: p, share: 0.25 + 0.75 * dice(id)() })
     }
@@ -196,10 +201,10 @@ export function offersAt(port: Port, o: { room: number; rank: number; system: st
 /** How many people each kind of port sends, compared with the others. */
 const CROWD: Record<PortKind, number> = { city: 1, station: 0.8, stop: 0.5, outpost: 0.2 }
 /** Everything leaving every port right now, for the traffic map. */
-export function traffic(now: number) {
+export function traffic(now: number, shown: Shown = () => true) {
   const slot = slotAt(now)
-  return getPorts().map((port) => {
-    const routes = routesFrom(port, slot)
+  return getPorts().filter((p) => shown(p.place)).map((port) => {
+    const routes = routesFrom(port, slot, shown)
     return { port, flights: routes.length, routes: routes.map((r) => ({ to: r.to, weight: r.share * Math.min(CROWD[port.kind], CROWD[r.to.kind]) })) }
   })
 }

@@ -33,6 +33,8 @@ type State = Saved & {
   warning: string | null
   /** The list of flights is open over the map. */
   open: boolean
+  /** The list of flights is open over the game, in a window of its own. */
+  gameList: boolean
 }
 const EMPTY: Saved = { points: 0, results: [], flown: 0, carried: 0, trip: null, sign: false, letter: null, taken: [], ship: null }
 
@@ -48,7 +50,7 @@ function load(): Saved {
   return EMPTY
 }
 
-export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false }))
+export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false }))
 const { getState: get, setState: set } = usePassengers
 
 let savedAt = 0
@@ -94,6 +96,13 @@ export function toggleSign() {
   setSign(!get().sign)
   if (!get().trip) say(`Seatbelt sign ${get().sign ? 'on' : 'off'}`, true)
 }
+/** The button and the hotkey for the list of flights, on the map or over the game. */
+export function toggleList() {
+  if (!useOverlayStore.getState().passengers) return say('Passenger flights are switched off in Settings', false)
+  if (useNavStore.getState().interactive) set({ open: !get().open })
+  else set({ gameList: !get().gameList })
+}
+export const closeGameList = () => { if (get().gameList) set({ gameList: false }) }
 export const readLetter = () => { set({ letter: null }); savePassengers() }
 export const readWarning = () => set({ warning: null })
 

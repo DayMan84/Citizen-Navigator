@@ -387,9 +387,11 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the **passenger flights** button on the map. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+2. Land at a city, station, rest stop or outpost, and press **Passenger flights** beside the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and stay on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
+
+In game mode, a small bar beside the flight card has the seatbelt sign and the button for the list. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, the bar lets clicks through to the game and only the hotkeys work. Drag the bar by its dotted edge to move it.
 
 Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
 
@@ -561,6 +563,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
 | `Ctrl+Alt+V` | Go back one breadcrumb |
 | `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
+| `Ctrl+Alt+F` | Open or close the list of passenger flights |
 
 Change them under **Settings → Hotkeys**.
 

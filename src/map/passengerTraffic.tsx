@@ -122,7 +122,7 @@ function Traffic() {
   const grid = useMemo(() => {
     void system
     // A place still under the fog must not give itself away by its lights.
-    return gridOf(traffic(now).filter((b) => shown(b.port.place)).map((b) => ({ ...b, routes: b.routes.filter((r) => shown(r.to.place)) })))
+    return gridOf(traffic(now, shown))
   }, [now, system, shown])
   const material = useMemo(() => {
     const heat = new THREE.DataTexture(grid.data, CELLS, CELLS, THREE.RedFormat, THREE.HalfFloatType)

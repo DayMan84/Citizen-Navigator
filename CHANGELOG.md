@@ -20,7 +20,8 @@
 - **Ship setups:** give a ship its own place, style and theme. The overlay moves there by itself when you take the seat, and back when you change ships or get up.
 - **Force feedback test:** under **Settings → Telemetry → Recordings & history**, to find out whether the game's force feedback can tell pitch and roll. The app shows neither.
 - **Passenger flights:** switch on **Passenger mode** under **Settings → Navigation**, land at a port and choose a flight from the list on the map. Virtual passengers board your ship, and how you fly decides their mood, your score and your rank, from Cadet to Captain.
-- **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay on the flight card for the whole flight.
+- **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
+- **Flight list over the game:** a bar beside the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
 - **Tabs in a small window:** they now take a second row when there is no room for all of them.
 

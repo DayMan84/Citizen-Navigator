@@ -197,6 +197,20 @@ test('boards suit the port, the ship and the rank', () => {
   assert.notDeepEqual(board('Lorville', { now: T + m.SLOT_MS }).map((o) => o.id), city.map((o) => o.id))
   for (const o of city) assert.notEqual(o.to.id, o.from.id)
 })
+test('places under the fog leave no gaps on the board, and one that comes out joins the others', () => {
+  const hidden = new Set(m.getPorts().filter((p) => p.kind === 'city' || p.kind === 'outpost').map((p) => p.place.id))
+  const shown = (p) => !hidden.has(p.id), ids = (list) => list.map((o) => o.to.id)
+  for (const p of m.getPorts().filter((p) => p.kind === 'station')) for (let i = 0; i < 6; i++) {
+    const now = T + i * m.SLOT_MS, list = board(p.place.name, { now, shown })
+    assert(list.length >= 4, `${p.place.name}: ${list.length}`)
+    assert(list.every((o) => !hidden.has(o.to.id)))
+    const found = m.getPorts().find((c) => c.kind === 'city').place.id
+    const after = ids(board(p.place.name, { now, shown: (c) => shown(c) || c.id === found }))
+    assert(after.filter((id) => !ids(list).includes(id)).every((id) => id === found))
+    const busy = m.traffic(now, shown).find((b) => b.port === p)
+    assert.deepEqual(busy.routes.map((r) => r.to.place.id).sort(), ids(list).sort())
+  }
+})
 test('flights the player’s way come first, whether or not one was on the board', () => {
   const orison = port('Orison').place, far = m.getPorts().find((p) => p.kind === 'outpost').place
   for (const p of [orison, far]) {

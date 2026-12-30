@@ -55,3 +55,31 @@ test('a saved spot comes back exactly', () => {
   const saved = { ...card, width: r.width / m.sizingWidth(wide), place: { x: r.x, y: r.y } }
   assert.deepEqual(m.cardRect(wide, saved), r)
 })
+
+test('the passenger bar lies beside the card, on the same side when the sign makes it taller', () => {
+  for (const area of [wide, { x: 1920, y: -200, width: 1920, height: 1080 }]) for (const corner of ['bl', 'br', 'tl', 'tr']) {
+    const box = m.cardRect(area, { ...card, width: 0.36, corner }), low = m.barRect(area, box, false, null), tall = m.barRect(area, box, true, null)
+    for (const r of [low, tall]) {
+      assert(inside(r, area), JSON.stringify(r))
+      assert(corner[0] === 'b' ? r.y + r.height <= box.y : r.y >= box.y + box.height, corner)
+    }
+  }
+  assert.equal(m.barRect(wide, null, true, null).y, Math.round(8 * 2560 / 1920))
+  assert(inside(m.barRect(wide, null, true, { x: 9000, y: 9000 }), wide))
+})
+test('the passenger bar only takes the mouse from a pointer that moves over it', () => {
+  const box = { x: 100, y: 100, width: 300, height: 40 }
+  let h = m.HOVER_IDLE
+  // Hidden by the game and lying still where the bar is.
+  for (let t = 0; t < 5000; t += 100) { h = m.hover(h, { x: 150, y: 110 }, box, t); assert.equal(h.open, false) }
+  h = m.hover(h, { x: 90, y: 90 }, box, 5000)
+  h = m.hover(h, { x: 150, y: 110 }, box, 5100)
+  assert.equal(h.open, false, 'only passing over')
+  h = m.hover(h, { x: 152, y: 110 }, box, 5300)
+  assert.equal(h.open, true)
+  h = m.hover(h, { x: 152, y: 110 }, box, 9400)
+  assert.equal(h.open, false, 'left lying there')
+  h = m.hover(h, { x: 153, y: 110 }, box, 9500)
+  assert.equal(h.open, true)
+  assert.equal(m.hover(h, { x: 0, y: 0 }, box, 9600).open, false)
+})

@@ -57,6 +57,10 @@ export type ScNavApi = {
   /** Drops the card's own place in this ship. */
   forgetShip?: (ship: string) => void
   dragCard: (drag: CardDrag) => void
+  /** The bar with the seatbelt sign and the flights button, over the game. */
+  passengerBar?: (state: import('../electron/services/passengerWindows').BarState) => void
+  dragPassengerBar?: (drag: import('../electron/services/passengerWindows').BarDrag) => void
+  resetPassengerBar?: () => void
   getInteractive: () => Promise<boolean>
   assertTop: () => Promise<boolean>
   setHudMode: (value: boolean) => Promise<WindowState>

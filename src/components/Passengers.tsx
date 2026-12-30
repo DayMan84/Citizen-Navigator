@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import './passengers.css'
+import { BELT_BOX, BeltSign } from '@/components/BeltSign'
+import { GameWindow } from '@/components/GameWindow'
 import { FloatingPanel } from '@/components/FloatingPanel'
-import { formatDistance, getBody } from '@/data/stanton'
+import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
@@ -11,8 +13,9 @@ import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, giveUp, nextBoardMs, rankName, readLetter, readWarning, setSign, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, giveUp, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
 import { useSystemStore } from '@/store/systemStore'
+import { useWindowStore } from '@/store/windowStore'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const people = (n: number) => `${n} passenger${n === 1 ? '' : 's'}`
@@ -34,19 +37,11 @@ function status(t: Trip): { text: string; colour: string } {
 }
 const airLeft = (t: Trip) => (t.airOffS > 3 && t.failure !== 'expired' ? clock(Math.max(0, AIR_LEFT_S - t.airOffS)) : null)
 
-function SignIcon({ on }: { on: boolean }) {
-  const colour = on ? '#ffc53d' : '#6d7a86'
-  return (
-    <g fill="none" stroke={colour} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-      <rect x={0.8} y={0.8} width={22.4} height={17.4} rx={3} fill={on ? '#ffc53d' : 'none'} fillOpacity={0.18} />
-      <path d="M1 9.5H7M17 9.5H23" /><rect x={7} y={5.5} width={10} height={8} rx={1.5} /><path d="M12 8V11" />
-    </g>
-  )
-}
-
 /** The passengers' mood, the score and the seatbelt sign, in a corner of the flight card. The room narrows downwards. */
 export function CabinMark({ trip }: { trip: Trip }) {
   const sign = usePassengers((s) => s.sign)
+  // The bar over the game has the sign, larger.
+  const bar = useOverlayStore((s) => s.passengerBar)
   const { text, colour } = status(trip)
   const air = airLeft(trip)
   return (
@@ -54,7 +49,7 @@ export function CabinMark({ trip }: { trip: Trip }) {
       <text y={13} fontSize={16} fill={colour} {...(text.length > 12 ? { textLength: 90, lengthAdjust: 'spacingAndGlyphs' as const } : {})}>{text}</text>
       {air ? <text y={33} fontSize={15} fill="#ff5a4f"><tspan fontSize={12}>NO AIR </tspan>{air}</text>
         : <text y={33} fontSize={17} fill="#fff">{Math.ceil(trip.score)}<tspan dx={7} fontSize={12} fontWeight={500} fill="#a3adb6">{trip.offer.passengers} PAX</tspan></text>}
-      <g transform="translate(0 41)"><SignIcon on={sign} /></g>
+      {!bar && <g transform="translate(0 42)"><BeltSign on={sign} width={66} height={(66 * BELT_BOX.height) / BELT_BOX.width} /></g>}
     </g>
   )
 }
@@ -94,7 +89,7 @@ function useBoard() {
     if (!here || room == null) return []
     const route = [destination, ...waypoints.map((w) => w.id), target].filter((id): id is string => !!id)
     const goals = { route, contract: title || objective ? { title: title ?? '', objective: objective ?? '' } : undefined }
-    return offersAt(here, { room, rank, system, now, goals, taken }).filter((o) => { const p = getBody(o.to.id); return p && shown(p) })
+    return offersAt(here, { room, rank, system, now, goals, taken, shown })
   }, [here, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
   return { here, ship, room, rank, offers }
 }
@@ -114,16 +109,16 @@ function Passengers({ covered }: { covered: boolean }) {
   const warning = usePassengers((s) => s.warning)
   const interactive = useNavStore((s) => s.interactive)
   const count = offers.length, at = here?.place.id
-  // Said once on arrival, as the button is only on the map.
+  // Said once on arrival.
   const told = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!at) told.current = undefined
     if (!at || told.current === at || trip || !count) return
     told.current = at
     if (interactive) return
-    void window.scNav?.getSettings?.().then((s) => say(`${count} passenger flights here · ${s.hotkeys.toggleInteractive.replace('CommandOrControl', 'Ctrl')} opens the map`, true, 10_000))
+    void window.scNav?.getSettings?.().then((s) => say(`${count} passenger flights here · ${keyName(s.hotkeys.passengerList)} opens the list`, true, 10_000))
   }, [at, count, trip, interactive])
-  if (!interactive) return null
+  if (!interactive) return <OverGame board={board} />
   const now = trip && status(trip)
   return (
     <>
@@ -147,10 +142,104 @@ function Passengers({ covered }: { covered: boolean }) {
   )
 }
 
+const keyName = (k: string) => k.replace('CommandOrControl', 'Ctrl')
+
+/** The sign and the button in a bar over the game, and the list they open. */
+function OverGame({ board }: { board: ReturnType<typeof useBoard> }) {
+  const bar = useOverlayStore((s) => s.passengerBar)
+  const list = usePassengers((s) => s.gameList)
+  // Going back to the map takes the list along, so it can't pop up in the next game.
+  useEffect(() => closeGameList, [])
+  return (
+    <>
+      {bar && <GameWindow name="pax-bar" title="Passenger flights"><GameBar board={board} /></GameWindow>}
+      {list && <GameWindow name="pax-list" title="Passenger flights" onClose={closeGameList}><GameList board={board} /></GameWindow>}
+    </>
+  )
+}
+
+/** The bar is laid out this wide and enlarged to its window. The same as BAR in electron/services/cardPlacement.ts. */
+const BAR_WIDTH = 300, LIST_WIDTH = 1920
+
+function GameBar({ board: { here, offers } }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const sign = usePassengers((s) => s.sign)
+  const list = usePassengers((s) => s.gameList)
+  const placing = useWindowStore((s) => Boolean(s.placing))
+  // In flight the player's clicks fire weapons, and the game may have hidden the pointer right here.
+  const flying = useTelemetry((s) => Boolean(s.frame && s.frame.vehicle != null && s.frame.vehicle < 2 && !s.frame.flight?.landed))
+  const tall = Boolean(trip) || sign, clickable = placing || !flying
+  const [key, setKey] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const from = useRef<{ x: number; y: number } | null>(null)
+  useEffect(() => { void window.scNav?.getSettings?.().then((s) => setKey(keyName(s.hotkeys.passengerList))) }, [])
+  useEffect(() => { window.scNav?.passengerBar?.({ tall, clickable }) }, [tall, clickable])
+  useEffect(() => {
+    const view = box.current?.ownerDocument.defaultView
+    if (!view) return
+    const fit = () => setZoom(view.innerWidth / BAR_WIDTH || 1)
+    fit()
+    view.addEventListener('resize', fit)
+    return () => view.removeEventListener('resize', fit)
+  }, [])
+  const drag = (phase: 'start' | 'move' | 'end') => (e: ReactPointerEvent<HTMLElement>) => {
+    if (phase === 'start') {
+      if (e.button !== 0) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      from.current = { x: e.screenX, y: e.screenY }
+    }
+    if (!from.current) return
+    window.scNav?.dragPassengerBar?.({ phase, dx: e.screenX - from.current.x, dy: e.screenY - from.current.y })
+    if (phase === 'end') from.current = null
+  }
+  const now = trip && status(trip), count = offers.length
+  return (
+    <div ref={box} className="game-bar" style={{ zoom }}>
+      {tall && (
+        <button type="button" role="switch" aria-checked={sign} aria-label="Fasten seatbelt sign" className={`game-sign ${sign ? 'on' : ''}`} onClick={() => setSign(!sign)}>
+          <BeltSign on={sign} />
+        </button>
+      )}
+      <div className="game-flights">
+        <span className="game-grip" title="Drag to move" onPointerDown={drag('start')} onPointerMove={drag('move')} onPointerUp={drag('end')} onPointerCancel={drag('end')} />
+        <button type="button" className={here && count && !trip ? 'ready' : ''} aria-expanded={list} onClick={toggleList}>
+          {trip && now ? <span><b style={{ color: now.colour }}>{now.text}</b> {Math.ceil(trip.score)} · {trip.offer.to.name}</span> : <span>{here && count > 0 && <b>{count} </b>}Passenger flights</span>}
+          {key && <kbd>{key}</kbd>}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function GameList({ board }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const warning = usePassengers((s) => s.warning)
+  const ui = useOverlayStore((s) => s.uiScale)
+  const box = useRef<HTMLElement>(null)
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => {
+    const view = box.current?.ownerDocument.defaultView
+    if (view?.screen.height) setZoom((Math.min(view.screen.width, (view.screen.height * 16) / 9) / LIST_WIDTH) * ui)
+  }, [ui])
+  return (
+    <section ref={box} className="game-list" aria-label="Passenger flights">
+      <header className="float-head" style={{ zoom }}><h2>Passenger flights</h2><button type="button" className="icon-btn" aria-label="Close passenger flights" autoFocus onClick={closeGameList}>×</button></header>
+      <div className="float-body" style={{ zoom }}>
+        {warning && <p className="pax-air" role="alert">{warning}</p>}
+        <Pilot />
+        {trip ? <Flight trip={trip} /> : <Board {...board} />}
+        <Results />
+      </div>
+      <footer style={{ zoom }}>Esc closes this. Then click the game to go on.</footer>
+    </section>
+  )
+}
+
 function SignSwitch({ on }: { on: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} className="pax-sign" onClick={() => setSign(!on)}>
-      <svg viewBox="0 0 24 19" width={24} height={19} aria-hidden><SignIcon on={on} /></svg>Seatbelt sign {on ? 'on' : 'off'}
+      <BeltSign on={on} width={86} height={18} />Seatbelt sign {on ? 'on' : 'off'}
     </button>
   )
 }
@@ -278,7 +367,7 @@ export function PassengerLetter() {
   )
 }
 
-/** Says what the green grid is, in the view that shows it. */
+/** Says what the green glow is, in the view that shows it. */
 export function TrafficLegend() {
   const on = useOverlayStore((s) => s.passengers && s.showTraffic)
   const away = useNavStore((s) => Boolean(s.focusRequest))

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 import type { CardSettings } from './cardPlacement'
+import type { PassengerPlaces } from './passengerWindows'
 
 export type OverlayBounds = {
   x: number
@@ -17,6 +18,8 @@ export type OverlaySettings = {
   hudBounds: OverlayBounds | null
   /** Size and position of the in-game card. */
   gameCard: CardSettings
+  /** Where the player put the passenger bar and the flight list over the game. */
+  passengers: PassengerPlaces
   /** Pin the framed window above other windows. The frameless HUD is always on top. */
   alwaysOnTop: boolean
   gameLogPath: string
@@ -39,6 +42,7 @@ export type OverlaySettings = {
     caveCrumb: string
     caveBack: string
     seatbeltSign: string
+    passengerList: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -53,6 +57,7 @@ const DEFAULTS: OverlaySettings = {
   bounds: null,
   hudBounds: null,
   gameCard: { corner: 'bl', width: 0.36, screen: 'main', place: null, strip: 'off', shape: 'card', area: null, ships: {} },
+  passengers: { bar: null, list: null },
   alwaysOnTop: false,
   gameLogPath: '',
   hotkeys: {
@@ -74,6 +79,7 @@ const DEFAULTS: OverlaySettings = {
     caveCrumb: 'CommandOrControl+Alt+B',
     caveBack: 'CommandOrControl+Alt+V',
     seatbeltSign: 'CommandOrControl+Alt+S',
+    passengerList: 'CommandOrControl+Alt+F',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

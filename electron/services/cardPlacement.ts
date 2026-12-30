@@ -155,3 +155,36 @@ export function ringWindow(box: Rect, area: Rect): { rect: Rect; at: number } {
   const x = Math.round(clamp(box.x + (box.width - width) / 2, area.x, area.x + area.width - width))
   return { rect: { x, y: box.y, width, height: box.height }, at: clamp((box.x - x) / Math.max(width - box.width, 1), 0, 1) }
 }
+
+/** The bar with the seatbelt sign and the flights button, on a screen 1920 wide. */
+export const BAR = { width: 300, tall: 124, low: 42, gap: 8 }
+
+/** Where the bar goes: its own place if the player chose one, else under or over the flight card, else at the top. */
+export function barRect(area: Rect, card: Rect | null, tall: boolean, place: { x: number; y: number } | null): Rect {
+  const scale = sizingWidth(area) / 1920
+  const width = Math.round(BAR.width * scale), height = Math.round((tall ? BAR.tall : BAR.low) * scale), gap = Math.round(BAR.gap * scale)
+  if (place) return keepInside({ ...place, width, height }, area)
+  if (card) {
+    const under = card.y + card.height + gap, over = card.y - gap - height
+    // The low bar grows into the tall one on the same side.
+    if (under + Math.round(BAR.tall * scale) <= area.y + area.height) return keepInside({ x: card.x, y: under, width, height }, area)
+    if (over - Math.round((BAR.tall - (tall ? BAR.tall : BAR.low)) * scale) >= area.y) return keepInside({ x: card.x, y: over, width, height }, area)
+  }
+  return keepInside({ x: area.x + (area.width - width) / 2, y: area.y + gap, width, height }, area)
+}
+
+export type Hover = { inside: boolean; x: number; y: number; since: number; moved: number; open: boolean }
+export const HOVER_IDLE: Hover = { inside: false, x: NaN, y: NaN, since: 0, moved: -Infinity, open: false }
+const DWELL_MS = 200, STILL_MS = 4000
+
+/**
+ * Whether the bar takes the mouse. The game hides the pointer without moving it away, so a pointer that merely lies
+ * there must not catch the player's clicks: it has to move over the bar, stay a moment, and move again now and then.
+ */
+export function hover(last: Hover, at: { x: number; y: number }, box: Rect, now: number): Hover {
+  const inside = at.x >= box.x && at.y >= box.y && at.x < box.x + box.width && at.y < box.y + box.height
+  if (!inside) return { ...HOVER_IDLE, x: at.x, y: at.y }
+  const seen = !Number.isNaN(last.x), stirred = seen && (last.x !== at.x || last.y !== at.y)
+  const since = last.inside ? last.since : now, moved = stirred ? now : last.moved
+  return { inside, x: at.x, y: at.y, since, moved, open: now - since >= DWELL_MS && now - moved < STILL_MS }
+}

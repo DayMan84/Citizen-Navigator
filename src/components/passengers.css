@@ -41,3 +41,24 @@
 /* The fog has its own legend in this corner. */
 .jr-legend ~ .pax-legend { left: 190px; }
 .card-cabin text { paint-order: stroke; stroke: #000a; stroke-width: 2.5px; }
+
+/* Over the game, in windows of their own. */
+.game-bar { display: grid; gap: 6px; width: 300px; color: #fff; font: 600 14px/1.2 var(--font-body); user-select: none; }
+.game-sign { display: block; height: 76px; padding: 8px 16px; background: #050709f2; border: 1px solid #ffffff2e; border-radius: 6px; cursor: pointer; }
+.game-sign.on { border-color: #ffd92e; }
+.game-sign svg { display: block; width: 100%; height: 100%; }
+.game-sign.on svg { filter: drop-shadow(0 0 4px #ffb30088); }
+.game-flights { display: flex; height: 42px; background: #050709f2; border: 1px solid #ffffff3d; border-radius: 6px; overflow: hidden; }
+.game-flights:has(.ready) { border-color: #5dffa0; }
+.game-grip { flex: none; width: 18px; background: radial-gradient(circle, #9fb2c0 1.3px, transparent 1.6px) center / 6px 7px; cursor: move; touch-action: none; }
+.game-flights button { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 10px 0 6px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.game-flights button:hover, .game-sign:hover { background-color: #14202cf2; }
+.game-flights button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-flights .ready b { color: #5dffa0; }
+.game-flights kbd { flex: none; color: #b4c3ce; font: 500 12px/1 var(--font-body); }
+.game-list { display: flex; flex-direction: column; height: 100%; background: #06101cf7; border: 1px solid var(--line); }
+.game-list .float-head { -webkit-app-region: drag; }
+.game-list .float-head button { -webkit-app-region: no-drag; }
+.game-list .float-body { color: var(--text); }
+.game-list footer { flex: none; padding: 7px 12px; border-top: 1px solid var(--line-dim); color: #b4c3ce; font: 500 12px/1.3 var(--font-body); }
+.game-list .pax-flight footer { padding: 0; border: 0; color: inherit; }

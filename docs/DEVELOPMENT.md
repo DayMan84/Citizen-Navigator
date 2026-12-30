@@ -432,12 +432,14 @@ Run **node --test scripts/test-field-guide.mjs** for the tests.
 
 - **It never leaves the PC.** Scores, ranks and flights come from telemetry (section 5 of the SDK license). Nothing here may be sent, shared or put in an exported file. Passengers are virtual, and no UEC can be paid or taken.
 - **Balance and tracked contract** come as `wallet` beside the frame, never inside `Frame`. Recordings, the journal and saved flights are made from frames, so they can't contain them. Keep it that way.
-- **Boards** depend only on the port and the half hour, so the map and the list agree. The ship and the rank then set the number of passengers. A flight to the player's own destination is added if there is none. Places hidden by the fog stay off the list and the glow.
+- **Boards** depend only on the port and the half hour, so the map and the list agree. The ship and the rank then set the number of passengers. A flight to the player's own destination is added if there is none. Places hidden by the fog are left out before the flights are chosen, so a new pilot has a full list too.
 - **Room** comes from `public/data/cabins.json` (`npm run data:cabins`): passenger seats, spare crew seats, and one person for each 4 SCU inside the hull. The seats of four troop carriers are written into the script by hand.
 - **Take-off and landing** follow the game's `landed`. A docked ship is never landed, so there the flight ends when the pilot leaves the seat at the destination while the ship stands still. A bounce within 20 seconds costs nothing.
 - **Life support** is a flag that the game leaves out when it is off. It only counts in flight, and only once it was seen on in that flight. If the pilot leaves the seat, the last reading stands.
 - **Death in flight** counts as losing the ship, because the game does not say whether the ship survived. The letter waits for the respawn event, or for 20 seconds alive.
 - **Our own guesses**, to adjust after flying them: rank thresholds and passenger limits (`RANKS`), points per flight, boarding times, the cost of missing life support, and 4 SCU for each passenger.
+- **Over the game:** `GameWindow` opens a window with `window.open` and draws into it with a React portal, so it shares the stores. `electron/services/passengerWindows.ts` gives it size and place. The bar never takes the keyboard. It takes the mouse only on the ground, and only from a pointer that moves over it (`hover` in `cardPlacement.ts`), because the game hides the pointer without moving it away. The list takes the focus, which also frees the pointer. The classes of the page apply in these windows too, so don't give their `body` a class that is used elsewhere.
+- **Seatbelt sign:** `BeltSign.tsx` is our own drawing.
 - **Sounds:** both files in `src/sounds` are CC0 from Freesound, and the number in a name is the sound's number there. `785375` plays for the seatbelt sign and `245851` when everyone is aboard. If the first can't be played, the app makes its own chime. Only add sounds we may share, and credit them in the README.
 
 Run **node --test scripts/test-passengers.mjs** for the tests.

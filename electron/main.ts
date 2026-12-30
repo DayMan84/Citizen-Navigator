@@ -23,6 +23,7 @@ import { GameLogWatcher } from './services/gameLogWatcher'
 import { RELEASES_PAGE, Updater } from './services/updater'
 import { JumpRecorder } from './services/jumpRecorder'
 import { loadSettings, saveSettings, type OverlaySettings, type SettingsPatch } from './services/settings'
+import { passengerWindows } from './services/passengerWindows'
 import { closeTitle, showTitle } from './services/titleWindow'
 import { promptShowLocation } from './services/showLocationPrompt'
 import {
@@ -135,6 +136,14 @@ function cardBounds(from: Electron.Rectangle, all: OverlaySettings['gameCard']) 
   cardAt = at
   return rect
 }
+
+/** The flight card's own box, without the empty part of a round card's window. */
+function cardBox() {
+  const rect = win!.getBounds(), { shape } = forShip(loadSettings().gameCard, cardShip)
+  if (shape === 'ring' && !placing) return { rect: { ...rect, x: Math.round(rect.x + cardAt * (rect.width - rect.height)), width: rect.height }, spread: false }
+  return { rect, spread: shape === 'dash' }
+}
+let passengers: ReturnType<typeof passengerWindows> | null = null
 
 /** Puts the card where it belongs now, such as after a change of ship during the game. */
 function refitCard() {
@@ -382,6 +391,13 @@ function createWindow() {
   win.on('show', applyTopState)
   win.webContents.on('did-finish-load', applyTopState)
 
+  passengers = passengerWindows({
+    win,
+    card: cardBox,
+    read: () => loadSettings().passengers,
+    save: (places) => { saveSettings({ ...loadSettings(), passengers: places }) },
+  })
+
   win.loadURL(APP_PAGE)
 
   win.on('moved', () => {
@@ -518,6 +534,7 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
   bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
   bind(settings.hotkeys.seatbeltSign, () => sendCommand('seatbelt-sign'))
+  bind(settings.hotkeys.passengerList, () => sendCommand('passenger-list'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {
@@ -683,6 +700,12 @@ ipcMain.on('overlay:forget-ship', (event, ship: unknown) => {
 })
 
 ipcMain.on('overlay:drag-card', (_e, drag: CardDrag) => dragCardWindow(drag))
+
+for (const [channel, act] of Object.entries({
+  'passengers:bar': (v: unknown) => passengers?.setState(v),
+  'passengers:drag': (v: unknown) => passengers?.drag(v),
+  'passengers:reset': () => passengers?.reset(),
+})) ipcMain.on(channel, (event, v: unknown) => { if (event.sender === win?.webContents) act(v) })
 
 ipcMain.on('title:show', (event, title: unknown) => {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || !win.isVisible()) return
