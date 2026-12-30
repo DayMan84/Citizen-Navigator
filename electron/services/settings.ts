@@ -38,6 +38,7 @@ export type OverlaySettings = {
     areaQuiet: string
     caveCrumb: string
     caveBack: string
+    seatbeltSign: string
     toggleAlwaysOnTop: string
   }
   panel: {
@@ -72,6 +73,7 @@ const DEFAULTS: OverlaySettings = {
     areaQuiet: 'CommandOrControl+Alt+N',
     caveCrumb: 'CommandOrControl+Alt+B',
     caveBack: 'CommandOrControl+Alt+V',
+    seatbeltSign: 'CommandOrControl+Alt+S',
     toggleAlwaysOnTop: 'CommandOrControl+Shift+T',
   },
   panel: {

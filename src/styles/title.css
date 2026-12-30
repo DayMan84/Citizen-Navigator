@@ -93,3 +93,26 @@ html, body, #root {
   .title > div { animation: none; }
   .title-name { letter-spacing: 0.08em; }
 }
+
+/* A letter from corporate: a sheet that stays long enough to read. */
+.title.letter {
+  box-sizing: border-box;
+  height: auto;
+  max-height: 100%;
+  margin: 1vw;
+  padding: 2.4vw 4vw;
+  align-items: flex-start;
+  background: rgba(6, 14, 24, 0.95);
+  border: 1px solid #538ca6;
+  border-top: 0.4vw solid #ff7a3c;
+  text-align: left;
+  white-space: normal;
+  text-shadow: none;
+  animation: title-in 0.5s ease-out both, title-out 0.9s ease-in 19s forwards;
+}
+.title.letter > div { animation: none; }
+.title.letter .title-kicker { letter-spacing: 0.2em; margin: 0; color: #ffb58a; }
+.title.letter .title-name { font-size: 3.4vw; text-transform: none; letter-spacing: 0.02em; }
+.title.letter .title-line { width: 100%; margin: 0.6vw 0 0.8vw; background: #294459; }
+.title.letter .title-where, .title.letter .title-detail { order: 1; margin-top: 0.8vw; font-size: 1.6vw; letter-spacing: 0; }
+.title.letter p { margin: 0.4vw 0; font-size: 2vw; line-height: 1.4; }

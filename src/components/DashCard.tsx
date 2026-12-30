@@ -4,12 +4,14 @@ import { ZoneIcons, useZone } from '@/components/ZoneMarks'
 import { FlightCard, type CardData } from '@/components/GameCard'
 import { fit, twoLines, useInfoCells } from '@/components/InfoStrip'
 import { useDangerAlert } from '@/components/DangerAlert'
+import { cabinCell, useAboard } from '@/components/Passengers'
 import { useHub } from '@/hooks/useFold'
 import { LAYOUTS, LAYOUT_NAMES, PIECES, PIECE_NAMES, boxOf, columnsFor, dragPiece, fitLayout, type Layout, type LayoutId, type Piece, type PieceGrip, type PieceId } from '@/nav/dash'
 import { themedPath, type Theme } from '@/nav/themes'
 import { useApproaches } from '@/store/approachStore'
 import { ScopeButton } from '@/components/CardPlacer'
 import { saveLayout, screenShape, shownPieces, useDress } from '@/store/cockpitStore'
+import { usePassengers } from '@/store/passengerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 
 type Cell = { key: string; label: string; value: string; unit?: string; colour?: string }
@@ -77,8 +79,10 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
   const settled = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
   const danger = useDangerAlert()
+  const aboard = useAboard()
+  const sign = usePassengers((s) => s.sign)
   const landing = useApproaches((s) => Boolean(s.guidance?.near && s.guidance.phase !== 'landed'))
-  const mapAway = settled && compact && !placing && !danger && !landing
+  const mapAway = settled && compact && !placing && !danger && !landing && !aboard
 
   const layout = draft ?? fitLayout(saved, aspect)
   const pieces = shownPieces(layout).filter((id) => id !== 'ship' || info.length > 0)
@@ -92,6 +96,8 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
     return { key: `row-${i}`, label: r.title, value: (goal && card.about ? '≈ ' : '') + r.value, unit: r.unit, colour: r.colour ?? (goal ? '#2ff3f0' : undefined) }
   })
   const cells: Record<Exclude<PieceId, 'map'>, Cell[]> = { main1: rows.slice(0, 2), main2: rows.slice(2), ship: info.map((c) => ({ key: c.id, label: c.label, value: c.value, colour: c.colour })) }
+  // Without the map, which has them in its corner, the passengers join whatever is shown.
+  if (aboard && !layout.map.on) (layout.ship.on && info.length ? cells.ship : layout.main2.on ? cells.main2 : cells.main1).push(cabinCell(aboard, sign))
   return (
     <div className={`dash ${motion ? '' : 'still'}`} role="status" aria-label="Flight card">
       {pieces.map((id) => (

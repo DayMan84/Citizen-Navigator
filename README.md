@@ -20,6 +20,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
 - **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
+- **Gives you passengers to fly:** virtual [passenger flights](#passenger-flights) with moods, scores and pilot ranks.
 - **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
@@ -366,6 +367,34 @@ The journal records where you have been. The **Field guide** tab is for what you
 
 The field guide stays on your computer and is never sent. It has been tried with made-up entries, not in the game yet.
 
+### Passenger flights
+
+Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
+
+1. Switch on **Passenger mode** under **Settings → Navigation**.
+2. Land at a city, station, rest stop or outpost, and press the **passenger flights** button on the map. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+3. **Accept** a flight and stay on the ground until everyone is aboard.
+4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
+
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
+
+Every flight starts with a score of 100:
+
+| What happens | Cost |
+| --- | --- |
+| Taking off without the seatbelt sign | 10 |
+| Landing without the seatbelt sign | 10 |
+| More than 4 g for over 5 seconds without the sign | 5 each time |
+| Life support off in flight | about 12 a minute |
+
+The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. You lose one rank, and get a letter from corporate, if:
+
+- the score falls below 10,
+- life support stays off for five minutes, which no passenger survives, or
+- you die and lose the ship in flight.
+
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green grid on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
+
 ### Flight recording and replay
 
 ![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
@@ -516,6 +545,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+N` | Cancel the report or ore find you just made |
 | `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
 | `Ctrl+Alt+V` | Go back one breadcrumb |
+| `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
 
 Change them under **Settings → Hotkeys**.
 

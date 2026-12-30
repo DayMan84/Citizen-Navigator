@@ -70,6 +70,7 @@ import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
+import { MapPassengers, PassengerLetter, TrafficLegend } from '@/components/Passengers'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
 
@@ -224,6 +225,8 @@ export default function App() {
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
+          {interactive && !caving && <TrafficLegend />}
+          <MapPassengers covered={covered} />
           {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (
@@ -364,6 +367,7 @@ export default function App() {
       <LoadingSplash />
       <ExplorerNotice />
       <UpdatePrompt />
+      <PassengerLetter />
     </div>
   )
 }

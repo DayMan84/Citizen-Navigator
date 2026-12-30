@@ -4,7 +4,7 @@ import { currentStation } from './station'
 import { airSource, conditions, resolve } from './telemetry'
 
 export type TitleExit = 'fade' | 'invert'
-export type TitlePresentation = ArrivalTitle & { exit: TitleExit }
+export type TitlePresentation = ArrivalTitle & { exit: TitleExit; /** A letter: the text under the title. It stays longer. */ body?: string[] }
 export type ArrivalTitle = { kicker: string; title: string; where: string; detail: string }
 
 /** How long a title is on screen. Matches the animation in src/styles/title.css. */

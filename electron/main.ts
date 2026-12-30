@@ -370,6 +370,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // The seatbelt sign is switched with a hotkey, which does not count as a click on the page.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
 
@@ -515,6 +517,7 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
   bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
   bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
+  bind(settings.hotkeys.seatbeltSign, () => sendCommand('seatbelt-sign'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {

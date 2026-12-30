@@ -1,3 +1,4 @@
+import { toggleSign } from '@/store/passengerStore'
 import { useEffect } from 'react'
 import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
@@ -155,6 +156,7 @@ export function useNativeBridge() {
         else if (command === 'report-griefing') void reportHere('griefing')
         else if (command === 'cave-crumb') crumbKey('drop')
         else if (command === 'cave-back') crumbKey('back')
+        else if (command === 'seatbelt-sign') toggleSign()
         else if (command === 'area-active') {
           if (!(offerShows() && answerOffer(true))) void answer(true)
         }

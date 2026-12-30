@@ -27,6 +27,7 @@ import { FogShell, Waiting, useFogMap } from '@/map/fog'
 import { useShown } from '@/map/known'
 import { DangerGround, DangerInSpace } from '@/map/dangerZones'
 import { ExpeditionGround, ExpeditionMarks } from '@/map/expedition'
+import { PassengerTraffic } from '@/map/passengerTraffic'
 import { Friends, OperationGround, OperationMarks } from '@/map/operation'
 import { groundUnder, RouteDraw, type Pick } from '@/map/routeDraw'
 import { AsteroidBody, asteroidHit, CloudShell, StarHalo } from '@/map/worldBodies'
@@ -2766,6 +2767,7 @@ function SceneContent() {
       {ready && <GuidePins />}
       {ready && <ApproachPath />}
       {ready && <DangerInSpace />}
+      {ready && <PassengerTraffic />}
       {ready && <OperationMarks />}
       {ready && <ExpeditionMarks />}
       {ready && <RouteDraw />}

@@ -31,7 +31,7 @@ export function loadShips() {
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** The ship telemetry names, by its game code or its name with or without the maker in front. */
-export function findShip(ships: Ship[], name: string | undefined) {
+export function findShip<S extends { id: string; name: string }>(ships: S[], name: string | undefined) {
   const n = plain(name ?? '')
   if (n.length < 3) return
   return ships.find((s) => plain(s.id) === n || plain(s.name) === n) ??
