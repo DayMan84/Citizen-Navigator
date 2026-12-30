@@ -23,7 +23,7 @@
 - **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
-- **Tabs in a small window:** they now take a second row when there is no room for all of them.
+- **Icon bar beside the map:** bookmarks, notes, routes, operations, missions, expeditions, the journal, the field guide and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
 
 **Fixed**
 

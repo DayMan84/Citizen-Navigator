@@ -77,6 +77,7 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | Change star system | Select **GLX** |
 | See more options for a place | Right-click it |
 | Measure a distance | Select the ruler, then two objects |
+| Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
 
 ### Destinations and routes
 

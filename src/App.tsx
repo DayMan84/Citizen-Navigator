@@ -5,6 +5,7 @@ import { BookmarksPanel } from '@/components/BookmarksPanel'
 import { FloatingPanel } from '@/components/FloatingPanel'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MapContextMenu } from '@/components/MapContextMenu'
+import { MapSideBar, type SideTab } from '@/components/MapSideBar'
 import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
@@ -76,7 +77,7 @@ import { MapPassengers, PassengerLeave, PassengerLetter, TrafficLegend } from '@
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'missions' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
+type ArkTab = 'search' | SideTab | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -146,6 +147,8 @@ export default function App() {
   const systemId = useSystemStore((s) => s.systemId)
   const [section, setSection] = useState<SettingsSection>('map')
   const [tab, setTab] = useState<ArkTab>('search')
+  // A second click on an open tab closes it.
+  const pick = (id: ArkTab) => setTab(tab === id ? 'search' : id)
   const guideAsked = useGuide((s) => s.asked)
   useEffect(() => { if (guideAsked) setTab('guide') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
@@ -201,6 +204,7 @@ export default function App() {
           <MapDrawingBar />
         </div>
 
+        <div className="map-row">
         <div className="map-wrap">
           {chrome && (
             <>
@@ -322,6 +326,8 @@ export default function App() {
             </div>
           )}
         </div>
+        {chrome && <MapSideBar open={tab} onPick={pick} />}
+        </div>
 
         {chrome && (
           <footer className="ark-footer">
@@ -340,15 +346,6 @@ export default function App() {
                 {(
                   [
                     ['search', 'SEARCH'],
-                    ['bookmarks', 'BOOKMARKS'],
-                    ['notes', 'NOTES'],
-                    ['routes', 'ROUTES'],
-                    ['ops', 'OPERATIONS'],
-                    ['missions', 'MISSIONS'],
-                    ['expeditions', 'EXPEDITIONS'],
-                    ['journal', 'JOURNAL'],
-                    ['guide', 'FIELD GUIDE'],
-                    ['caves', 'CAVES'],
                     ['display', 'FILTERS'],
                     ['overlay', 'SETTINGS'],
                   ] as const
@@ -357,7 +354,7 @@ export default function App() {
                     key={id}
                     type="button"
                     className={`ark-tab ${tab === id ? 'active' : ''}`}
-                    onClick={() => setTab(tab === id && id !== 'search' ? 'search' : id)}
+                    onClick={() => pick(id)}
                   >
                     <span className="ark-tab-label">{label}</span>
                   </button>

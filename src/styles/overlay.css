@@ -438,8 +438,16 @@ body,
 }
 
 /* ─── Map viewport ─── */
+.map-row {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
 .map-wrap {
   position: relative;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
   margin: 6px 8px 0;
   overflow: hidden;
@@ -2618,6 +2626,61 @@ body,
   .ark-top-center {
     order: -1;
   }
+}
+
+/* ─── Tabs beside the map ─── */
+.map-side {
+  position: relative;
+  flex: none;
+  display: flex;
+  margin: 6px 8px 0 -2px;
+  border: 1px solid var(--line-dim);
+  background: rgba(2, 12, 24, 0.78);
+  zoom: var(--ui-scale, 1);
+}
+
+/* In a low window the buttons get smaller first, and then the list scrolls. */
+.map-side-list {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 4px;
+  padding: 4px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.map-side-list button {
+  flex: 0 1 34px;
+  width: 34px;
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a9c9da;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.map-side-list svg { width: 20px; height: 20px; }
+.map-side-list button:hover { color: var(--text); border-color: var(--line); background: rgba(61, 214, 255, 0.08); }
+.map-side-list button:focus-visible { outline: 2px solid #96e5ff; outline-offset: -2px; }
+.map-side-list button.active { color: var(--accent-hot); border-color: var(--accent); background: rgba(255, 138, 42, 0.1); }
+
+.map-side-tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  z-index: 90;
+  translate: 0 -50%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: rgba(2, 12, 24, 0.96);
+  color: #f2fbff;
+  font: 600 13px/1 var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ─── Map tool rail, measure, context menu ─── */
