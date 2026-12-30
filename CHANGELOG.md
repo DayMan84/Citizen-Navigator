@@ -32,7 +32,8 @@
 - **Passenger flights on the bar:** their button moved from the map to an icon, which shows while passenger mode is on and turns green where flights leave.
 - **Tidier map page:** **Filters** is an icon at the bottom of the tools at the left, and **Settings** a cog beside the search bar. The Search button is gone, as the bar is always there.
 - **Map controls:** an icon at the top left of the map opens a list of what the mouse does there. It is closed until you open it, and the app remembers your choice. The buttons to report PvP or griefing are there too.
-- **Position block:** it now stands at the top center of the map, and its arrow opens the nav status that was in Filters. **Settings → Navigation** still has the other places. If you turn the block off, the nav status is there instead.
+- **Position block:** it now stands at the top center of the map, and **Nav status** at its bottom opens what was in Filters. The arrow at its top right hides the block, and leaves a small tab that brings it back. **Settings → Navigation** still has the other places. If you turn the block off, the nav status is there instead.
+- **Names of the icons:** the tools at the left, the map controls and the settings show their names in the same way as the bar at the right.
 - **Clearer Filters window:** the explanations are behind an i.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
 - **Note groups:** sort your notes into groups that fold open and closed, under **Journal → Notes**. The page now shows the notes of every star system, not only the one on the map.

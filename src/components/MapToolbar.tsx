@@ -1,4 +1,5 @@
 import { markHere } from '@/store/markerStore'
+import { NameButton } from './NameButton'
 import { PinIcon } from './PersonalMarkers'
 import { getBody } from '@/data/stanton'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
@@ -28,90 +29,96 @@ export function MapToolbar() {
   const addBookmark = useBookmarkStore((s) => s.add)
   const removePlace = useBookmarkStore((s) => s.removePlace)
   const selected = selectedId ? getBody(selectedId) : undefined
+  const canMark = Boolean(selected && !selected.id.startsWith('pin:'))
   const marked = Boolean(selected && bookmarks.some((b) => b.placeId === selected.id))
 
   return (
     <>
       <div className="map-tools" role="toolbar" aria-label="Map tools">
-        <button type="button" title="Mark my position · manage in Bookmarks" aria-label="Mark my position" onClick={markHere}>
+        <NameButton side="right" name="Mark my position" note="Kept in Bookmarks" onClick={markHere}>
           <PinIcon icon="Pin"/>
-        </button>
+        </NameButton>
         {window.scNav?.promptShowLocation && (
-          <button type="button" title="Send /showlocation to the game once, to update my position" aria-label="Send /showlocation" onClick={() => void window.scNav.promptShowLocation()}>
+          <NameButton side="right" name="Send /showlocation" note="Once, to update my position" onClick={() => void window.scNav.promptShowLocation()}>
             <svg viewBox="0 0 20 20" aria-hidden>
               <circle cx="10" cy="10" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
               <circle cx="10" cy="10" r="1.4" fill="currentColor" />
               <path d="M10 2v3.4M10 14.6V18M2 10h3.4M14.6 10H18" stroke="currentColor" strokeWidth="1.4" />
             </svg>
-          </button>
+          </NameButton>
         )}
-        <button
-          type="button"
+        <NameButton
+          side="right"
           className={measuring ? 'active' : ''}
-          title="Measure distance — click two objects (metric + AU)"
+          name="Measure distance"
+          note="Click two objects"
           onClick={() => (measuring ? stopMeasure() : startMeasure(selectedId ?? undefined))}
         >
           <svg viewBox="0 0 20 20" aria-hidden>
             <path d="M3 14 14 3l3 3L6 17z" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" stroke="currentColor" strokeWidth="1.2" />
           </svg>
-        </button>
-        <button
-          type="button"
+        </NameButton>
+        <NameButton
+          side="right"
           className={lighting === 'stellar' ? 'active' : ''}
-          title={lighting === 'stellar' ? 'Stellar lighting (day / night) — switch to survey' : 'Survey lighting — switch to stellar day / night'}
+          name="Lighting"
+          note={lighting === 'stellar' ? 'Day and night. Click for even light' : 'Even light. Click for day and night'}
           onClick={() => set({ lighting: lighting === 'stellar' ? 'survey' : 'stellar' })}
         >
           <svg viewBox="0 0 20 20" aria-hidden>
             <circle cx="10" cy="10" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M10 4.8a5.2 5.2 0 0 1 0 10.4z" fill="currentColor" />
           </svg>
-        </button>
-        <button
-          type="button"
+        </NameButton>
+        <NameButton
+          side="right"
           className={showLabels ? 'active' : ''}
-          title="Toggle overview labels. Hover or select a location to see its name."
+          name="Map labels"
+          note={showLabels ? 'Click to hide the names' : 'Click to show the names'}
           onClick={() => set({ showLabels: !showLabels })}
         >
           <svg viewBox="0 0 20 20" aria-hidden>
             <path d="M4 5h12M10 5v11" stroke="currentColor" strokeWidth="1.6" />
           </svg>
-        </button>
+        </NameButton>
         {passengers && (
-          <button
-            type="button"
+          <NameButton
+            side="right"
             className={showTraffic ? 'active' : ''}
             aria-pressed={showTraffic}
-            aria-label="Passenger traffic"
-            title={showTraffic ? 'Passenger traffic · hide the green glow' : 'Passenger traffic · show the green glow'}
+            name="Passenger traffic"
+            note={showTraffic ? 'Click to hide the green glow' : 'Click to show the green glow'}
             onClick={() => set({ showTraffic: !showTraffic })}
           >
             <svg viewBox="0 0 20 20" aria-hidden>
               <path d="M4.5 14.5C5 8 9 4.8 15.5 5M4.5 14.5C9 15.5 13 14.8 15.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
               <g fill="currentColor"><circle cx="4.5" cy="14.5" r="2.5" /><circle cx="15.5" cy="5" r="1.9" /><circle cx="15.5" cy="12.5" r="1.9" /></g>
             </svg>
-          </button>
+          </NameButton>
         )}
-        <button
-          type="button"
+        <NameButton
+          side="right"
           className={marked ? 'active' : ''}
-          disabled={!selected || selected.id.startsWith('pin:')}
-          title={marked ? 'Remove bookmark' : 'Bookmark selected object'}
-          onClick={() => selected && (marked ? removePlace(selected.id) : addBookmark(selected))}
+          // Not `disabled`, which would keep its name from showing.
+          aria-disabled={!canMark}
+          name={marked ? 'Remove bookmark' : 'Add bookmark'}
+          note={canMark ? selected?.name : 'Select an object first'}
+          onClick={() => selected && canMark && (marked ? removePlace(selected.id) : addBookmark(selected))}
         >
           <svg viewBox="0 0 20 20" aria-hidden>
             <path d="M6 3h8v14l-4-3-4 3z" fill={marked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" />
           </svg>
-        </button>
-        <button type="button" title="Reset camera" onClick={() => resetView()}>
+        </NameButton>
+        <NameButton side="right" name="Reset camera" onClick={() => resetView()}>
           <svg viewBox="0 0 20 20" aria-hidden>
             <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M14.5 3v3.5H11" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
-        </button>
-        <button type="button" className={filtering ? 'active' : ''} title="Filters · choose what the map shows" aria-label="Filters" aria-expanded={filtering} onClick={() => toggleWindow('filters')}>
+        </NameButton>
+        <NameButton side="right" name="Filters" className={filtering ? 'active' : ''} aria-expanded={filtering} onClick={() => toggleWindow('filters')}>
           <svg viewBox="0 0 20 20" aria-hidden><path d={FUNNEL} fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-        </button>
+        </NameButton>
       </div>
       {measuring && (
         <div className="measure-banner">

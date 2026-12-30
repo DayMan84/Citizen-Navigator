@@ -84,7 +84,8 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | Choose what the map shows | Select **Filters**, the funnel at the bottom of the tools at the left |
 | Open the settings | Select the cog beside the search bar |
 | See the mouse controls, or report an attack | Select the mouse icon at the top left of the map |
-| See the nav status | Select the arrow on the position block at the top of the map |
+| See the nav status | Select **Nav status** on the position block at the top of the map |
+| Hide or show the position block | Select the arrow at its top right, or the small tab it leaves at the edge of the map |
 
 ### Destinations and routes
 

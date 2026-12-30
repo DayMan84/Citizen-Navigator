@@ -123,6 +123,8 @@ export type OverlayDisplay = {
   /** Shade the map by where passengers are waiting and which way they fly. */
   showTraffic: boolean
   showNavHud: boolean
+  /** Folded away to a small tab by the player. */
+  navHudFolded: boolean
   /** Where the destination / fix readout sits when enabled. */
   navHudPlacement: NavHudPlacement
   /** Where the boxed panel stands: the top center, or a corner. */
@@ -216,6 +218,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   passengerSound: true,
   showTraffic: true,
   showNavHud: true,
+  navHudFolded: false,
   navHudPlacement: 'panel',
   hudCorner: 'tc',
   syncGameRoute: true,

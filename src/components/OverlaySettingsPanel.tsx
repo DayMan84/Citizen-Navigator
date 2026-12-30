@@ -1114,7 +1114,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
           </PanelSection>
 
-          <PanelSection title="Destination HUD" tip={<><p>Compact distance / ETA / fix readout over the map.</p><p>Its arrow opens the nav status. While the HUD is off, the nav status is here.</p></>}>
+          <PanelSection title="Destination HUD" tip={<><p>Compact distance / ETA / fix readout over the map.</p><p>Its arrow folds it away to a small tab. <b>Nav status</b> opens more. While the HUD is off, the nav status is here.</p></>}>
             <div className="ovl-grid">
               <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
             </div>

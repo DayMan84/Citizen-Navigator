@@ -261,6 +261,8 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 
 Explanations are tooltips, not lines on the page. Give `PanelSection` or a `Toggle` a `tip`, or wrap any words in `Tip` (`src/components/Tip.tsx`). It adds the i, opens on hover, keyboard focus and click, and can hold a link. Use `hint` only for a state that the player needs at every look. Errors and anything the player has to act on stay on the page. A tip about a live value shows the current value.
 
+An icon button over the map is a `NameButton` (`src/components/NameButton.tsx`), which shows its name on mouse over. Don't give it a `title`, or two show.
+
 For something that can't be undone, use `danger` on the section and ask with `ConfirmOver`, a popup over the panel that it belongs to.
 
 ### Windows over the map
