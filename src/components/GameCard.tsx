@@ -1,3 +1,4 @@
+import { CabinMark, useAboard } from '@/components/Passengers'
 import { QuantumWarp } from './QuantumWarp'
 import { ZoneIcons, useZone } from './ZoneMarks'
 import { WormholeTunnel } from './WormholeTunnel'
@@ -576,8 +577,10 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   // A warning needs the open card, and so does an approach.
   const landing = useApproaches((s) => Boolean(s.guidance?.near && s.guidance.phase !== 'landed'))
   const danger = useDangerAlert()
+  // The passengers' mood stays in sight for the whole flight.
+  const aboard = useAboard()
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const fold = useFold(demo?.folded ?? (!piece && hub && compact && !placing && !danger && !landing), motion, ring ? 1.6 : 1)
+  const fold = useFold(demo?.folded ?? (!piece && hub && compact && !placing && !danger && !landing && !aboard), motion, ring ? 1.6 : 1)
   const { card, station, exiting, arriving, link } = useCardScene(incoming, preview || showStation, motion && !reduced.matches && fold === 0)
   const space = card.trip?.travelling ? null : card.space
   const sun = showSun && !station && !space && !card.trip?.travelling ? card.sun : null
@@ -754,7 +757,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         {zoomMode && <text x={ring ? 489 : 116} textAnchor={ring ? 'end' : undefined} y={ring ? 20 : 49.5} fontSize={12} fontWeight={600} letterSpacing={0.6} fill="#90ddff">
           {zoomMode} {(DISC.r * radiusKm / scale).toFixed(scale > DISC.r * radiusKm / 10 ? 1 : 0)} km
         </text>}
-        {!station && !travelling && !space && <OreMark bodyId={card.body?.id} corner={ring} />}
+        {/* The passengers take its corner. */}
+        {!station && !travelling && !space && !aboard && <OreMark bodyId={card.body?.id} corner={ring} />}
         {(!card.mode || card.mode === 'flight' || card.mode === 'space') && !preview && <g transform={corner(75, 82)}><ClimbMark /></g>}
         {sun && <SunMark bearing={sun.bearingDeg - ringTurn} up={sun.up} />}
         {sun && (
@@ -774,6 +778,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
             )}
           </g>
         )}
+        {!preview && aboard && <g transform={ring ? 'translate(-46 400)' : 'translate(20 42)'}><CabinMark trip={aboard} /></g>}
         {/* Opposite the mode. */}
         <g transform={ring ? 'translate(490 -44)' : 'translate(416 26)'}><ZoneIcons zone={zone} /></g>
         <circle className="card-confidence" cx={ring ? -39 : 27} cy={ring ? -50 : 23} r={6.5} fill={dot} />

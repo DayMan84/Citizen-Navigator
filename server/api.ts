@@ -1,8 +1,9 @@
 import { handleApproaches } from './approaches'
 import { handleMaps } from './maps'
+import { handleMissions } from './missions'
 import { handleOres } from './ores'
 import { handlePlaces } from './places'
-import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
+import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, isShard, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
 
 export type Row = Record<string, string | number | null>
 type Statement = { bind(...values: unknown[]): Statement; all(): Promise<{ results: Row[] }> }
@@ -24,46 +25,53 @@ function area(r: Row): Area {
   }
 }
 
-export async function snapshot(db: Database, now: number): Promise<Snapshot> {
-  const areas = await db.prepare('SELECT a.*, (SELECT COUNT(*) FROM quiet q WHERE q.area = a.id) AS gone FROM areas a WHERE a.last_at > ? ORDER BY a.at DESC LIMIT 2000').bind(now - LIFE_MS).all()
+/**
+ * Everything reported on one shard. The answer never says which shard that is.
+ * Older copies of the app don't name one. They only get each other's reports, which have an empty shard.
+ * `none` is a player who has not confirmed a shard yet.
+ */
+export async function snapshot(db: Database, now: number, shard = ''): Promise<Snapshot> {
+  if (shard === 'none') return { areas: [], offenders: [], separate: true }
+  const areas = await db.prepare('SELECT a.*, (SELECT COUNT(*) FROM quiet q WHERE q.area = a.id) AS gone FROM areas a WHERE a.shard = ? AND a.last_at > ? ORDER BY a.at DESC LIMIT 2000').bind(shard, now - LIFE_MS).all()
   const kills = await db.prepare(`SELECT COALESCE(MAX(CASE typed WHEN 0 THEN handle END), MAX(handle)) AS name, SUM(typed = 0) AS reports,
-    COUNT(DISTINCT CASE typed WHEN 1 THEN reporter END) AS typed, MAX(at) AS last_at FROM kills WHERE at > ? GROUP BY handle ORDER BY reports DESC, typed DESC LIMIT 2000`).bind(now - RECORD_MS).all()
+    COUNT(DISTINCT CASE typed WHEN 1 THEN reporter END) AS typed, MAX(at) AS last_at FROM kills WHERE shard = ? AND at > ? GROUP BY handle ORDER BY reports DESC, typed DESC LIMIT 2000`).bind(shard, now - RECORD_MS).all()
   return {
     areas: areas.results.map(area).filter((a) => a.gone < GONE),
     offenders: kills.results.map((r): Offender => ({ handle: String(r.name), reports: Number(r.reports), typed: Number(r.typed), lastAt: Number(r.last_at) })),
+    ...(shard ? { separate: true as const } : {}),
   }
 }
 
 /** Counts a name against its player. The log's word replaces a typed one from the same day. */
-const blame = (db: Database, killer: string, reporter: string, area: string, typed: boolean, now: number) =>
-  db.prepare(`INSERT INTO kills (handle, reporter, day, area, at, typed) VALUES (?, ?, ?, ?, ?, ?)
+const blame = (db: Database, killer: string, reporter: string, area: string, typed: boolean, shard: string, now: number) =>
+  db.prepare(`INSERT INTO kills (handle, reporter, day, area, at, typed, shard) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT DO UPDATE SET handle = excluded.handle, typed = 0, area = excluded.area, at = excluded.at WHERE excluded.typed < typed`)
-    .bind(killer, reporter, Math.floor(now / DAY), area, now, typed ? 1 : 0)
+    .bind(killer, reporter, Math.floor(now / DAY), area, now, typed ? 1 : 0, shard)
 
-async function addReport(db: Database, reporter: string, report: Report, now: number) {
-  const recent = (await db.prepare('SELECT * FROM areas WHERE reporter = ? AND at > ?').bind(reporter, now - 3600_000).all()).results.map(area)
-  if (recent.some((r) => r.id === report.id || repeats(report, r, now))) return true
+async function addReport(db: Database, reporter: string, report: Report, shard: string, now: number) {
+  const recent = (await db.prepare('SELECT * FROM areas WHERE reporter = ? AND at > ?').bind(reporter, now - 3600_000).all()).results.map((r) => ({ ...area(r), shard: r.shard }))
+  if (recent.some((r) => r.id === report.id || (r.shard === shard && repeats(report, r, now)))) return true
   if (recent.length >= PER_HOUR) return false
   const { id, kind, system, body, km, killer, typed = false } = report
   await db.batch([
     db.prepare('DELETE FROM quiet WHERE area IN (SELECT id FROM areas WHERE last_at <= ?)').bind(now - LIFE_MS),
     db.prepare('DELETE FROM areas WHERE last_at <= ?').bind(now - LIFE_MS),
     db.prepare('DELETE FROM kills WHERE at <= ?').bind(now - RECORD_MS),
-    db.prepare('INSERT OR IGNORE INTO areas (id, reporter, kind, system, body, x, y, z, killer, typed, at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, reporter, kind, system, body, ...km, killer ?? null, typed ? 1 : 0, now, now),
-    ...(killer ? [blame(db, killer, reporter, id, typed, now)] : []),
+    db.prepare('INSERT OR IGNORE INTO areas (id, reporter, kind, system, body, x, y, z, killer, typed, at, last_at, shard) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, reporter, kind, system, body, ...km, killer ?? null, typed ? 1 : 0, now, now, shard),
+    ...(killer ? [blame(db, killer, reporter, id, typed, shard, now)] : []),
   ])
   return true
 }
 
 /** Adds or corrects the attacker's name on the player's own recent report. A name from the game log stands. */
 async function addName(db: Database, reporter: string, id: string, killer: string, now: number) {
-  const own = await db.prepare('SELECT id FROM areas WHERE id = ? AND reporter = ? AND at > ? AND (killer IS NULL OR typed = 1)').bind(id, reporter, now - NAME_MS).all()
+  const own = await db.prepare('SELECT id, shard FROM areas WHERE id = ? AND reporter = ? AND at > ? AND (killer IS NULL OR typed = 1)').bind(id, reporter, now - NAME_MS).all()
   if (!own.results.length) return false
   await db.batch([
     db.prepare('DELETE FROM kills WHERE area = ? AND reporter = ? AND typed = 1').bind(id, reporter),
     db.prepare('UPDATE areas SET killer = ?, typed = 1 WHERE id = ?').bind(killer, id),
-    blame(db, killer, reporter, id, true, now),
+    blame(db, killer, reporter, id, true, String(own.results[0].shard), now),
   ])
   return true
 }
@@ -103,7 +111,12 @@ export async function handle(request: Request, db: Database, now = Date.now(), r
   if (/^\/v1\/places(\/|$)/.test(pathname)) return handlePlaces(request, pathname, db, now, reviewKey)
   if (/^\/v1\/maps(\/|$)/.test(pathname)) return handleMaps(request, pathname, db, now, reviewKey)
   if (/^\/v1\/approaches(\/|$)/.test(pathname)) return handleApproaches(request, url, db, now, reviewKey)
-  if (request.method === 'GET' && pathname === '/v1/areas') return reply(200, await snapshot(db, now))
+  if (/^\/v1\/missions(\/|$)/.test(pathname)) return handleMissions(request, url, db, now)
+  const known = (v: unknown) => isShard(v) || v === 'none'
+  if (request.method === 'GET' && pathname === '/v1/areas') {
+    const asked = url.searchParams.get('shard') ?? undefined
+    return asked === undefined || known(asked) ? reply(200, await snapshot(db, now, asked)) : reply(400, { error: 'Bad shard' })
+  }
   if (request.method !== 'POST') return reply(404, { error: 'Not found' })
 
   const text = await request.text()
@@ -113,11 +126,15 @@ export async function handle(request: Request, db: Database, now = Date.now(), r
   // A random number made by the app, never the player's name.
   const reporter = body?.reporter
   if (!isId(reporter)) return reply(400, { error: 'Bad reporter' })
+  const shard = body.shard === undefined ? '' : String(body.shard)
+  if (shard && !known(shard)) return reply(400, { error: 'Bad shard' })
 
   if (pathname === '/v1/reports') {
     const report = readReport(body.report)
     if (!report) return reply(400, { error: 'Bad report' })
-    if (!(await addReport(db, reporter, report, now))) return reply(429, { error: 'Too many reports' })
+    // The player left their shard while this was on its way. The app keeps it.
+    if (shard === 'none') return reply(409, { error: 'No shard' })
+    if (!(await addReport(db, reporter, report, shard, now))) return reply(429, { error: 'Too many reports' })
   } else if (pathname === '/v1/answers') {
     const { ids, present } = body
     if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every(isId) || typeof present !== 'boolean') return reply(400, { error: 'Bad answer' })
@@ -129,5 +146,5 @@ export async function handle(request: Request, db: Database, now = Date.now(), r
     if (!isId(body.id)) return reply(400, { error: 'Bad id' })
     await undo(db, reporter, body.id, now)
   } else return reply(404, { error: 'Not found' })
-  return reply(200, await snapshot(db, now))
+  return reply(200, await snapshot(db, now, shard))
 }

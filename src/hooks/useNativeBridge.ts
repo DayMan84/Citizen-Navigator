@@ -1,3 +1,4 @@
+import { toggleSign } from '@/store/passengerStore'
 import { useEffect } from 'react'
 import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
@@ -7,7 +8,7 @@ import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
-import { answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
+import { joined, answer, onDeath, onSeen, reportHere, say, useDanger } from '@/store/dangerStore'
 import { useGuide } from '@/store/guideStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
@@ -83,6 +84,7 @@ export function useNativeBridge() {
           useGuide.setState({ build: event.build })
           return useOreFinds.setState({ patch: event.patch })
         }
+        if (event.type === 'shard') return joined(event.shard)
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)
@@ -155,6 +157,7 @@ export function useNativeBridge() {
         else if (command === 'report-griefing') void reportHere('griefing')
         else if (command === 'cave-crumb') crumbKey('drop')
         else if (command === 'cave-back') crumbKey('back')
+        else if (command === 'seatbelt-sign') toggleSign()
         else if (command === 'area-active') {
           if (!(offerShows() && answerOffer(true))) void answer(true)
         }

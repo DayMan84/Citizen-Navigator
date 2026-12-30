@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { PanelTrim } from '@/components/PanelTrim'
 import { ZoneIcons, useZone } from '@/components/ZoneMarks'
 import { FlightCard, type CardData } from '@/components/GameCard'
 import { fit, twoLines, useInfoCells } from '@/components/InfoStrip'
 import { useDangerAlert } from '@/components/DangerAlert'
+import { cabinCell, useAboard } from '@/components/Passengers'
 import { useHub } from '@/hooks/useFold'
 import { LAYOUTS, LAYOUT_NAMES, PIECES, PIECE_NAMES, boxOf, columnsFor, dragPiece, fitLayout, type Layout, type LayoutId, type Piece, type PieceGrip, type PieceId } from '@/nav/dash'
 import { themedPath, type Theme } from '@/nav/themes'
 import { useApproaches } from '@/store/approachStore'
 import { ScopeButton } from '@/components/CardPlacer'
 import { saveLayout, screenShape, shownPieces, useDress } from '@/store/cockpitStore'
+import { usePassengers } from '@/store/passengerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 
 type Cell = { key: string; label: string; value: string; unit?: string; colour?: string }
@@ -18,16 +20,18 @@ type Cell = { key: string; label: string; value: string; unit?: string; colour?:
 const UNIT = 1000
 
 /** A few readouts on a panel of any shape. They line up in whichever rows and columns leave the text largest. */
-export function DashPanel({ cells, piece, theme, fill }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number }) {
+export function DashPanel({ cells, piece, theme, fill, icons }: { cells: Cell[]; piece: Piece; theme: Theme; fill: number; /** Drawn on the right, in a box 72 by 40, and the readouts make room for it. */ icons?: ReactNode }) {
   const W = piece.width * UNIT, H = piece.height * UNIT
   const cut = Math.min(12, H * 0.2)
-  const columns = columnsFor(cells.length, W, H)
+  const aside = icons ? Math.min(W * 0.26, H * 1.1) : 0
+  const columns = columnsFor(cells.length, W - aside, H)
   const rows = Math.ceil(cells.length / columns)
-  const w = W / columns, h = H / rows
+  const w = (W - aside) / columns, h = H / rows
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="dash-panel" aria-hidden>
       <path d={themedPath(theme.shape, { x: 0, y: 0, width: W, height: H, cut })} fill={theme.plate} fillOpacity={fill} stroke={theme.edge} strokeOpacity={0.6} strokeWidth={1.3} />
       <PanelTrim theme={theme} width={W} height={H} cut={cut} />
+      {icons && <svg className="dash-zone" x={W - aside - 4} y={H * 0.06} width={aside} height={aside / 1.8} viewBox="-70 -20 72 40">{icons}</svg>}
       {cells.map((c, i) => {
         const x = (i % columns) * w, y = Math.floor(i / columns) * h
         const pad = Math.min(14, w * 0.09)
@@ -75,8 +79,10 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
   const settled = useHub((s) => s.folded)
   const compact = useOverlayStore((s) => s.compactAtHubs)
   const danger = useDangerAlert()
+  const aboard = useAboard()
+  const sign = usePassengers((s) => s.sign)
   const landing = useApproaches((s) => Boolean(s.guidance?.near && s.guidance.phase !== 'landed'))
-  const mapAway = settled && compact && !placing && !danger && !landing
+  const mapAway = settled && compact && !placing && !danger && !landing && !aboard
 
   const layout = draft ?? fitLayout(saved, aspect)
   const pieces = shownPieces(layout).filter((id) => id !== 'ship' || info.length > 0)
@@ -90,12 +96,13 @@ export function DashCard({ card, hotkey, placing }: { card: CardData; hotkey: st
     return { key: `row-${i}`, label: r.title, value: (goal && card.about ? '≈ ' : '') + r.value, unit: r.unit, colour: r.colour ?? (goal ? '#2ff3f0' : undefined) }
   })
   const cells: Record<Exclude<PieceId, 'map'>, Cell[]> = { main1: rows.slice(0, 2), main2: rows.slice(2), ship: info.map((c) => ({ key: c.id, label: c.label, value: c.value, colour: c.colour })) }
+  // Without the map, which has them in its corner, the passengers join whatever is shown.
+  if (aboard && !layout.map.on) (layout.ship.on && info.length ? cells.ship : layout.main2.on ? cells.main2 : cells.main1).push(cabinCell(aboard, sign))
   return (
     <div className={`dash ${motion ? '' : 'still'}`} role="status" aria-label="Flight card">
       {pieces.map((id) => (
         <div key={`${ship?.key}-${id}`} className={`dash-piece ${id === 'map' && mapAway ? 'away' : ''}`} style={lies(layout[id])}>
-          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} />}
-          {id === 'main2' && (mapAway || !layout.map.on) && <svg className="dash-zone" viewBox="-60 -20 64 40" aria-hidden><ZoneIcons zone={zone} /></svg>}
+          {id === 'map' ? <FlightCard card={card} hotkey={hotkey} placing={placing} piece /> : <DashPanel cells={cells[id]} piece={layout[id]} theme={theme} fill={fill} icons={id === 'main2' && (mapAway || !layout.map.on) && (zone.law || zone.armistice !== undefined) ? <ZoneIcons zone={zone} /> : undefined} />}
         </div>
       ))}
       {placing && <DashPlacer key={ship?.key} layout={layout} lies={lies} aspect={aspect} onDraft={setDraft} />}

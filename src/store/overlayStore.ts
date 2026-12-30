@@ -112,6 +112,12 @@ export type OverlayDisplay = {
   /** Shade the ore finds of other players too. */
   sharedOres: boolean
   ore: string
+  /** Virtual passengers to fly between ports. Everything about them stays on this computer. */
+  passengers: boolean
+  /** The sound of the seatbelt sign. */
+  passengerSound: boolean
+  /** Shade the map by where passengers are waiting and which way they fly. */
+  showTraffic: boolean
   showNavHud: boolean
   /** Where the destination / fix readout sits when enabled. */
   navHudPlacement: NavHudPlacement
@@ -200,6 +206,9 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   shareOres: true,
   sharedOres: true,
   ore: '',
+  passengers: false,
+  passengerSound: true,
+  showTraffic: true,
   showNavHud: true,
   navHudPlacement: 'bottom',
   hudCorner: 'tl',

@@ -20,6 +20,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
 - **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
+- **Gives you passengers to fly:** virtual [passenger flights](#passenger-flights) with moods, scores and pilot ranks.
 - **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
@@ -259,7 +260,9 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 **What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
 
-**Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
+**Reports are shared with players on your shard.** Confirm your shard under **Filters → PvP and griefing** first. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from.
+
+Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
 The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last** to take that report back.
 
@@ -279,6 +282,19 @@ Patches show where people have looked as much as where the ore is, so a world wi
 **On Nyx I**, the app can't place other players' finds yet, because it doesn't know how that planet turns. It collects them and shows how many there are.
 
 **The finds you log are shared with everyone who uses the app.** They hold the ore, the place, the time and the game version, but not your name. Turn off **Share the finds I log** to keep new ones on your computer. **Undo last** and **Clear** also take shared finds back. Finds you logged before sharing existed are never sent.
+
+## Missions
+
+Ask other players on your shard for escort pilots and gunners, or fly for someone who asked. Open **Missions** and confirm your shard.
+
+1. **Ask:** say how many escort pilots and gunners you need, for how long, and the expected pay for each player in aUEC. A mission can stay up for a week at most.
+2. **Accept:** choose a place in a mission. The app asks whether you want to share your in-game handle. Type it to share it, or accept without one.
+3. **Start:** the mission giver starts it, also before every place is taken. Only now can they see the handles that were shared, to send invites in the game. The others see your handle only if you allowed that too.
+4. **Close:** the handles are deleted. Everyone who flew is asked whether they were paid, and to rate the mission giver.
+
+Nobody else sees your rating. The app shows it to you when the same player asks for help again. If nobody shares a handle, the mission works the same, and you find each other in the game.
+
+Pay is in-game money only, and you pay it in the game. RSI's terms forbid in-game work for real money. The app can't check who a player is or that anyone pays.
 
 ## Group operations
 
@@ -365,6 +381,34 @@ The journal records where you have been. The **Field guide** tab is for what you
 - **Backup** saves one file with all entries and photos. Restoring adds to your guide and keeps the newer version of an entry that is in both.
 
 The field guide stays on your computer and is never sent. It has been tried with made-up entries, not in the game yet.
+
+### Passenger flights
+
+Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
+
+1. Switch on **Passenger mode** under **Settings → Navigation**.
+2. Land at a city, station, rest stop or outpost, and press the **passenger flights** button on the map. The list shows destinations, passengers, boarding time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+3. **Accept** a flight and stay on the ground until everyone is aboard.
+4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Stay on the ground until they have left.
+
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
+
+Every flight starts with a score of 100:
+
+| What happens | Cost |
+| --- | --- |
+| Taking off without the seatbelt sign | 10 |
+| Landing without the seatbelt sign | 10 |
+| More than 4 g for over 5 seconds without the sign | 5 each time |
+| Life support off in flight | about 12 a minute |
+
+The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. You lose one rank, and get a letter from corporate, if:
+
+- the score falls below 10,
+- life support stays off for five minutes, which no passenger survives, or
+- you die and lose the ship in flight.
+
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
 
 ### Flight recording and replay
 
@@ -516,6 +560,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+N` | Cancel the report or ore find you just made |
 | `Ctrl+Alt+B` | Drop a breadcrumb in your cave map |
 | `Ctrl+Alt+V` | Go back one breadcrumb |
+| `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
 
 Change them under **Settings → Hotkeys**.
 
@@ -650,11 +695,11 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 | --- | --- |
 | The clipboard, after `/showlocation` | Your coordinates |
 | Star Citizen's own game telemetry, on your computer only | Flight readings and place names |
-| The game's log file, `Game.log` | Place names, your quantum route, and who killed you |
+| The game's log file, `Game.log` | Place names, your quantum route, your shard, and who killed you |
 
 `Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
-Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 
@@ -674,7 +719,7 @@ Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issue
 
 ## Credits
 
-Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ship and quantum drive data from the [Star Citizen Wiki API](https://api.star-citizen.wiki). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ship and quantum drive data from the [Star Citizen Wiki API](https://api.star-citizen.wiki). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Cabin sounds from Freesound, both CC0: [A320 tri-tone chime](https://freesound.org/people/Blizzard_An225/sounds/785375/) by Blizzard_An225 and [chime](https://freesound.org/people/Shamrock132/sounds/245851/) by Shamrock132. Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
 
 The emblems on the flight card are our own drawings, not official logos.
 

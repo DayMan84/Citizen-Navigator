@@ -1,7 +1,8 @@
 import { connect } from 'node:http2'
 
 // Read-only subset of cig-oss/starcitizen-sdk sc-5.0.4, sc.game.telemetry.v1.
-// Decode only navigation fields. Never forward player identity, balances or contracts.
+// Decode only navigation fields. Player identity is never read. The credit balance and the tracked contract are shown
+// on this computer only, so they stay out of Frame, which is what recordings, saved flights and the journal are made of.
 export class Message {
   fields = new Map<number, (number | Buffer)[]>()
   constructor(data: Buffer = Buffer.alloc(0)) {
@@ -55,6 +56,11 @@ export class Message {
 /** The game reports a missing altitude as the largest float instead of leaving it out. */
 function reading(n?: number) { return n != null && Math.abs(n) < 1e30 ? n : undefined }
 
+/** Force feedback for pitch, roll and yaw, or sideways, forward and up. Each from 0 to 1, without a direction. */
+function axes(m?: Message) {
+  return [1, 2, 3].map((id) => { const a = m?.sub(id); return { resistance: a?.num(1) ?? 0, damping: a?.num(2) ?? 0 } })
+}
+
 function place(m: Message) { return { id: m.str(1), name: m.str(2) } }
 
 export function decodeFrame(bytes: Buffer) {
@@ -62,6 +68,7 @@ export function decodeFrame(bytes: Buffer) {
   const header = frame.sub(1)
   if (!header) throw Error('Missing telemetry header')
   const actorFrame = frame.sub(6)
+  const force = frame.sub(7)
   const actor = actorFrame?.sub(2)
   const air = actorFrame?.sub(3)
   // Health, heart rate and intoxication stay in the game.
@@ -83,6 +90,8 @@ export function decodeFrame(bytes: Buffer) {
     sequence: header.num(1), gameAt: header.optional(2), at: Date.now(),
     died: frame.sub(5)?.all(1).some(e => e.num(1) === 2) ?? false,
     reset: frame.sub(5)?.all(1).some(e => [1, 2, 5].includes(e.num(1))) ?? false,
+    /** Back on their feet after dying. */
+    revived: frame.sub(5)?.all(1).some(e => [1, 5].includes(e.num(1))) ?? false,
     actor: !!actor, locomotion: actor?.num(1), locations: location?.all(1).map(place) ?? [],
     armistice: !!location?.num(3),
     /** Whose law applies here. Left out where nobody's does. */
@@ -93,10 +102,14 @@ export function decodeFrame(bytes: Buffer) {
     /** Set while controlling a vehicle: 1 ship, 2 ground, 3 gravlev, 4 boat, 0 unclassified. */
     vehicle: ship?.num(4), hull: ship?.optional(11),
     shields: ship?.sub(10)?.num(1), master: ship?.sub(12)?.num(1),
+    /** Left out while the game says nothing about the ship's power. */
+    lifeSupport: ship?.sub(9) && !!ship.sub(9)!.num(5),
     /** False while changing master mode. */
     modeReady: ship?.sub(12) && !!ship.sub(12)!.num(2),
     /** Thrusters on the warning panel: 1 fine, 2 off, 3 and 4 minor fault, 5 and 6 major fault. */
     thrusterLamp: ship?.sub(7)?.num(3),
+    /** For testing only. The SDK says "Not filled yet", so it is normally left out. */
+    feedback: force && { angular: axes(force.sub(2)), linear: axes(force.sub(3)) },
     // Absolute zero is how the game says there is no atmosphere to measure.
     air: air && {
       temperature: air.num(1) > -273 ? air.num(1) : undefined, radiation: air.num(2),
@@ -117,13 +130,30 @@ export function decodeFrame(bytes: Buffer) {
   }
 }
 export type Frame = ReturnType<typeof decodeFrame>
-export type Feed = { status: string; frame?: Frame; active: boolean; /** A passphrase is stored on this computer. */ saved?: boolean }
+
+export type Contract = { title: string; objective: string }
+/** What only this player may see. It is kept apart from Frame so nothing can save or send it by accident. */
+export type Wallet = { uec?: number; contract?: Contract }
+/** Reads the balance and tracked contract. The game describes a contract once, so the last description is kept. */
+export class WalletReader {
+  private contract?: Contract
+  read(bytes: Buffer): Wallet {
+    const actor = new Message(bytes).sub(6)?.sub(2)
+    if (!actor) return {}
+    const tracked = actor.sub(7), details = tracked?.sub(2)
+    if (!tracked) this.contract = undefined
+    else if (details) this.contract = { title: details.str(2), objective: details.sub(4)?.str(1) ?? '' }
+    const uec = actor.num(4)
+    return { uec: Number.isSafeInteger(uec) ? uec : undefined, contract: this.contract }
+  }
+}
+export type Feed = { wallet?: Wallet; status: string; frame?: Frame; active: boolean; /** A passphrase is stored on this computer. */ saved?: boolean }
 
 // gRPC DATA chunks can split a record or carry several records.
 /** Sees each frame as the game sent it. */
 export type Tap = (bytes: Buffer, frame: Frame) => void
 
-export function records(emit: (frame: Frame) => void, tap?: Tap) {
+export function records(emit: (frame: Frame, bytes: Buffer) => void, tap?: Tap) {
   let pending = Buffer.alloc(0)
   return (chunk: Buffer) => {
     pending = Buffer.concat([pending, chunk])
@@ -133,7 +163,7 @@ export function records(emit: (frame: Frame) => void, tap?: Tap) {
       if (pending.length < size + 5) break
       const bytes = pending.subarray(5, size + 5)
       const frame = decodeFrame(bytes)
-      emit(frame)
+      emit(frame, bytes)
       // Recording must never cost the live connection.
       try { tap?.(bytes, frame) } catch (err) { console.error('Telemetry tap failed', err) }
       pending = pending.subarray(size + 5)
@@ -173,9 +203,10 @@ export function stream(key: string, send: (feed: Feed) => void, port = 2942, tap
       else if (code === '12') finish('Incompatible game SDK', true)
       else if (headers['grpc-status'] != null && code !== '0') finish('gRPC ' + code)
     }
-    const read = records(frame => {
+    const wallet = new WalletReader()
+    const read = records((frame, bytes) => {
       delay = 1000
-      if (!done) send({ status: 'Live', active: true, frame })
+      if (!done) send({ status: 'Live', active: true, frame, wallet: wallet.read(bytes) })
     }, tap)
     req.on('response', status).on('trailers', status)
     req.on('data', (b: Buffer) => {

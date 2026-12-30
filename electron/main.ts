@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { CARD_MIN, cardRect, dashRect, forShip, withSpot, type Area, type CardSettings, type Shape, type Strip, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
+import { cardRect, dashRect, forShip, withSpot, type Area, type CardSettings, type Shape, type Strip, frameOf, ringWindow, dragCard, placeOf, sizingWidth, type Grip, type Frame } from './services/cardPlacement'
 import { ClipboardWatcher } from './services/clipboardWatcher'
 import { GameLogWatcher } from './services/gameLogWatcher'
 import { RELEASES_PAGE, Updater } from './services/updater'
@@ -370,6 +370,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // The seatbelt sign is switched with a hotkey, which does not count as a click on the page.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
 
@@ -429,7 +431,8 @@ function setInteractive(next: boolean) {
   interactive = next
   placing = false
   cardDragStart = null
-  if (changed) win.setMinimumSize(next ? MIN_WIDTH : CARD_MIN.width, next ? MIN_HEIGHT : CARD_MIN.height)
+  // A single piece can be lower than the card may be. Cards are kept large enough where they are placed.
+  if (changed) win.setMinimumSize(next ? MIN_WIDTH : 1, next ? MIN_HEIGHT : 1)
   win.setIgnoreMouseEvents(!interactive, { forward: true })
   if (changed && !next) {
     const target = cardBounds(mapWindow!.bounds, settings.gameCard)
@@ -514,6 +517,7 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.areaQuiet, () => sendCommand('area-quiet'))
   bind(settings.hotkeys.caveCrumb, () => sendCommand('cave-crumb'))
   bind(settings.hotkeys.caveBack, () => sendCommand('cave-back'))
+  bind(settings.hotkeys.seatbeltSign, () => sendCommand('seatbelt-sign'))
 
   if (failed.length) {
     win?.webContents.send('nav:hint', {

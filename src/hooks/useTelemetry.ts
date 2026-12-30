@@ -7,7 +7,9 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
+import { recordFeedback } from '@/nav/feedbackTest'
 import { logFrame } from '@/store/flightLog'
+import { passengerFrame } from '@/store/passengerStore'
 import { learnFrame, stopLearning } from '@/store/shipStore'
 import { useNavStore, type PlayerFix } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -81,7 +83,7 @@ export function useTelemetryBridge() {
         tracker.reset(now)
         if (player?.label === 'QUANTUM' || player?.label === 'APPROXIMATE') clearPosition()
         else if (player && (player.source === 'telemetry' || player.at <= ui.frame.at)) freezePosition()
-        useTelemetry.setState({status:'Stale telemetry',frame:undefined,way:undefined,confidence:'LOST',
+        useTelemetry.setState({status:'Stale telemetry',frame:undefined,wallet:undefined,way:undefined,confidence:'LOST',
           course:undefined,drift:undefined,progress:undefined,range:undefined,correction:undefined})
       }
       if (player?.label === 'LAST KNOWN' && now-player.at > FIX_LIFE_S*1000) clearPosition()
@@ -99,7 +101,7 @@ export function useTelemetryBridge() {
         focus = synced = ''
         sample = fullRange = undefined
         lastSequence = -1
-        useTelemetry.setState({ ...feed, frame: undefined, way: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
+        useTelemetry.setState({ ...feed, frame: undefined, wallet: undefined, way: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
         return
       }
       // Repeated SDK sequences contain no new motion, even if receipt time changes.
@@ -136,6 +138,8 @@ export function useTelemetryBridge() {
       else if (useLab.getState().recording) stopRecording()
       const result = tracker.update(f, player, target)
       learnFrame(f)
+      recordFeedback(f)
+      passengerFrame(f, mapped ? sys.systemId : null, useNavStore.getState().player)
       if (mapped) logFrame(sys.systemId, f, result, player)
       const overlay = useOverlayStore.getState()
       if (mapped && overlay.followPlayer) {

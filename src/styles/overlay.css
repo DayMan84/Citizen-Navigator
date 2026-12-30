@@ -221,7 +221,6 @@ body,
 .dash-piece { position: absolute; }
 .dash-piece > .dash-panel { position: absolute; inset: 0; }
 .dash-panel { width: 100%; height: 100%; }
-.dash-zone { position: absolute; right: 2%; top: 4%; height: 34%; }
 .dash:not(.still) .dash-piece { animation: card-open 520ms cubic-bezier(.2,.75,.25,1); transition: opacity 400ms ease; }
 .dash-piece.away { opacity: 0; }
 .dash-placer { position: absolute; inset: 0; pointer-events: auto; user-select: none; background: rgba(0, 8, 16, 0.25); }

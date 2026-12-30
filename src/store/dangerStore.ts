@@ -4,6 +4,7 @@ import { HOLD_MS, dropHold, hold, isHeld } from '@/store/holdStore'
 import { measuredBetween, type From } from '@/store/measuredStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
+import { onShard, useShard } from '@/store/shardStore'
 import { useSystemStore } from '@/store/systemStore'
 import { ADDRESS } from '../../server/address'
 import { AGREE, NAME_MS, RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Offender, type Report, type Snapshot, type Spot } from '../../server/rules'
@@ -32,7 +33,7 @@ const UNPLACED_MS = 10 * 60_000
  * A report kept on this computer. `sent` is false while it still has to reach the service. `from` is how its place
  * was measured. Reports made with 0.3.0 don't have it, and may be from telemetry.
  */
-type Own = Area & { sent?: boolean; from?: From }
+type Own = Area & { sent?: boolean; from?: From; /** Code of the shard it was made on, once confirmed. */ shard?: string; /** The shard the log named then, while the player had not confirmed one. */ on?: string }
 type Kill = { id: string; handle: string; at: number; typed?: true }
 type Saved = { reporter: string; own: Own[]; kills: Kill[] }
 export type Alert = { ids: string[]; at: number; until: number; level: 'red' | 'yellow'; title: string; detail: string; who?: string; /** Inside the area, where the player can see for themselves. */ ask: boolean }
@@ -68,6 +69,7 @@ const day = (at: number) => Math.floor(at / 86_400_000)
 
 /** Local and shared reports as one list. */
 function combine({ own, kills, shared }: Pick<State, 'own' | 'kills' | 'shared'>, now: number) {
+  const { code } = useShard.getState()
   const seen = new Set(shared?.areas.map((a) => a.id))
   const counts = new Map<string, Offender>((shared?.offenders ?? []).map((o) => [o.handle.toLowerCase(), o]))
   const mine = new Map<string, Offender & { days: Set<number> }>()
@@ -85,7 +87,7 @@ function combine({ own, kills, shared }: Pick<State, 'own' | 'kills' | 'shared'>
     counts.set(key, { handle: o?.handle ?? handle, reports: Math.max(o?.reports ?? 0, reports), typed: Math.max(o?.typed ?? 0, typed), lastAt: Math.max(o?.lastAt ?? 0, lastAt) })
   }
   return {
-    areas: [...(shared?.areas ?? []), ...own.filter((a) => !seen.has(a.id))].filter((a) => isLive(a, now)),
+    areas: [...(shared?.areas ?? []), ...own.filter((a) => !seen.has(a.id) && !(code && a.shard && a.shard !== code))].filter((a) => isLive(a, now)),
     offenders: [...counts.values()].sort((a, b) => b.reports - a.reports || b.typed - a.typed || b.lastAt - a.lastAt),
   }
 }
@@ -119,12 +121,16 @@ export function say(text: string, good = false, ms = NOTE_MS) {
 const sharing = () => Boolean(SERVICE) && useOverlayStore.getState().shareReports
 
 async function call(path: string, body?: object): Promise<Snapshot> {
-  const res = await fetch(SERVICE + path, {
-    ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, reporter: useDanger.getState().reporter }) } : {}),
+  const shard = useShard.getState().code ?? 'none'
+  const res = await fetch(SERVICE + path + (body ? '' : `?shard=${shard}`), {
+    ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, shard, reporter: useDanger.getState().reporter }) } : {}),
     signal: AbortSignal.timeout(10_000),
   })
   if (!res.ok) throw Object.assign(new Error(`Report service answered ${res.status}`), { status: res.status })
   const v = (await res.json()) as Snapshot
+  // An older service leaves this out and sends everything, like it always did.
+  useShard.setState({ separate: v.separate === true })
+  if ((useShard.getState().code ?? 'none') !== shard) throw new Error('The player changed shards meanwhile')
   return {
     areas: v.areas.filter((a) => readReport(a) && [a.at, a.lastAt, a.gone].every(Number.isFinite)),
     offenders: v.offenders.filter((o) => isHandle(o.handle) && Number.isFinite(o.reports) && Number.isFinite(o.typed)),
@@ -158,8 +164,12 @@ export async function sync() {
   if (!SERVICE) return
   try {
     let shared: Snapshot | undefined
-    if (sharing()) {
-      for (const { id } of useDanger.getState().own.filter((o) => o.sent === false && !isHeld(o.id))) {
+    const ready = (o: Own) => o.sent === false && !isHeld(o.id)
+    if (sharing() && useDanger.getState().own.some(ready)) {
+      // Asks first whether the service keeps shards apart. If so, only reports from the confirmed shard go out.
+      if (!useShard.getState().separate) shared = await call('/v1/areas')
+      const { separate, code } = useShard.getState()
+      for (const { id } of useDanger.getState().own.filter((o) => ready(o) && (!separate || (code && o.shard === code)))) {
         // It may have been taken back, named or sent while the one before it was on its way.
         const a = useDanger.getState().own.find((o) => o.id === id)
         if (!a || sending.has(id)) continue
@@ -187,13 +197,13 @@ const visits = new Map<string, { asked: boolean }>()
 
 function add(kind: Kind, where: Sample | Spot, from: From, now: number, killer?: string) {
   const report: Report = { id: crypto.randomUUID(), kind, ...('global' in where ? spotOf(where) : where), ...(killer ? { killer } : {}) }
-  const { own, kills } = useDanger.getState()
-  if (reported.some((r) => repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
+  const { own, kills } = useDanger.getState(), { code, seen } = useShard.getState()
+  if (reported.some((r) => r.shard === code && repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
   visits.set(report.id, { asked: true })
-  reported = [...reported.filter((r) => now - r.at < SPOT_MS * 10), { ...report, at: now }]
+  reported = [...reported.filter((r) => now - r.at < SPOT_MS * 10), { ...report, at: now, shard: code }]
   hold({ id: report.id, text: `${label(kind)} report${killer ? ` on ${killer}` : ''}`, until: now + HOLD_MS, shared: sharing(), cancel: () => void undoReport(report.id), done: () => void sync() }, now)
   update({
-    own: [...own, { ...report, at: now, lastAt: now, gone: 0, from, ...(sharing() ? { sent: false } : {}) }],
+    own: [...own, { ...report, at: now, lastAt: now, gone: 0, from, ...(code ? { shard: code } : seen ? { on: seen } : {}), ...(sharing() ? { sent: false } : {}) }],
     kills: killer ? [...kills, { id: report.id, handle: killer, at: now }] : kills,
   }, now)
   if (!killer) useDanger.setState({ naming: { id: report.id, kind, at: now } })
@@ -229,7 +239,7 @@ export async function nameAttacker(text: string, now = Date.now()) {
 export const skipName = () => useDanger.setState({ naming: null })
 
 /** This session's own reports, for undo and to spot repeats once the service holds them. */
-let reported: (Report & { at: number })[] = []
+let reported: (Report & { at: number; shard: string | null })[] = []
 
 /** Where the player was at `at`, from /showlocation. Null when there is none, or they had moved on from it. */
 function measuredAt(at: number, until = at + 500): Sample | null {
@@ -369,6 +379,11 @@ function warn(here: Sample, now: number) {
   useDanger.setState({ alert: still.length && now < alert.until ? { ...alert, ...describe(still, offenders, now), ids: still.map((n) => n.area.id) } : null })
 }
 
+/** The game log named the shard the player joined. */
+export function joined(shard: string | null) {
+  if (onShard(shard) && sharing() && useShard.getState().separate) say('New shard: confirm it on the map to see reports from players there', false, 12_000)
+}
+
 /** Follows the player, warns near reported areas and keeps the shared list fresh, until the returned function is called. */
 export function startDanger() {
   let checked = 0
@@ -395,6 +410,17 @@ export function startDanger() {
   const mute = useOverlayStore.subscribe((s, prev) => {
     if (prev.dangerAlerts && !s.dangerAlerts) useDanger.setState({ alert: null, sighting: null })
   })
+  const moved = useShard.subscribe(({ code, name }, prev) => {
+    if (code === prev.code) return
+    // What happened on another shard is not here.
+    visits.clear()
+    useDanger.setState({ alert: null })
+    // Made before the player confirmed the shard, in this session and as far as known on this same one.
+    const mine = (a: Own) => code && a.sent === false && !a.shard && (!a.on || a.on === name) && reported.some((r) => r.id === a.id)
+    reported = reported.map((r) => (useDanger.getState().own.some((a) => a.id === r.id && mine(a)) ? { ...r, shard: code } : r))
+    update({ shared: null, own: useDanger.getState().own.map((a) => (mine(a) ? { ...a, shard: code! } : a)) })
+    void sync()
+  })
   // Without new positions, warnings still have to end and old areas still have to go.
   const tick = setInterval(() => {
     const now = Date.now()
@@ -412,5 +438,5 @@ export function startDanger() {
     void sync()
   }, POLL_MS)
   void sync()
-  return () => { stop(); mute(); clearInterval(tick); clearInterval(poll) }
+  return () => { stop(); mute(); moved(); clearInterval(tick); clearInterval(poll) }
 }

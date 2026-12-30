@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
@@ -20,7 +21,7 @@ const run = (code, localStorage, fetch) => {
   new Function('module', 'exports', 'require', 'localStorage', 'fetch', code)(mod, mod.exports, createRequire(import.meta.url), localStorage, fetch)
   return mod.exports
 }
-const APP = `export * from './src/store/dangerStore'; export * from './src/store/holdStore'; export * from './src/nav/danger'; export * from './server/rules'
+const APP = `export * from './src/store/dangerStore'; export * from './src/store/holdStore'; export * from './src/store/shardStore'; export * from './src/nav/danger'; export * from './server/rules'
   export { patches } from './src/map/dangerZones'; export { toGlobe } from './src/nav/globeView'
   export { useNavStore } from './src/store/navStore'; export { useOverlayStore } from './src/store/overlayStore'
   export { loadSystemDump, getBody, getBodies, getAllPlaces } from './src/data/stanton'; export { localKmToGlobal, currentGlobalPosition } from './src/nav/frames'`
@@ -48,13 +49,15 @@ const quiet = () => new Promise((r) => setTimeout(r, 40))
 /** Every copy of the app in a test, so that settling also ends the time to cancel. */
 const copies = []
 const settle = () => { copies.forEach((m) => m.releaseAll()); return quiet() }
-async function player(remote) {
+const SHARD = 'pub_use1b_12345678_010', OTHER = 'pub_use1b_12345678_020'
+async function player(remote, shard = SHARD) {
   const store = new Map()
   const local = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }
   const load = () => run(remote ? connected : alone, local, async (url, init) => String(url).startsWith('/data')
     ? { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(root, 'public', String(url).split('?')[0]), 'utf8')) } : remote.fetch(url, init))
   const m = load()
   copies.push(m)
+  if (shard) await m.confirmShard(shard)
   await m.loadSystemDump('stanton')
   const stop = m.startDanger()
   let clock = Date.now() - 1000
@@ -448,4 +451,76 @@ test('the shading is 50 km across the ground from the attack, and no more, on ev
     assert(Math.max(...index) < position.length / 3)
   }
   p.stop()
+})
+
+test('reports, warnings and names stay on their shard, and nobody is told which one', async () => {
+  const s = service()
+  const [a, near, far] = await Promise.all([player(s), player(s), player(s, OTHER)])
+  a.onDeath('Some_Pilot', await a.stand('hurston', 0))
+  await settle(); await Promise.all([near.sync(), far.sync()])
+  assert.deepEqual([near.state().areas.length, near.state().offenders.length], [1, 1])
+  assert.deepEqual([far.state().areas, far.state().offenders], [[], []])
+  await far.stand('hurston', 10); far.onSeen('Some_Pilot', Date.now())
+  assert.deepEqual([far.state().alert, far.state().sighting], [null, null])
+  assert(!JSON.stringify(near.state().shared).includes(near.useShard.getState().code))
+  assert(!s.sent.some((b) => b.includes(SHARD)), 'the name itself is never sent')
+  await far.confirmShard(SHARD); await quiet()
+  assert.equal(far.state().areas.length, 1, 'there after the player moved')
+  await near.confirmShard(OTHER); await quiet()
+  assert.equal(near.state().areas.length, 0)
+  for (const p of [a, near, far]) p.stop()
+})
+test('a report waits until the player confirms the shard it was made on', async () => {
+  const s = service(), p = await player(s, null)
+  p.joined(SHARD)
+  await p.stand('hurston', 0); p.reportHere('pvp'); await settle()
+  assert.deepEqual([p.state().own.length, s.sent.length], [1, 0])
+  p.joined(OTHER)
+  await p.confirmShard(OTHER); await quiet()
+  assert.equal(s.sent.length, 0, 'it was not made here')
+  await p.confirmShard(SHARD); await quiet()
+  assert.deepEqual([p.state().own.length, p.state().shared.areas.length], [0, 1])
+  p.joined(OTHER)
+  assert.equal(p.useShard.getState().code, null, 'joining another shard ends it')
+  assert.equal(await p.confirmShard('shard 150'), false)
+  p.stop()
+})
+test('copies of the app from before shards only get each other’s reports', async () => {
+  const s = service(), p = await player(s), id = () => crypto.randomUUID()
+  const old = (path, body) => s.fetch(SERVICE + path, body && { method: 'POST', body: JSON.stringify({ reporter: id(), ...body }) }).then((r) => r.json())
+  await p.stand('hurston', 0); p.reportHere('pvp'); await settle()
+  assert.deepEqual((await old('/v1/areas')).areas, [])
+  const v = await old('/v1/reports', { report: { id: id(), kind: 'pvp', system: 'pyro', body: null, km: [1, 2, 3] } })
+  assert.deepEqual([v.areas.length, v.separate], [1, undefined])
+  await p.sync()
+  assert.equal(p.state().areas.length, 1, 'only the own one')
+  p.stop()
+})
+test('a database from before shards keeps its reports after the update', async () => {
+  const sql = new DatabaseSync(':memory:')
+  sql.exec(`CREATE TABLE areas (id TEXT PRIMARY KEY, reporter TEXT NOT NULL, kind TEXT NOT NULL, system TEXT NOT NULL, body TEXT, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, killer TEXT, typed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, last_at INTEGER NOT NULL);
+    CREATE TABLE kills (handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (handle, reporter, day));
+    INSERT INTO kills VALUES ('Some_Pilot', 'r', 1, 'a', 2, 0)`)
+  const sqlOf = (f) => fs.readFileSync(path.join(root, 'server', f), 'utf8')
+  sql.exec(sqlOf('add-shards.sql')); sql.exec(sqlOf('schema.sql'))
+  assert.deepEqual({ ...sql.prepare('SELECT handle, shard FROM kills').get() }, { handle: 'Some_Pilot', shard: '' })
+  const fresh = new DatabaseSync(':memory:'); fresh.exec(sqlOf('schema.sql'))
+  for (const t of ['areas', 'kills']) assert.deepEqual(sql.prepare(`SELECT name, "notnull", pk FROM pragma_table_info('${t}')`).all(), fresh.prepare(`SELECT name, "notnull", pk FROM pragma_table_info('${t}')`).all())
+})
+test('the shard is read from the game log, however long ago the player joined', async () => {
+  const { GameLogWatcher } = run(await bundle("export * from './electron/services/gameLogWatcher'"))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-')), file = path.join(dir, 'Game.log')
+  const join = (shard) => `<2026-12-28T22:34:58.834Z> [Notice] <Join PU> address[192.0.2.1] port[64369] shard[${shard}] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]\n`
+  const filler = '<2026-12-28T22:35:00.000Z> [Trace] nothing\n'.repeat(60_000)
+  fs.writeFileSync(file, join(OTHER) + join(SHARD) + filler)
+  const seen = [], w = new GameLogWatcher()
+  w.start(file, (e) => e.type === 'shard' && seen.push(e.shard))
+  try {
+    assert.deepEqual(seen, [SHARD])
+    fs.appendFileSync(file, join(OTHER))
+    for (let i = 0; i < 40 && seen.length < 2; i++) await quiet()
+    fs.writeFileSync(file, 'new game\n')
+    for (let i = 0; i < 40 && seen.length < 3; i++) await quiet()
+    assert.deepEqual(seen, [SHARD, OTHER, null])
+  } finally { w.stop(); fs.rmSync(dir, { recursive: true, force: true }) }
 })

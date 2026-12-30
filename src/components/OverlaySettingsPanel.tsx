@@ -217,6 +217,7 @@ const LABEL_SWATCHES = ['#ffffff', '#d7f1ff', '#5ec8ff', '#ffc86a', '#39ff9c']
 
 type HotkeyId =
   | 'toggleVisible'
+  | 'seatbeltSign'
   | 'toggleInteractive'
   | 'toggleChrome'
   | 'toggleBackground'
@@ -237,6 +238,7 @@ type HotkeyId =
 
 const HOTKEY_LABELS: Record<HotkeyId, string> = {
   toggleVisible: 'Hide / show overlay',
+  seatbeltSign: 'Seatbelt sign on / off',
   toggleAlwaysOnTop: 'Always on top (framed)',
   toggleInteractive: 'Game mode on / off',
   toggleChrome: 'Frame on / off',
@@ -262,6 +264,7 @@ const HOTKEY_GROUPS: [string, HotkeyId[]][] = [
   ['Ore finds', ['logOre', 'nextOre']],
   ['Navigation and mini map', ['toggleFollow', 'showLocation', 'miniZoomIn', 'miniZoomOut', 'miniZoomReset']],
   ['Caves and interiors', ['caveCrumb', 'caveBack']],
+  ['Passengers', ['seatbeltSign']],
   ['PvP and griefing', REPORT_KEYS],
 ]
 
@@ -929,6 +932,16 @@ export function OverlaySettingsPanel({ section, onSection }: {
     navigation: (
       <div className="set-columns">
         <div className="set-col">
+          <PanelSection title="Passenger flights" hint="Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.">
+            <Toggle label="Passenger mode" k="passengers" />
+            {s.passengers && <>
+              <Toggle label="Cabin sounds" k="passengerSound" />
+              <Toggle label="Traffic on the map" k="showTraffic" />
+              <KeyList ids={['seatbeltSign']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+            </>}
+            <p className="ovl-note">Passengers are made up by the app. Flights pay rank points, not UEC, and your record stays on this computer.</p>
+          </PanelSection>
+
           <PanelSection title="Send /showlocation" hint="Types /showlocation into the game's chat, once for each press.">
             <KeyList ids={['showLocation']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
             {window.scNav?.promptShowLocation && <button type="button" className="ovl-chip" onClick={() => void window.scNav.promptShowLocation()}>Send it now</button>}

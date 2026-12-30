@@ -19,6 +19,7 @@
     "data:starmap": "node scripts/fetch-starmap-space.mjs",
     "data:ores": "node scripts/build-ores.mjs",
     "data:ships": "node scripts/build-ships.mjs",
+    "data:cabins": "node scripts/build-cabins.mjs",
     "data:build": "node scripts/build-system-dumps.mjs",
     "data:nyx1": "node scripts/build-nyx1-places.mjs",
     "data:example": "node scripts/build-example-expedition.mjs",

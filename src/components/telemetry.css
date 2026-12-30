@@ -19,3 +19,11 @@
 .sc-compass { position:relative; display:flex; min-width:168px; overflow:hidden; border-bottom:1px solid #60b7c766; padding:0 0 4px }
 .sc-compass span { flex:1; text-align:center; font-size:10px }
 .sc-compass::after { content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); border:4px solid transparent; border-bottom-color:#a1f7ff }
+
+.sc-feedback { display:grid; gap:6px }
+.sc-feedback svg { display:block; width:100%; height:44px; background:#04161e }
+.sc-feedback path { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; stroke-linejoin:round }
+.sc-feedback .sc-feedback-grid { stroke:#95dcff33; stroke-width:1 }
+.sc-feedback-key { display:flex; flex-wrap:wrap; gap:12px; margin:0 }
+.sc-feedback-key i { display:inline-block; width:12px; height:2px; margin-right:5px; vertical-align:middle }
+.sc-feed ol { margin:4px 0; padding-left:18px }

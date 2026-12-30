@@ -82,6 +82,43 @@ npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FRO
 - An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
 - `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
 
+### Shards
+
+Reports and missions only go to players on the same shard. `src/store/shardStore.ts` holds the player's shard, and `scripts/test-danger.mjs` tests the separation.
+
+- **Source:** the player types the name or confirms the one in the `<Join PU>` line of `Game.log`, for each shard anew. The telemetry fields with the shard must not be used for this: section 5 of the SDK license keeps telemetry on the player's device, and a scrambled value is still made from it.
+- **Sent:** the first half of a SHA-256 of the name. It keeps the plain name out of the database, but names can be guessed, so treat the code as if it were the name. No answer of the service contains it.
+- **Older copies** (0.6.0 and before) send no shard. Their reports are stored with an empty one, and only they get them.
+- A new app that meets the old service works as before, without separation.
+
+Before the first deploy with shards, update the live database once, then create the new tables, then deploy. In `server/`:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --file add-shards.sql
+```
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql
+```
+
+Release the app after the service, not before.
+
+## Missions
+
+`server/missions.ts` answers `/v1/missions`, and `node scripts/test-missions.mjs` tests it. A mission is `open`, `active` or `closed`.
+
+- **Handles** are given out by `mine()` only while a mission is active, and only to those the player chose. Closing sets them to NULL, and leaving or calling off deletes the row.
+- **Ratings** go back only to the player who gave them, for open missions of the same giver. No average is made or sent.
+- The random number for missions is not the one for reports, so the two can't be linked.
+- The free text of a mission is not checked by anyone. To take one down:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM missions WHERE note LIKE '%...%'"
+```
+
+- The app looks once a minute while the tab is open or the player is in a mission. Everyone else causes no requests.
+- Rows older than a week are deleted the next time anyone uses missions.
+
 ## Shared ore finds
 
 The same service holds players' ore finds under `/v1/ores`, in `server/ores.ts` and its own tables. `node scripts/test-ore-sharing.mjs` tests it.
@@ -317,6 +354,7 @@ Use **Settings → Telemetry → Recordings & history → Flight recorder** to s
 - **Events:** ship, place, takeoff, landing, jump start and end, and gaps in the telemetry.
 - **Live:** `src/store/flightLog.ts` always writes the flight in progress to memory: a sample every quarter second low down or while speed or heading change, every second otherwise, and every ten seconds when parked or out of the ship. A flight ends on death or another reset, on a change of star system (`after` then names the flight before) or after five minutes of silence. `onFlightEnd` is called with it. Nothing is stored until `keepFlight()`, which writes to IndexedDB, database `sc-nav-flights` (`src/store/flightDb.ts`).
 - `labFlight()` in `src/nav/flightLab.ts` turns a Flight Lab recording into a saved flight. The recording itself stays as it was, because it keeps whole frames for testing the tracker.
+- **Force feedback** (`src/nav/feedbackTest.ts`) is recorded at full rate in its own test, because saved flights keep too few samples. The [SDK guide](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/) lists it as "Not filled yet". Its values have no sign. Don't show a pitch or roll from it unless a real flight proves that it works.
 - Raise `FLIGHT_VERSION` only for a change that older copies would read wrongly. New optional fields don't need it.
 
 Run **node --test scripts/test-saved-flights.mjs** for the tests.
@@ -387,6 +425,22 @@ Run **node --test scripts/test-caves.mjs** for the tests.
 - A backup (`src/nav/guideFile.ts`) is JSON line by line, because one string can't hold a guide with many pictures.
 
 Run **node --test scripts/test-field-guide.mjs** for the tests.
+
+### Passenger flights
+
+`src/nav/passengers.ts` has the rules of a flight, the ranks and the letters. `src/nav/passengerFlights.ts` makes up the flights from the map. `src/store/passengerStore.ts` runs them from telemetry and saves the career in `localStorage` under `sc-nav-passengers-v1`. `src/components/Passengers.tsx` shows them, and `src/map/passengerTraffic.tsx` draws the traffic glow.
+
+- **It never leaves the PC.** Scores, ranks and flights come from telemetry (section 5 of the SDK license). Nothing here may be sent, shared or put in an exported file. Passengers are virtual, and no UEC can be paid or taken.
+- **Balance and tracked contract** come as `wallet` beside the frame, never inside `Frame`. Recordings, the journal and saved flights are made from frames, so they can't contain them. Keep it that way.
+- **Boards** depend only on the port and the half hour, so the map and the list agree. The ship and the rank then set the number of passengers. A flight to the player's own destination is added if there is none. Places hidden by the fog stay off the list and the glow.
+- **Room** comes from `public/data/cabins.json` (`npm run data:cabins`): passenger seats, spare crew seats, and one person for each 4 SCU inside the hull. The seats of four troop carriers are written into the script by hand.
+- **Take-off and landing** follow the game's `landed`. A docked ship is never landed, so there the flight ends when the pilot leaves the seat at the destination while the ship stands still. A bounce within 20 seconds costs nothing.
+- **Life support** is a flag that the game leaves out when it is off. It only counts in flight, and only once it was seen on in that flight. If the pilot leaves the seat, the last reading stands.
+- **Death in flight** counts as losing the ship, because the game does not say whether the ship survived. The letter waits for the respawn event, or for 20 seconds alive.
+- **Our own guesses**, to adjust after flying them: rank thresholds and passenger limits (`RANKS`), points per flight, boarding times, the cost of missing life support, and 4 SCU for each passenger.
+- **Sounds:** both files in `src/sounds` are CC0 from Freesound, and the number in a name is the sound's number there. `785375` plays for the seatbelt sign and `245851` when everyone is aboard. If the first can't be played, the app makes its own chime. Only add sounds we may share, and credit them in the README.
+
+Run **node --test scripts/test-passengers.mjs** for the tests.
 
 ### Flight replay
 

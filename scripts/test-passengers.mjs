@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import test from 'node:test'
+
+const root = path.resolve(import.meta.dirname, '..')
+const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
+const names = ['nav/passengers', 'nav/passengerFlights', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const { outputFiles } = await build({
+  stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
+  define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
+  bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', jsx: 'automatic', alias: { '@': path.join(root, 'src') },
+})
+const saved = new Map()
+globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
+let system = 'stanton'
+globalThis.fetch = async () => ({ ok: true, json: async () => read(`systems/${system}.json`) })
+const titles = []
+globalThis.window = { localStorage, scNav: { showTitle: (t) => titles.push(t) } }
+const mod = { exports: {} }
+new Function('module', 'exports', 'require', outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url))
+const m = mod.exports
+await m.loadSystemDump('stanton')
+const { cabins } = read('cabins.json')
+
+const T = Date.parse('2026-12-30T12:00:00Z')
+const A = { id: 'a', name: 'Lorville', system: 'stanton' }, B = { id: 'b', name: 'Orison', system: 'stanton' }
+const offer = { id: 'x', from: A, to: B, passengers: 10, loadS: 35, unloadS: 21, points: 40, metres: 1e10 }
+/** Flies a scripted trip at ten frames a second. */
+function fly() {
+  const t = m.newTrip(offer, 'SHIP', 'Ship', T), all = []
+  const go = (seconds, moment) => {
+    const out = []
+    for (let i = 0; i < seconds * 10; i++) out.push(...m.step(t, { dt: 0.1, sign: false, piloting: true, landed: false, speed: 100, g: 1, air: true, present: true, atOrigin: false, atDestination: false, ...moment }))
+    all.push(...out)
+    return out
+  }
+  const down = { landed: true, speed: 0 }
+  return { t, go, all, kinds: () => all.map((h) => h.kind), board: () => go(36, { ...down, atOrigin: true }), land: (sign) => go(23, { ...down, sign, atDestination: true }) }
+}
+
+test('a flight with the sign on at both ends is perfect, and forgetting it costs 10 each time', () => {
+  for (const [up, dn, score] of [[true, true, 100], [false, true, 90], [true, false, 90], [false, false, 80]]) {
+    const f = fly()
+    f.board()
+    assert.equal(f.t.stage, 'ready')
+    f.go(60, { sign: up })
+    f.land(dn)
+    assert.equal(f.t.score, score)
+    assert.equal(f.all.at(-1).kind, 'over')
+    assert.equal(f.all.at(-1).failure, undefined)
+    assert.equal(m.earned(f.t), Math.round(offer.points * score / 100))
+  }
+})
+test('bouncing on the pad is one landing, and a later stop is another', () => {
+  const f = fly()
+  f.board()
+  f.go(60, {})
+  f.go(3, { landed: true, speed: 0 }); f.go(2, { speed: 3 }); f.go(1, { landed: true, speed: 0 })
+  assert.equal(f.t.score, 80)
+  f.go(40, { landed: true, speed: 0 })
+  f.go(60, {})
+  assert.equal(f.t.score, 70)
+})
+test('a ship that docks instead of landing arrives when its pilot leaves the seat', () => {
+  const f = fly()
+  f.board()
+  f.go(60, { sign: true }); f.go(5, { sign: true, speed: 0.1, atDestination: true })
+  assert.equal(f.t.stage, 'flying')
+  f.go(23, { sign: true, piloting: false, landed: undefined, speed: undefined, g: undefined, air: undefined, atDestination: true })
+  assert.deepEqual([f.all.at(-1).kind, f.t.score], ['over', 100])
+})
+test('leaving before everyone is aboard takes nobody anywhere', () => {
+  const f = fly()
+  f.go(10, { landed: true, speed: 0, atOrigin: true }); f.go(60, {}); f.land(true)
+  assert.deepEqual([f.t.stage, f.t.score, f.all.length], ['boarding', 100, 0])
+})
+test('only more than five seconds over 4 g without the sign counts, once a turn', () => {
+  const f = fly()
+  f.board(); f.go(30, { sign: true })
+  f.go(4.8, { g: 5 }); f.go(3, {})
+  assert.equal(f.t.score, 100)
+  f.go(20, { g: -4.5 })
+  assert.equal(f.t.score, 95)
+  f.go(3, {}); f.go(6, { g: 6 })
+  assert.equal(f.t.score, 90)
+  f.go(3, {}); f.go(30, { g: 6, sign: true }); f.go(30, { g: 4 })
+  assert.equal(f.t.score, 90)
+})
+test('every score has a mood, in John’s bands', () => {
+  const mood = (score, extra) => m.moodOf({ score, airOffS: 0, ...extra })
+  for (const [name, ...scores] of [['Happy', 100, 95, 90], ['Uncomfortable', 89.9, 80, 70], ['Agitated', 60, 50], ['Unhappy', 40, 30], ['Angry', 20, 10], ['Furious', 9.9, 0]])
+    for (const s of scores) assert.equal(mood(s), name, String(s))
+  assert.equal(mood(100, { airOffS: 5 }), 'Uncomfortable')
+  assert.equal(mood(0, { failure: 'expired' }), 'Lost')
+})
+test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
+  const f = fly()
+  f.board(); f.go(30, { sign: true })
+  assert.deepEqual(f.go(2, { air: false }).length, 0)
+  f.go(10, {})
+  assert.equal(f.t.score, 100)
+  f.go(150, { air: false })
+  const half = f.t.score
+  assert(half < 75 && half > 65, String(half))
+  assert.deepEqual(f.go(1, {}).map((h) => h.kind), ['airOn'])
+  assert.equal(f.t.airOffS, 0)
+  f.go(299, { air: false })
+  assert(!f.t.failure || f.t.failure === 'complaints')
+  // The pilot leaving the seat does not turn it back on.
+  f.go(2, { piloting: false, landed: undefined, speed: undefined, g: undefined, air: undefined })
+  assert.equal(f.t.failure, 'expired')
+  assert(!f.kinds().includes('over'))
+  assert.deepEqual(f.go(1, { landed: true, speed: 0 }).find((h) => h.kind === 'over'), { kind: 'over', failure: 'expired' })
+})
+test('a ship that never reported life support, or is powered down on the ground, is no danger', () => {
+  const f = fly()
+  f.board(); f.t.airSeen = false
+  f.go(400, { sign: true, air: undefined }); f.go(400, { sign: true, air: false })
+  assert.equal(f.t.score, 100)
+  const g = fly()
+  g.board(); g.go(30, { sign: true }); g.go(400, { sign: true, landed: true, speed: 0, air: false })
+  assert.equal(g.t.score, 100)
+})
+test('a score under 10 fails the flight at once, and corporate writes after the landing', () => {
+  const f = fly()
+  f.board(); f.go(30, {})
+  for (let i = 0; i < 16; i++) { f.go(6, { g: 6 }); f.go(3, {}) }
+  assert.equal(f.t.failure, undefined)
+  assert.equal(f.t.score, 10)
+  f.go(6, { g: 6 })
+  assert.equal(f.t.failure, 'complaints')
+  assert(!f.kinds().includes('over'))
+  f.go(1, { landed: true, speed: 0 })
+  assert.deepEqual(f.all.at(-1), { kind: 'over', failure: 'complaints' })
+})
+test('dying in flight loses everyone, and the letter waits until the pilot is up again', () => {
+  const f = fly()
+  f.board(); f.go(60, { sign: true })
+  assert.deepEqual(m.step(f.t, { dt: 0.1, sign: true, piloting: true, present: true, died: true, atOrigin: false, atDestination: false }), [{ kind: 'lost' }])
+  const gone = { piloting: false, landed: undefined, air: undefined }
+  assert.equal(f.go(60, { ...gone, present: false }).length, 0)
+  assert.equal(f.go(5, { ...gone }).length, 0)
+  assert.deepEqual(m.step(f.t, { dt: 0.1, sign: true, piloting: false, present: true, revived: true, atOrigin: false, atDestination: false }), [{ kind: 'over', failure: 'lost' }])
+  // Without a respawn event, being on foot for a while says the same.
+  const g = fly()
+  g.board(); g.go(60, {}); m.step(g.t, { dt: 0.1, piloting: true, present: true, died: true })
+  assert(g.go(21, gone).some((h) => h.kind === 'over'))
+})
+test('dying on foot beside a parked ship leaves the passengers alive', () => {
+  const f = fly()
+  f.board(); f.go(60, { sign: true }); f.go(5, { sign: true, landed: true, speed: 0 })
+  m.step(f.t, { dt: 0.1, piloting: false, present: true, died: true })
+  assert.equal(f.t.failure, undefined)
+})
+test('ranks take a while, and losing one keeps the progress within it', () => {
+  assert.deepEqual(m.RANKS.map((r) => r.name), ['Cadet', 'Trainee', 'Second Officer', 'First Officer', 'Senior First Officer', 'Captain'])
+  assert.deepEqual([0, 249, 250, 15_000, 99_999].map((p) => m.rankAt(p)), [0, 0, 1, 5, 5])
+  for (const p of [0, 100, 250, 625, 999, 1000, 5000, 7499, 14_999, 15_000, 18_000, 90_000]) {
+    const after = m.demoted(p)
+    assert.equal(m.rankAt(after), Math.max(0, m.rankAt(p) - 1), String(p))
+  }
+  assert.equal(m.demoted(100), 0)
+  assert.equal(m.demoted(2000), 625)
+  assert.equal(m.ratingOf([]), null)
+  assert.equal(m.ratingOf([{ score: 100 }, { score: 80 }, { score: 90, failure: 'lost' }]), 60)
+})
+test('letters say what went wrong and what it costs', () => {
+  const base = { at: T, to: 'Orison', passengers: 4, before: 2000, after: 625, complaints: [] }
+  for (const failure of ['complaints', 'expired', 'lost']) assert.match(m.letterText({ ...base, failure }).body.join(' '), /Second Officer to Trainee/)
+  assert.match(m.letterText({ ...base, failure: 'lost', before: 100, after: 0 }).body.join(' '), /already a Cadet/)
+  assert.equal(m.complaintsOf({ signFaults: 2, turns: 1, airlessS: 70 }).length, 3)
+})
+
+const room = (ship) => m.roomIn(m.findShip(cabins, ship))
+const port = (name) => m.getPorts().find((p) => p.place.name === name) ?? assert.fail(name)
+const board = (name, extra) => m.offersAt(port(name), { room: 200, rank: 5, system: 'stanton', now: T, goals: { route: [] }, ...extra })
+test('bigger ships have more room, and fighters have none', () => {
+  assert.equal(room('AEGS_Gladius'), 0)
+  assert(room('AEGS_Avenger_Titan') < room('DRAK_Cutlass_Black') && room('DRAK_Cutlass_Black') < room('RSI_Constellation_Taurus') && room('RSI_Constellation_Taurus') < room('CRUS_Starlifter_C2'))
+  assert.equal(room('Something New'), 2)
+})
+test('boards suit the port, the ship and the rank', () => {
+  const most = (list) => Math.max(...list.map((o) => o.passengers))
+  const city = board('Lorville')
+  assert(city.length >= 6)
+  assert(most(city) > 60)
+  assert(most(board('Lorville', { rank: 0 })) <= 4)
+  assert(most(board('Lorville', { room: 3 })) <= 3)
+  assert.equal(board('Lorville', { room: 0 }).length, 0)
+  for (const p of m.getPorts().filter((p) => p.kind === 'outpost')) for (const o of board(p.place.name)) assert(o.passengers <= 6)
+  const [small, large] = [...city].sort((a, b) => a.passengers - b.passengers).flatMap((o, i, all) => (i === 0 || i === all.length - 1 ? [o] : []))
+  assert(large.loadS > small.loadS)
+  assert.deepEqual(board('Lorville'), city)
+  assert.notDeepEqual(board('Lorville', { now: T + m.SLOT_MS }).map((o) => o.id), city.map((o) => o.id))
+  for (const o of city) assert.notEqual(o.to.id, o.from.id)
+})
+test('flights the player’s way come first, whether or not one was on the board', () => {
+  const orison = port('Orison').place, far = m.getPorts().find((p) => p.kind === 'outpost').place
+  for (const p of [orison, far]) {
+    const list = board('Lorville', { goals: { route: [p.id] } })
+    assert.deepEqual([list[0].to.id, list[0].match], [p.id, 'route'])
+    assert.equal(list.filter((o) => o.match).length, 1)
+  }
+  const list = board('Lorville', { goals: { route: [orison.id], contract: { title: 'Local delivery', objective: 'Take the box to Port Tressler' } } })
+  assert.deepEqual(list.slice(0, 2).map((o) => [o.to.name, o.match]), [['Orison', 'route'], ['Port Tressler', 'contract']])
+  const code = board('Lorville', { goals: { route: [], contract: { title: '', objective: 'Deliver to HUR-L2 Faithful Dream Station' } } })
+  assert.match(code[0].to.name, /HUR-L2/)
+})
+test('every system has ports, without ruins or places that are gone', async () => {
+  for (const [id, few] of [['stanton', 60], ['pyro', 25], ['nyx', 60]]) {
+    system = id
+    await m.loadSystemDump(id)
+    const list = m.getPorts()
+    assert(list.length >= few, `${id}: ${list.length}`)
+    assert(!list.some((p) => /olisar|moraine base|shelter|abandoned|kareah/i.test(p.place.name)))
+    const busy = m.traffic(T)
+    assert(busy.every((b) => b.flights > 0))
+  }
+  system = 'stanton'
+  await m.loadSystemDump('stanton')
+})
+
+// ---- the balance and the contract, and a whole flight through the store
+
+const varint = (n) => { const out = []; while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128) } return Buffer.from([...out, n]) }
+const field = (id, v) => (typeof v === 'number' ? Buffer.concat([varint(id * 8), varint(v)]) : (v = Buffer.isBuffer(v) ? v : Buffer.from(v), Buffer.concat([varint(id * 8 + 2), varint(v.length), v])))
+const msg = (...parts) => Buffer.concat(parts)
+const header = field(1, field(1, 1))
+test('the balance and contract are read beside the frame, never into it', () => {
+  const details = field(2, msg(field(1, 'id'), field(2, 'Haul it'), field(4, field(1, 'Go to Lorville'))))
+  const bytes = (...actor) => msg(header, field(6, field(2, msg(...actor))))
+  const wallet = new m.WalletReader()
+  const first = bytes(field(4, 5_123_456_789), field(7, msg(field(1, 1), details)))
+  assert.deepEqual(wallet.read(first), { uec: 5123456789, contract: { title: 'Haul it', objective: 'Go to Lorville' } })
+  assert.equal(wallet.read(bytes(field(4, 7), field(7, field(1, 1)))).contract.title, 'Haul it')
+  assert.deepEqual(wallet.read(bytes(field(4, 7))), { uec: 7, contract: undefined })
+  const text = JSON.stringify(m.decodeFrame(first))
+  assert(!/5123456789|Haul|Lorville/.test(text))
+})
+test('life support is on, off or unknown', () => {
+  const ship = (...parts) => m.decodeFrame(msg(header, field(3, field(2, msg(field(1, 'Titan'), ...parts))))).lifeSupport
+  assert.deepEqual([ship(field(9, field(5, 1))), ship(field(9, field(1, 1))), ship()], [true, false, undefined])
+})
+test('a whole flight, from the board to the rank points, and a crash after it', () => {
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false })
+  m.useNavStore.setState({ interactive: false })
+  const orison = port('Orison').place, lorville = port('Lorville').place
+  let at = T, n = 0
+  const frames = (seconds, extra, where) => { for (let i = 0; i < seconds * 5; i++) m.passengerFrame({
+    sequence: ++n, at: (at += 200), gameAt: at, actor: true, died: false, revived: false, vehicle: 1, ship: 'Drake Cutlass Black', shipClass: 'DRAK_Cutlass_Black', lifeSupport: true,
+    locations: [{ id: 'StantonSolarSystem', name: 'Stanton' }, ...(where ? [{ id: where.id, name: where.name }] : [])], flight: { landed: false, speed: 200, g: 1 }, ...extra,
+  }, 'stanton', null) }
+  const down = { flight: { landed: true, speed: 0, g: 1 } }
+  const state = () => m.usePassengers.getState()
+  frames(3, down, lorville)
+  assert.equal(state().here.place.name, 'Lorville')
+  const list = board('Lorville', { room: room(state().ship.key), rank: 0, goals: { route: [orison.id] } })
+  m.accept(list[0], at)
+  assert.equal(m.useNavStore.getState().destination.id, orison.id)
+  frames(list[0].loadS + 2, down, lorville)
+  assert.equal(state().trip.stage, 'ready')
+  m.setSign(true)
+  frames(100, {})
+  assert.equal(state().here, null)
+  assert.equal(state().trip.stage, 'flying')
+  m.setSign(false)
+  frames(list[0].unloadS + 4, down, orison)
+  assert.equal(state().trip, null)
+  assert.equal(state().points, Math.round(list[0].points * 0.9))
+  assert.deepEqual([state().results.length, state().results[0].score, state().letter], [1, 90, null])
+
+  const back = board('Orison', { room: 14, rank: 0 })[0]
+  m.accept(back, at)
+  frames(back.loadS + 2, down, orison)
+  frames(30, {})
+  frames(0.2, { died: true })
+  assert.equal(state().trip.failure, 'lost')
+  m.giveUp()
+  assert(state().trip, 'a failed flight cannot be dropped')
+  frames(2, { vehicle: undefined, flight: undefined, ship: undefined, shipClass: undefined, lifeSupport: undefined, revived: true })
+  assert.deepEqual([state().trip, state().letter.failure, state().points], [null, 'lost', 0])
+  assert.equal(titles.at(-1).kicker, 'LETTER FROM CORPORATE')
+  assert(titles.at(-1).body.length >= 2)
+  const kept = JSON.parse(saved.get('sc-nav-passengers-v1'))
+  assert.equal(kept.letter.failure, 'lost')
+  assert(!('here' in kept))
+})
