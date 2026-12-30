@@ -83,7 +83,8 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
 | Choose what the map shows | Select **Filters**, the funnel at the bottom of the tools at the left |
 | Open the settings | Select the cog beside the search bar |
-| See the mouse controls on the map | Select the mouse icon at the top left of the map |
+| See the mouse controls, or report an attack | Select the mouse icon at the top left of the map |
+| See the nav status | Select the arrow on the position block at the top of the map |
 
 ### Destinations and routes
 
@@ -247,7 +248,7 @@ The game does not tell the app your thrust, mass or cargo, so a loaded ship can 
 
 ![Red and yellow areas on Daymar, with a warning that PvP was reported 37 km away](docs/images/pvp-map.jpg)
 
-Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
+Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there, or use the report buttons under the mouse icon at the top left of the map.
 
 **To cancel**, choose **Cancel** on the map or press `Ctrl+Alt+N` within 10 seconds. The report is only sent after that, so nobody else sees a cancelled one. This works the same for ore finds and for reports the app makes from the game log.
 
@@ -271,7 +272,7 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
-The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last** to take that report back.
+The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last report** to take that report back.
 
 ### Ore finds
 

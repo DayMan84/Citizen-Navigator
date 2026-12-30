@@ -14,6 +14,7 @@ import { bandArc, bandPath, onBand, ringPose, shares } from '@/nav/ringFold'
 import { useTrail } from '@/store/trailStore'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { TelemetryPanel } from './Telemetry'
+import { NAV_STATUS_TIP, NavFeedback } from '@/components/NavFeedback'
 import { PanelSection } from '@/components/PanelSection'
 import { Tip } from '@/components/Tip'
 import {
@@ -1113,7 +1114,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
           </PanelSection>
 
-          <PanelSection title="Destination HUD" tip="Compact distance / ETA / fix readout over the map.">
+          <PanelSection title="Destination HUD" tip={<><p>Compact distance / ETA / fix readout over the map.</p><p>Its arrow opens the nav status. While the HUD is off, the nav status is here.</p></>}>
             <div className="ovl-grid">
               <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
             </div>
@@ -1142,9 +1143,9 @@ export function OverlaySettingsPanel({ section, onSection }: {
             </div>
             {s.navHudPlacement === 'panel' && (
               <div className="ovl-row">
-                <span>Panel corner</span>
+                <span>Panel place</span>
                 <div className="ovl-chips">
-                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+                  {([['tc', 'Top center'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']] as const).map(([c, label]) => (
                     <button
                       key={c}
                       type="button"
@@ -1152,13 +1153,14 @@ export function OverlaySettingsPanel({ section, onSection }: {
                       disabled={!s.showNavHud}
                       onClick={() => s.set({ hudCorner: c })}
                     >
-                      {c.toUpperCase()}
+                      {label}
                     </button>
                   ))}
                 </div>
               </div>
             )}
           </PanelSection>
+          {!s.showNavHud && <PanelSection title="Nav status" tip={NAV_STATUS_TIP}><NavFeedback /></PanelSection>}
         </div>
       </div>
     ),

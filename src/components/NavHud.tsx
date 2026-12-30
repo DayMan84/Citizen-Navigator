@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FlightLine } from './Telemetry'
+import { NAV_STATUS_TIP, NavFeedback } from './NavFeedback'
+import { Tip } from './Tip'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { formatDistance } from '@/data/stanton'
 import { fixReadout, FIX_LIFE_S, computeNavStatus, formatEta, formatSpeed, remainingTargets, shownDistanceM } from '@/nav/liveNav'
@@ -31,7 +33,7 @@ function compass(deg: number) {
 }
 
 /** Live in-game navigation readout: next leg, distance, ETA, bearing, fix age. */
-export function NavHud() {
+export function NavHud({ idle = false }: { /** Stay in sight without a position or destination, so that the nav status can be opened. */ idle?: boolean }) {
   const track = useNavStore((s) => s.track)
   const destination = useNavStore((s) => s.destination)
   const waypoints = useNavStore((s) => s.waypoints)
@@ -44,6 +46,9 @@ export function NavHud() {
   const toggle = useOverlayStore((s) => s.toggle)
   const showSun = useOverlayStore((s) => s.showSun)
   const now = useTick(500)
+  const [more, setMore] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const atTop = placement === 'top' || (placement === 'panel' && corner === 'tc')
 
   const status = useMemo(() => {
     const targets = remainingTargets(waypoints, destination, qtPlan)
@@ -53,7 +58,17 @@ export function NavHud() {
   const player = useNavStore(s => s.player)
   const telemetry = useTelemetry()
   const live = telemetry.frame
-  if (!track.length && !destination && !(live && telemetry.hud)) return null
+  const empty = !track.length && !destination && !(live && telemetry.hud)
+  const hidden = empty && !idle
+  // Warnings and the measuring bar stand below the block. With the nav status open they lie over it instead, or they would end up at the bottom.
+  useLayoutEffect(() => {
+    const el = root.current, map = el?.parentElement
+    if (!el || !map || !atTop || more) return
+    const watch = new ResizeObserver(() => map.style.setProperty('--hud-bottom', `${el.getBoundingClientRect().bottom - map.getBoundingClientRect().top}px`))
+    watch.observe(el)
+    return () => { watch.disconnect(); map.style.removeProperty('--hud-bottom') }
+  }, [atTop, more, hidden, placement])
+  if (hidden) return null
 
   const active = status?.active
   const stale = player?.label === 'LAST KNOWN' || (live ? ['LOST','APPROXIMATE','ESTIMATED'].includes(telemetry.confidence) : status ? status.fixAgeSeconds > FIX_LIFE_S : true)
@@ -97,9 +112,21 @@ export function NavHud() {
     </button>
   ) : null
 
+  const moreBtn = interactive ? (
+    <button type="button" className="nav-hud-more" title={more ? 'Hide nav status' : 'Show nav status'} aria-label="Nav status" aria-expanded={more} aria-controls="nav-more" onClick={() => setMore(!more)}>
+      <svg viewBox="0 0 12 12" aria-hidden><path d={more ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+    </button>
+  ) : null
+  const details = interactive && more && (
+    <div className="nav-more" id="nav-more">
+      <Tip about="Nav status" tip={NAV_STATUS_TIP}><span className="nav-hud-role">Nav status</span></Tip>
+      <NavFeedback />
+    </div>
+  )
+
   if (placement !== 'panel') {
     return (
-      <div className={`nav-hud-strip place-${placement}${stale ? ' stale' : ''}`}>
+      <div ref={root} className={`nav-hud-strip place-${placement}${stale ? ' stale' : ''}`}>
         <span className="nav-hud-strip-role">{role}</span>
         {active && (
           <>
@@ -118,15 +145,17 @@ export function NavHud() {
         <span className={`nav-hud-strip-fix${stale ? ' stale' : ''}`}>{fix}</span>
         <FlightLine bearing={status?.bearingDeg} />
         {followBtn}
+        {moreBtn}
+        {details}
       </div>
     )
   }
 
   return (
-    <div className={`nav-hud corner-${corner}`}>
+    <div ref={root} className={`nav-hud corner-${corner}${details ? ' open' : ''}`}>
       <div className="nav-hud-head">
         <span className="nav-hud-role">{role}</span>
-        {followBtn}
+        <span className="nav-hud-btns">{followBtn}{moreBtn}</span>
       </div>
 
       {active ? (
@@ -188,6 +217,7 @@ export function NavHud() {
 
       <FlightLine bearing={status?.bearingDeg} />
       <div className={`nav-hud-fix ${stale ? 'stale' : ''}`}>{fix}</div>
+      {details}
     </div>
   )
 }

@@ -1,21 +1,39 @@
 import { useLayoutEffect, useRef } from 'react'
+import { SERVICE, reportHere, undoReport, useDanger } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 
 const CONTROLS = ['Scroll to zoom', 'Double-click to fly to an object', 'Hold left mouse to rotate', 'Hold right mouse to pan', 'Left-click to select an object', 'Right-click for context menu']
+
+/** Reports of an attack where the player is. Each waits a few seconds on the map, where it can be cancelled. */
+function Reports() {
+  const own = useDanger((s) => s.own)
+  return (
+    <div className="map-reports" role="group" aria-label="Reports">
+      <button type="button" className="ovl-chip" onClick={() => reportHere('pvp')}>Report PvP here</button>
+      <button type="button" className="ovl-chip" onClick={() => reportHere('griefing')}>Report griefing here</button>
+      {(own.length > 0 || SERVICE) && <button type="button" className="ovl-chip" onClick={() => void undoReport()}>Undo last report</button>}
+    </div>
+  )
+}
 
 /** The top left corner of the map: the button for the map controls, the object in focus, and how to move the map. */
 export function MapCorner({ focus, help }: { focus?: string; /** With the button and the controls. */ help: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const shown = useOverlayStore((s) => s.showMapHelp)
   const set = useOverlayStore((s) => s.set)
-  // The ore legend and the seatbelt switch stand below it, however tall it is.
+  // The ore legend and the seatbelt switch stand below it, however tall it is, and the position block keeps to the right of it.
   useLayoutEffect(() => {
     const el = root.current, map = el?.parentElement
     if (!el || !map) return
-    const watch = new ResizeObserver(() => map.style.setProperty('--corner', `${el.getBoundingClientRect().height}px`))
-    watch.observe(el)
-    return () => { watch.disconnect(); map.style.removeProperty('--corner') }
-  }, [])
+    // It is as wide as the map, so what stands in it tells how far it reaches.
+    const parts = [...el.querySelectorAll('.map-help-btn, .map-focus-chip, .map-hint')]
+    const watch = new ResizeObserver(() => {
+      map.style.setProperty('--corner', `${el.getBoundingClientRect().height}px`)
+      map.style.setProperty('--corner-right', `${Math.max(0, ...parts.map((p) => p.getBoundingClientRect().right)) - map.getBoundingClientRect().left}px`)
+    })
+    for (const e of [el, map, ...parts]) watch.observe(e)
+    return () => { watch.disconnect(); map.style.removeProperty('--corner'); map.style.removeProperty('--corner-right') }
+  }, [focus, help, shown])
   return (
     <div className="map-top" ref={root}>
       <div>
@@ -27,7 +45,10 @@ export function MapCorner({ focus, help }: { focus?: string; /** With the button
         {focus && <div className="map-focus-chip">{focus}</div>}
       </div>
       {help && shown && (
-        <ul className="map-hint" id="map-help">{CONTROLS.map((line) => <li key={line}>{line}</li>)}</ul>
+        <div className="map-hint" id="map-help">
+          <ul>{CONTROLS.map((line) => <li key={line}>{line}</li>)}</ul>
+          <Reports />
+        </div>
       )}
     </div>
   )
