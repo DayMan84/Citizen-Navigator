@@ -11,7 +11,6 @@ import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
 import { NavFeedback } from '@/components/NavFeedback'
 import { NavHud } from '@/components/NavHud'
-import { NotesPanel } from '@/components/NotesPanel'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
 import { TextureJobBar } from '@/components/TextureJobBar'
 import { PoiFilterPanel } from '@/components/PoiFilterPanel'
@@ -267,11 +266,6 @@ export default function App() {
           {chrome && tab === 'bookmarks' && (
             <div className="ark-float-panel ark-overlay-panel ark-display-panel">
               <BookmarksPanel onLocate={() => setTab('search')} />
-            </div>
-          )}
-          {chrome && tab === 'notes' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <NotesPanel />
             </div>
           )}
           {chrome && tab === 'routes' && (

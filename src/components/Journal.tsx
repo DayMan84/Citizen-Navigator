@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { NotesPanel } from '@/components/NotesPanel'
 import { PanelSection } from '@/components/PanelSection'
 import { getBodies, getBody } from '@/data/stanton'
 import { systemName, type SystemId } from '@/data/systems'
@@ -11,12 +12,13 @@ import { formatEta } from '@/nav/liveNav'
 import { SERVICE } from '@/store/dangerStore'
 import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, markDiscovered, markHere, startExpedition, tick, useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
+import { useSystemNotes } from '@/store/notesStore'
 import { submitKept } from '@/store/placeStore'
 import { openGuide } from '@/store/guideStore'
 import { useSystemStore } from '@/store/systemStore'
 import './journal.css'
 
-const PAGES = [['log', 'Journal'], ['expeditions', 'Goals'], ['data', 'Recording and data']] as const
+const PAGES = [['log', 'Journal'], ['notes', 'Notes'], ['expeditions', 'Goals'], ['data', 'Recording and data']] as const
 const day = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const n = (v: number, digits = 0) => v.toLocaleString(undefined, { maximumFractionDigits: digits })
 /** Flights are long and jumps are longer, so both need their own unit. */
@@ -26,15 +28,17 @@ const height = (m: number) => `${n(m)} m`
 export function JournalPanel() {
   const [page, setPage] = useState<(typeof PAGES)[number][0]>('log')
   const { state, on, unsaved } = useJournal()
+  const notes = useSystemNotes().length
   return (
     <div className="jr">
       <div className="jr-tabs">
-        {PAGES.map(([id, name]) => <button key={id} type="button" className={`ovl-chip ${page === id ? 'active' : ''}`} aria-pressed={page === id} onClick={() => setPage(id)}>{name}</button>)}
+        {PAGES.map(([id, name]) => <button key={id} type="button" className={`ovl-chip ${page === id ? 'active' : ''}`} aria-pressed={page === id} onClick={() => setPage(id)}>{name}{id === 'notes' && notes > 0 && ` ${notes}`}</button>)}
       </div>
       {state === 'failed' && <p className="jr-warn" role="alert">Your journal can’t be read, so nothing is being recorded. Restart the app to try again.</p>}
       {unsaved && <p className="jr-warn" role="alert">The journal could not be saved. The app keeps trying. Check the free space on this computer.</p>}
-      {!on && state !== 'failed' && <p className="jr-warn">Recording is off. Turn it on under Recording and data.</p>}
+      {!on && state !== 'failed' && page !== 'notes' && <p className="jr-warn">Recording is off. Turn it on under Recording and data.</p>}
       {page === 'log' && <Log />}
+      {page === 'notes' && <NotesPanel />}
       {page === 'expeditions' && <Expeditions />}
       {page === 'data' && <Data />}
     </div>

@@ -3,7 +3,6 @@ import { useState, type SyntheticEvent } from 'react'
 /** The tabs at the right of the map, from top to bottom. Search, filters and settings stay in the footer. Icons are our own drawings. */
 const SIDE_TABS = [
   ['bookmarks', 'Bookmarks', 'M5 8H14V21L9.5 17.5 5 21Z M9 4H18V17'],
-  ['notes', 'Notes', 'M5 3H15L19 7V21H5Z M15 3V7H19 M8.5 11.5H15.5 M8.5 15.5H13.5'],
   ['routes', 'Routes', 'M7.5 19A2.5 2.5 0 1 1 2.5 19A2.5 2.5 0 1 1 7.5 19Z M21.5 5A2.5 2.5 0 1 1 16.5 5A2.5 2.5 0 1 1 21.5 5Z M7.5 19H16A3.5 3.5 0 0 0 16 12H8A3.5 3.5 0 0 1 8 5H16.5'],
   ['ops', 'Operations', 'M5 21V3 M5 4H19L15.5 8.5 19 13H5'],
   ['missions', 'Missions', 'M12 3 20 6V11C20 16 17 19.5 12 21.5C7 19.5 4 16 4 11V6Z M8.5 12 11 14.5 15.5 9.5'],

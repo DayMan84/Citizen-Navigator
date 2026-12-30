@@ -24,7 +24,8 @@
 - **Passenger mood and arrival time:** a face beside the icons on the flight card shows how your passengers feel. Every flight has an expected flight time: arrive early for extra points, or lose some when you are late.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
-- **Icon bar beside the map:** bookmarks, notes, routes, operations, missions, expeditions, the journal, the field guide and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
+- **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal, the field guide and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
+- **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
 
 **Fixed**
 
