@@ -1,5 +1,5 @@
-import { useState, type SyntheticEvent } from 'react'
 import { FUNNEL } from '@/components/MapToolbar'
+import { NameButton } from '@/components/NameButton'
 import { toggleWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePassengers } from '@/store/passengerStore'
@@ -22,44 +22,28 @@ export function MapSideBar({ beside }: { /** Next to the map and not over it. */
   const passengers = useOverlayStore((s) => s.passengers)
   const note = usePassengers((s) => s.note)
   const tabs = passengers ? SIDE_TABS : SIDE_TABS.filter(([id]) => id !== 'passengers')
-  // Outside the rail, which would cut it off, and above the open panels.
-  const [tip, setTip] = useState<{ name: string; right: number; y: number } | null>(null)
-  const hide = () => setTip(null)
-  const show = (name: string) => (e: SyntheticEvent<HTMLButtonElement>) => {
-    const row = e.currentTarget.closest('.map-row')?.getBoundingClientRect()
-    const rail = e.currentTarget.parentElement?.getBoundingClientRect()
-    const b = e.currentTarget.getBoundingClientRect()
-    if (row && rail) setTip({ name, right: row.right - rail.left + 8, y: b.top + b.height / 2 - row.top })
-  }
   return (
-    <>
-      <nav className={`map-tools map-side ${beside ? 'beside' : ''}`} aria-label="Windows" onScroll={hide}>
-        {tabs.map(([id, name, shape]) => (
-          <button
-            key={id}
-            type="button"
-            className={`${open.includes(id) ? 'active' : ''} ${id === 'passengers' && note?.ready ? 'ready' : ''}`}
-            aria-label={name}
-            aria-description={id === 'passengers' ? note?.text : undefined}
-            aria-expanded={open.includes(id)}
-            onClick={() => toggleWindow(id)}
-            onMouseEnter={show(name)}
-            onMouseLeave={hide}
-            onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) show(name)(e) }}
-            onBlur={hide}
-          >
-            {/* The same line width as the tools, whose icons are drawn on a grid of 20. */}
-            <svg viewBox="0 0 24 24" aria-hidden><path d={shape} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
-          </button>
-        ))}
-        {/* The map tools, which have it otherwise, make way for the survey and caves. */}
-        {beside && (
-          <button type="button" className={open.includes('filters') ? 'active' : ''} aria-label="Filters" aria-expanded={open.includes('filters')} onClick={() => toggleWindow('filters')} onMouseEnter={show('Filters')} onMouseLeave={hide} onBlur={hide}>
-            <svg viewBox="0 0 20 20" aria-hidden><path d={FUNNEL} fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-          </button>
-        )}
-      </nav>
-      {tip && <span className="map-side-tip" style={{ right: tip.right, top: tip.y }} aria-hidden>{tip.name}{tip.name === 'Passenger flights' && note && <small>{note.text}</small>}</span>}
-    </>
+    <nav className={`map-tools map-side ${beside ? 'beside' : ''}`} aria-label="Windows">
+      {tabs.map(([id, name, shape]) => (
+        <NameButton
+          key={id}
+          name={name}
+          note={id === 'passengers' ? note?.text : undefined}
+          side="left"
+          className={`${open.includes(id) ? 'active' : ''} ${id === 'passengers' && note?.ready ? 'ready' : ''}`}
+          aria-expanded={open.includes(id)}
+          onClick={() => toggleWindow(id)}
+        >
+          {/* The same line width as the tools, whose icons are drawn on a grid of 20. */}
+          <svg viewBox="0 0 24 24" aria-hidden><path d={shape} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+        </NameButton>
+      ))}
+      {/* The map tools, which have it otherwise, make way for the survey and caves. */}
+      {beside && (
+        <NameButton name="Filters" side="left" className={open.includes('filters') ? 'active' : ''} aria-expanded={open.includes('filters')} onClick={() => toggleWindow('filters')}>
+          <svg viewBox="0 0 20 20" aria-hidden><path d={FUNNEL} fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+        </NameButton>
+      )}
+    </nav>
   )
 }

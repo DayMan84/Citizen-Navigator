@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FlightLine } from './Telemetry'
 import { NAV_STATUS_TIP, NavFeedback } from './NavFeedback'
+import { NameButton } from './NameButton'
 import { Tip } from './Tip'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { formatDistance } from '@/data/stanton'
@@ -32,6 +33,8 @@ function compass(deg: number) {
   return dirs[Math.round(deg / 45) % 8]
 }
 
+const Arrow = ({ up }: { up: boolean }) => <svg viewBox="0 0 12 12" aria-hidden><path d={up ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+
 /** Live in-game navigation readout: next leg, distance, ETA, bearing, fix age. */
 export function NavHud({ idle = false }: { /** Stay in sight without a position or destination, so that the nav status can be opened. */ idle?: boolean }) {
   const track = useNavStore((s) => s.track)
@@ -42,6 +45,8 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
   const interactive = useNavStore((s) => s.interactive)
   const placement = useOverlayStore((s) => s.navHudPlacement)
   const corner = useOverlayStore((s) => s.hudCorner)
+  const folded = useOverlayStore((s) => s.navHudFolded)
+  const set = useOverlayStore((s) => s.set)
   const followPlayer = useOverlayStore((s) => s.followPlayer)
   const toggle = useOverlayStore((s) => s.toggle)
   const showSun = useOverlayStore((s) => s.showSun)
@@ -67,8 +72,17 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
     const watch = new ResizeObserver(() => map.style.setProperty('--hud-bottom', `${el.getBoundingClientRect().bottom - map.getBoundingClientRect().top}px`))
     watch.observe(el)
     return () => { watch.disconnect(); map.style.removeProperty('--hud-bottom') }
-  }, [atTop, more, hidden, placement])
+  }, [atTop, more, hidden, placement, folded])
   if (hidden) return null
+
+  // It folds towards the edge it stands at.
+  const low = placement === 'bottom' || (placement === 'panel' && (corner === 'bl' || corner === 'br'))
+  const foldBtn = interactive ? (
+    <NameButton side={low ? 'above' : 'below'} name={folded ? 'Show position' : 'Hide position'} className="nav-hud-fold" onClick={() => { setMore(false); set({ navHudFolded: !folded }) }}>
+      <Arrow up={folded === low} />
+    </NameButton>
+  ) : null
+  if (folded) return <div ref={root} className={`${placement === 'panel' ? `nav-hud corner-${corner}` : `nav-hud-strip place-${placement}`} folded`}>{foldBtn}</div>
 
   const active = status?.active
   const stale = player?.label === 'LAST KNOWN' || (live ? ['LOST','APPROXIMATE','ESTIMATED'].includes(telemetry.confidence) : status ? status.fixAgeSeconds > FIX_LIFE_S : true)
@@ -102,24 +116,24 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
     : null
 
   const followBtn = interactive ? (
-    <button
-      type="button"
+    <NameButton
+      side="below"
+      name="Follow"
+      note="Camera follows your position"
       className={`nav-hud-follow ${followPlayer ? 'on' : ''}`}
-      title="Camera follows your position"
       onClick={() => toggle('followPlayer')}
     >
       FOLLOW
-    </button>
+    </NameButton>
   ) : null
 
   const moreBtn = interactive ? (
-    <button type="button" className="nav-hud-more" title={more ? 'Hide nav status' : 'Show nav status'} aria-label="Nav status" aria-expanded={more} aria-controls="nav-more" onClick={() => setMore(!more)}>
-      <svg viewBox="0 0 12 12" aria-hidden><path d={more ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
-    </button>
+    <div className="nav-hud-status"><button type="button" className="nav-hud-more" aria-expanded={more} aria-controls="nav-more" onClick={() => setMore(!more)}>
+      Nav status <Arrow up={more} />
+    </button><Tip about="Nav status" tip={NAV_STATUS_TIP} /></div>
   ) : null
   const details = interactive && more && (
     <div className="nav-more" id="nav-more">
-      <Tip about="Nav status" tip={NAV_STATUS_TIP}><span className="nav-hud-role">Nav status</span></Tip>
       <NavFeedback />
     </div>
   )
@@ -146,6 +160,7 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
         <FlightLine bearing={status?.bearingDeg} />
         {followBtn}
         {moreBtn}
+        {foldBtn}
         {details}
       </div>
     )
@@ -155,7 +170,7 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
     <div ref={root} className={`nav-hud corner-${corner}${details ? ' open' : ''}`}>
       <div className="nav-hud-head">
         <span className="nav-hud-role">{role}</span>
-        <span className="nav-hud-btns">{followBtn}{moreBtn}</span>
+        <span className="nav-hud-btns">{followBtn}{foldBtn}</span>
       </div>
 
       {active ? (
@@ -217,6 +232,7 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
 
       <FlightLine bearing={status?.bearingDeg} />
       <div className={`nav-hud-fix ${stale ? 'stale' : ''}`}>{fix}</div>
+      {moreBtn}
       {details}
     </div>
   )

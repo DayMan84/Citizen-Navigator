@@ -10,6 +10,7 @@ import { MapSideBar } from '@/components/MapSideBar'
 import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
+import { NameButton } from '@/components/NameButton'
 import { NavHud } from '@/components/NavHud'
 import { foldKey, unfold } from '@/store/settingsFolds'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
@@ -327,9 +328,9 @@ export default function App() {
               <div className="ark-footer-search active">
                 <SearchBar compact floatingResults />
               </div>
-              <button type="button" className={`ark-settings-btn ${open.includes('settings') ? 'active' : ''}`} title="Settings" aria-label="Settings" aria-expanded={open.includes('settings')} onClick={() => toggleWindow('settings')}>
+              <NameButton side="above" name="Settings" className={`ark-settings-btn ${open.includes('settings') ? 'active' : ''}`} aria-expanded={open.includes('settings')} onClick={() => toggleWindow('settings')}>
                 <svg viewBox="0 0 24 24" aria-hidden><path d={COG} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
-              </button>
+              </NameButton>
             </div>
           </footer>
         )}

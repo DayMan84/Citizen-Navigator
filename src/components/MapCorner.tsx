@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { NameButton } from '@/components/NameButton'
 import { SERVICE, reportHere, undoReport, useDanger } from '@/store/dangerStore'
 import { useOverlayStore } from '@/store/overlayStore'
 
@@ -38,9 +39,9 @@ export function MapCorner({ focus, help }: { focus?: string; /** With the button
     <div className="map-top" ref={root}>
       <div>
         {help && (
-          <button type="button" className="map-help-btn" title={shown ? 'Hide map controls' : 'Show map controls'} aria-label="Map controls" aria-expanded={shown} aria-controls="map-help" onClick={() => set({ showMapHelp: !shown })}>
+          <NameButton side="right" name="Map controls" note={shown ? 'Click to hide' : 'Click to show'} className="map-help-btn" aria-expanded={shown} aria-controls="map-help" onClick={() => set({ showMapHelp: !shown })}>
             <svg viewBox="0 0 20 20" aria-hidden><path d="M10 2.5a4.5 4.5 0 0 1 4.5 4.5v6a4.5 4.5 0 0 1-9 0V7A4.5 4.5 0 0 1 10 2.5z M10 5.5v3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
-          </button>
+          </NameButton>
         )}
         {focus && <div className="map-focus-chip">{focus}</div>}
       </div>
