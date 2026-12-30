@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import './passengers.css'
 import { BELT_BOX, BeltSign } from '@/components/BeltSign'
 import { GameWindow } from '@/components/GameWindow'
@@ -7,7 +7,7 @@ import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
@@ -153,9 +153,7 @@ function Passengers({ covered }: { covered: boolean }) {
       {warning && <div className="map-danger pax-warning" role="alert"><strong>Passenger flight</strong><span>{warning}</span><button type="button" className="ovl-chip" onClick={readWarning}>OK</button></div>}
       {open && !covered && (
         <FloatingPanel title="Passenger flights" storageKey="sc-nav-passenger-panel" wide={440} onClose={() => usePassengers.setState({ open: false })}>
-          <Pilot />
-          {trip ? <Flight trip={trip} /> : <Board {...board} />}
-          <Results />
+          <Pages board={board} />
         </FloatingPanel>
       )}
     </>
@@ -293,9 +291,7 @@ function GameList({ board }: { board: ReturnType<typeof useBoard> }) {
       <header className="float-head" style={{ zoom }}><h2>Passenger flights</h2><button type="button" className="icon-btn" aria-label="Close passenger flights" autoFocus onClick={closeGameList}>×</button></header>
       <div className="float-body" style={{ zoom }}>
         {warning && <p className="pax-air" role="alert">{warning}</p>}
-        <Pilot />
-        {trip ? <Flight trip={trip} /> : <Board {...board} />}
-        <Results />
+        <Pages board={board} />
       </div>
       <footer style={{ zoom }}>Esc closes this. Then click the game to go on.</footer>
     </section>
@@ -404,17 +400,60 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
   )
 }
 
-const FAILED = { cancelled: 'Failed: cancelled', complaints: 'Failed: complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
-function Results() {
+const FAILED = { cancelled: 'Cancelled', complaints: 'Failed: passenger complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
+/** How many flights the history shows. */
+const HISTORY = 20
+function arrival({ flownS, etaS }: Result) {
+  if (flownS == null || !etaS) return null
+  const left = etaS - flownS
+  return Math.abs(left) <= etaS * ON_TIME ? 'on time' : `${clock(Math.abs(left))} ${left > 0 ? 'early' : 'late'}`
+}
+function History() {
   const results = usePassengers((s) => s.results)
-  if (!results.length) return null
+  if (!results.length) return <p className="pax-none">No flights yet. Each one is listed here once it is over.</p>
+  const last = results.slice(-HISTORY).reverse()
   return (
-    <details className="pax-results">
-      <summary>Latest flights</summary>
-      <ul>{results.slice(-10).reverse().map((r) => (
-        <li key={r.at}><span>{r.to}</span><span>{r.failure ? FAILED[r.failure] : `Score ${r.score}`}</span><span>{r.points > 0 ? '+' : r.points < 0 ? '−' : ''}{Math.abs(r.points)}</span></li>
-      ))}</ul>
-    </details>
+    <ul className="pax-history">
+      {last.map((r) => (
+        <li key={r.at} className={r.failure ? 'failed' : ''}>
+          <div>
+            <strong>{r.from ? `${r.from} to ${r.to}` : `To ${r.to}`}</strong>
+            <span>{[new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), r.ship, people(r.passengers)].filter(Boolean).join(' · ')}</span>
+            <span><b>{r.failure ? FAILED[r.failure] : 'Completed'}</b>{!r.failure && [`score ${r.score}`, arrival(r)].filter(Boolean).map((x) => ` · ${x}`)}</span>
+            {r.notes?.map((n) => <small key={n}>{n}</small>)}
+          </div>
+          <span>{r.points > 0 ? '+' : r.points < 0 ? '−' : ''}{Math.abs(r.points).toLocaleString('en-US')}<small>points</small></span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const TABS = [['flights', 'Flights'], ['history', 'History']] as const
+/** What the window with the flights has in it, on the map and over the game. */
+function Pages({ board }: { board: ReturnType<typeof useBoard> }) {
+  const trip = usePassengers((s) => s.trip)
+  const [page, setPage] = useState<(typeof TABS)[number][0]>('flights')
+  const id = useId()
+  return (
+    <>
+      <Pilot />
+      <div role="tablist" aria-label="Passenger flights" className="pax-tabs"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+          e.preventDefault()
+          const other = e.currentTarget.querySelector<HTMLElement>('[aria-selected=false]')
+          other?.click()
+          other?.focus()
+        }}>
+        {TABS.map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`${id}-${key}`} aria-selected={page === key} aria-controls={`${id}-page`} tabIndex={page === key ? 0 : -1} onClick={() => setPage(key)}>{label}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`${id}-page`} aria-labelledby={`${id}-${page}`}>
+        {page === 'history' ? <History /> : trip ? <Flight trip={trip} /> : <Board {...board} />}
+      </div>
+    </>
   )
 }
 

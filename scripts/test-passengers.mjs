@@ -338,6 +338,9 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   assert.equal(state().trip, null)
   assert(list[0].etaS > 200)
   assert.equal(state().points, list[0].points)
+  const first = state().results[0]
+  assert.deepEqual([first.from, first.to, first.ship, first.etaS, first.failure, first.notes], ['Lorville', 'Orison', 'Drake Cutlass Black', list[0].etaS, undefined, ['You landed without the seatbelt sign on.']])
+  assert(first.flownS > 95 && first.flownS < 105)
   assert.deepEqual([state().results.length, state().results[0].score, state().letter], [1, 100, null])
 
   const back = board('Orison', { room: 14, rank: 0 })[0]
@@ -387,5 +390,7 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   m.leave(() => off++)
   m.leaveNow(at)
   assert.deepEqual([off, state().trip, state().leaving, state().letter.failure, state().points], [2, null, null, 'cancelled', 2000 - 2 * last.points])
-  assert.equal(state().results.at(-1).failure, 'cancelled')
+  const { at: when, ...latest } = state().results.at(-1)
+  assert.deepEqual(latest, { score: 0, points: -2 * last.points, passengers: last.passengers, to: last.to.name, from: last.from.name, ship: 'Drake Cutlass Black', failure: 'cancelled', notes: ['You took off without the seatbelt sign on.', 'You landed without the seatbelt sign on.'] })
+  assert.equal(when, at)
 })

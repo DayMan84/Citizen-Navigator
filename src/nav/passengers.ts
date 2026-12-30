@@ -294,7 +294,21 @@ export function costText(before: number, after: number) {
 }
 export const earned = (t: Pick<Trip, 'offer' | 'score'>) => Math.round((t.offer.points * t.score) / 100)
 
-export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure }
+export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure
+  /** The rest is missing from flights recorded before there was a history. */
+  from?: string; ship?: string
+  /** The flight time and the expected one in seconds, for a flight that got there. */
+  flownS?: number; etaS?: number
+  /** What cost points on the way. */
+  notes?: string[]
+}
+/** What the history keeps of a flight that is over. */
+export const resultOf = (t: Trip, now: number, points: number): Result => ({
+  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName,
+  ...(t.failure ? { failure: t.failure } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
+  // How late it was has a place of its own for a flight that got there.
+  notes: complaintsOf(t.failure ? t : { ...t, lateCost: 0 }),
+})
 /** The pilot rating: the average of the latest flights, a failed one counting as nothing. */
 export const RATED = 20
 export function ratingOf(results: Result[]) {
