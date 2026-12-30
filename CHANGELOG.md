@@ -13,6 +13,8 @@
 - **Expeditions:** a new tab to write adventures with stages, clues, photos, choices and endings, and hand them out as files. Players open one stage after the other, and hidden places stay hidden until they get there. **The Lost Surveyor** on Daymar is an example to try.
 - **Goals:** the journal's own lists of objectives have this name now, so they are not mixed up with expeditions.
 - **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
+- **Missions:** a new tab to ask players on your shard for escort pilots and gunners, with the length, the number of players and the expected pay in aUEC. You can start before every place is taken. Sharing your handle is optional: it shows once the mission starts and is deleted when it closes. After the mission, those who flew say whether they were paid and rate the mission giver. Only they see their own answer.
+- **Reports for your shard only:** PvP and griefing reports now only reach players on the same shard. Confirm yours under **Filters** or **Missions**. The app offers the one your game log names.
 - **Themes:** the overlay in the game takes the colours and panel shapes of your ship's maker. There are 17 manufacturers and 21 ships with a look of their own. Choose **Match my ship**, one fixed theme or the standard look under **Settings → Overlay → Theme**.
 - **Separate pieces:** a third overlay style that splits the flight card into its map and three panels, so you can spread them over the free parts of a dash. Drag and resize each one, or turn it off.
 - **Ship setups:** give a ship its own place, style and theme. The overlay moves there by itself when you take the seat, and back when you change ships or get up.
@@ -25,6 +27,9 @@
 
 **Good to know**
 
+- Without a confirmed shard you get no reports from other players, and yours wait on your computer. The game moves you between shards, so confirm again after each change.
+- Older versions of the app don’t know about shards. They only get reports from each other.
+- Missions have not been tried in the game yet.
 - The cave maps have not been tried in the game yet.
 - The starting arrangements of the separate pieces are estimates, so expect to move them. They have not been tried in the game yet.
 - With telemetry on, the overlay now matches your ship from the start. Choose **Standard** to keep the old look.

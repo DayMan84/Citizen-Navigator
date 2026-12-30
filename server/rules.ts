@@ -43,6 +43,9 @@ const ID = /^[0-9a-f-]{36}$/
 export const isHandle = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{2,60}$/.test(v)
 export const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
 
+/** A shard's name, scrambled by the app. */
+export const isShard = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)
+
 /** A report with only the fields it should have, or null when something is wrong with it. */
 export function readReport(v: unknown): Report | null {
   const r = v as Report
@@ -68,4 +71,4 @@ export function repeats(next: Report, before: Report & { at: number }, now: numb
 }
 
 /** What the service answers to every request. */
-export type Snapshot = { areas: Area[]; offenders: Offender[] }
+export type Snapshot = { areas: Area[]; offenders: Offender[]; /** Set when this is one shard only. */ separate?: true }

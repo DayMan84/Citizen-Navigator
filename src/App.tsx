@@ -45,6 +45,8 @@ import { FogLegend, JournalPanel } from '@/components/Journal'
 import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
+import { MissionEnd, MissionsPanel } from '@/components/MissionsPanel'
+import { startMissions } from '@/store/missionStore'
 import { startOps } from '@/store/opsStore'
 import { FieldGuide } from '@/components/FieldGuide'
 import { startGuide, useGuide } from '@/store/guideStore'
@@ -73,7 +75,7 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
 
-type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
+type ArkTab = 'search' | 'bookmarks' | 'notes' | 'routes' | 'ops' | 'missions' | 'expeditions' | 'journal' | 'guide' | 'caves' | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -121,6 +123,7 @@ export default function App() {
   useEffect(startOps, [])
   useEffect(startRouting, [])
   useEffect(startLive, [])
+  useEffect(startMissions, [])
   useEffect(startSharedMaps, [])
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
@@ -224,6 +227,7 @@ export default function App() {
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
+          {interactive && <MissionEnd />}
           {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (
@@ -272,6 +276,11 @@ export default function App() {
           {chrome && tab === 'ops' && (
             <FloatingPanel title="Operations" storageKey="sc-nav-ops-panel" onClose={() => setTab('search')}>
               <OperationsPanel />
+            </FloatingPanel>
+          )}
+          {chrome && tab === 'missions' && (
+            <FloatingPanel title="Missions" storageKey="sc-nav-missions-panel" onClose={() => setTab('search')}>
+              <MissionsPanel />
             </FloatingPanel>
           )}
           {chrome && tab === 'expeditions' && (
@@ -332,6 +341,7 @@ export default function App() {
                     ['notes', 'NOTES'],
                     ['routes', 'ROUTES'],
                     ['ops', 'OPERATIONS'],
+                    ['missions', 'MISSIONS'],
                     ['expeditions', 'EXPEDITIONS'],
                     ['journal', 'JOURNAL'],
                     ['guide', 'FIELD GUIDE'],
