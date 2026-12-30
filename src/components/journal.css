@@ -1,5 +1,7 @@
 .jr { display: grid; gap: 10px; font: 500 12px/1.45 var(--font-body); color: var(--text); }
 .jr-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.jr-cog { display: grid; place-items: center; margin-left: auto; padding: 0; color: #a9c9da; }
+.jr-cog.active { color: var(--accent); border-color: var(--accent); background: rgba(61, 214, 255, 0.12); }
 .jr-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px 14px; margin: 0; }
 .jr-stats div { display: grid; min-width: 0; }
 .jr-stats dt { color: var(--muted); font-size: 11px; }

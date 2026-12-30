@@ -364,9 +364,10 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 
 - **Explorer mode** is on from the start. Fog covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. Places on planets and moons appear once you have been there, and ore zones show only on explored ground. Stations, Lagrange points, jump points and other places in space that the game's own map shows are always visible, and so is what you selected, bookmarked or put on your route. Turn on **Known places** to show the rest, or **Hide fog** to switch explorer mode off. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
 - **Notes:** write one on any place under **Notes** in its details. **Journal → Notes** lists those of the star system you are looking at, and takes you there or sets a route.
-- **Discover places yourself:** in the **Journal** tab, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
+- **Settings:** the cog in the journal opens a page with all its switches.
+- **Discover places yourself:** in the journal’s settings, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
 - **Goals:** set objectives for yourself, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
-- **Recording and data** switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
+- **Your data:** the same page switches recording off, saves a backup, restores one, or deletes everything. You can also choose to keep your last 20 flights for replay. That is off until you turn it on.
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
 
@@ -430,7 +431,7 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 
 <img src="docs/images/saved-flights.jpg" width="560" alt="A list of saved flights with Replay, Export and Delete">
 
-- **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay**. Flights need the game's telemetry.
+- **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay** in the journal’s settings. Flights need the game's telemetry.
 - **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
 - **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
 - **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles, as in the picture below.

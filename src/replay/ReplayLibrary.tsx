@@ -40,7 +40,7 @@ export function ReplayLibrary() {
         ))}
         <li><span><strong>Demonstration flight</strong><small>Made up. Daymar to Hurston, 8 minutes</small></span><button type="button" className="ovl-chip" onClick={() => openReplay(DEMO_ID)}>Replay</button><button type="button" className="ovl-chip" onClick={() => openReplay(DEMO_ID, 'recap')}>Recap</button></li>
       </ul>
-      {!list.length && <p className="muted">No flights are kept yet. Turn on “Keep whole flights for replay” under Recording and data, or save one under Settings, Telemetry.</p>}
+      {!list.length && <p className="muted">No flights are kept yet. Turn on “Keep whole flights for replay” under the journal’s settings cog, or save one under Settings, Telemetry.</p>}
       <div className="ovl-chips">
         {list.length > SHOWN && <button type="button" className="ghost-btn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
         <button type="button" className="ghost-btn" onClick={() => file.current?.click()}>Open a flight file</button>

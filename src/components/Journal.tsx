@@ -16,9 +16,11 @@ import { useSystemNotes } from '@/store/notesStore'
 import { submitKept } from '@/store/placeStore'
 import { openGuide } from '@/store/guideStore'
 import { useSystemStore } from '@/store/systemStore'
+import { PhotoLibrary } from '@/photo/PhotoLibrary'
+import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import './journal.css'
 
-const PAGES = [['log', 'Journal'], ['notes', 'Notes'], ['expeditions', 'Goals'], ['data', 'Recording and data']] as const
+const PAGES = [['log', 'Journal'], ['notes', 'Notes'], ['expeditions', 'Goals']] as const
 const day = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const n = (v: number, digits = 0) => v.toLocaleString(undefined, { maximumFractionDigits: digits })
 /** Flights are long and jumps are longer, so both need their own unit. */
@@ -26,24 +28,36 @@ const far = (m: number) => (m < 1e3 ? `${n(m)} m` : m < 1e9 ? `${n(m / 1e3)} km`
 const height = (m: number) => `${n(m)} m`
 
 export function JournalPanel() {
-  const [page, setPage] = useState<(typeof PAGES)[number][0]>('log')
+  const [page, setPage] = useState<(typeof PAGES)[number][0] | 'settings'>('log')
   const { state, on, unsaved } = useJournal()
   const notes = useSystemNotes().length
   return (
+    <>
     <div className="jr">
       <div className="jr-tabs">
         {PAGES.map(([id, name]) => <button key={id} type="button" className={`ovl-chip ${page === id ? 'active' : ''}`} aria-pressed={page === id} onClick={() => setPage(id)}>{name}{id === 'notes' && notes > 0 && ` ${notes}`}</button>)}
+        <button type="button" className={`icon-btn jr-cog ${page === 'settings' ? 'active' : ''}`} title="Journal settings" aria-label="Journal settings" aria-pressed={page === 'settings'} onClick={() => setPage(page === 'settings' ? 'log' : 'settings')}><Cog /></button>
       </div>
       {state === 'failed' && <p className="jr-warn" role="alert">Your journal can’t be read, so nothing is being recorded. Restart the app to try again.</p>}
       {unsaved && <p className="jr-warn" role="alert">The journal could not be saved. The app keeps trying. Check the free space on this computer.</p>}
-      {!on && state !== 'failed' && page !== 'notes' && <p className="jr-warn">Recording is off. Turn it on under Recording and data.</p>}
+      {!on && state !== 'failed' && (page === 'log' || page === 'expeditions') && <p className="jr-warn">Recording is off. <button type="button" className="jr-link" onClick={() => setPage('settings')}>Open the journal settings</button> to turn it on.</p>}
       {page === 'log' && <Log />}
       {page === 'notes' && <NotesPanel />}
       {page === 'expeditions' && <Expeditions />}
-      {page === 'data' && <Data />}
+      {page === 'settings' && <Settings />}
     </div>
+    {page !== 'settings' && <><ReplayLibrary /><PhotoLibrary /></>}
+    </>
   )
 }
+
+const Cog = () => (
+  <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden fill="none" stroke="currentColor">
+    <circle cx="10" cy="10" r="5.4" strokeWidth="1.4" />
+    <circle cx="10" cy="10" r="2" strokeWidth="1.4" />
+    <path d="M10 4.6V1.8M10 15.4v2.8M4.6 10H1.8M15.4 10h2.8M6.18 6.18 4.2 4.2M13.82 13.82l1.98 1.98M6.18 13.82 4.2 15.8M13.82 6.18l1.98-1.98" strokeWidth="2.4" />
+  </svg>
+)
 
 function Toggle({ text, checked, onChange }: { text: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -68,7 +82,7 @@ function flyTo(system: SystemId, id: string) {
 const SHOWN = 30
 
 function Log() {
-  const { journal, rev, fog, known, auto, notice } = useJournal()
+  const { journal, rev, fog, auto } = useJournal()
   const [all, setAll] = useState(false)
   const [asking, setAsking] = useState('')
   const [only, setOnly] = useState<'all' | 'unmapped'>('all')
@@ -97,12 +111,7 @@ function Log() {
       </PanelSection>
 
       <PanelSection title="Worlds" actions={<span className="panel-count">{worlds.length}</span>}>
-        <Toggle text="Explorer mode: show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
-        {fog && <Toggle text="Show places I have not discovered" checked={known} onChange={(v) => choose({ known: v })} />}
-        {fog && <Toggle text="Discover places automatically when I visit them" checked={auto} onChange={(v) => choose({ auto: v })} />}
-        {fog && !auto && <p className="muted">Add places yourself: pick one in <b>Search</b> and choose <b>Mark as discovered</b>, or use the button here. Explored ground still clears the fog.</p>}
         {fog && !auto && <button type="button" className="ghost-btn" onClick={markHere}>Add the place where I am</button>}
-        {fog && <Toggle text="Tell me at the start that explorer mode is on" checked={notice} onChange={(v) => choose({ notice: v })} />}
         {!worlds.length && <p className="muted">Worlds appear here once you have been to them.</p>}
         <ul className="jr-list">
           {worlds.map((w) => {
@@ -278,10 +287,11 @@ function AddObjective({ id }: { id: string }) {
   )
 }
 
-// ---------------------------------------------------------------- the player's data
+// ---------------------------------------------------------------- settings
 
-function Data() {
-  const { on, flights, state } = useJournal()
+/** Every switch of the journal, and the player's data. */
+function Settings() {
+  const { on, flights, state, fog, known, auto, notice } = useJournal()
   const [sure, setSure] = useState('')
   const [note, setNote] = useState('')
   const file = useRef<HTMLInputElement>(null)
@@ -292,6 +302,13 @@ function Data() {
   const twice = (what: string, go: () => void) => () => (sure === what ? go() : setSure(what))
   return (
     <>
+      <PanelSection title="Explorer mode">
+        <Toggle text="Explorer mode: show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
+        {fog && <Toggle text="Show places I have not discovered" checked={known} onChange={(v) => choose({ known: v })} />}
+        {fog && <Toggle text="Discover places automatically when I visit them" checked={auto} onChange={(v) => choose({ auto: v })} />}
+        {fog && !auto && <p className="muted">Add places yourself: pick one in <b>Search</b> and choose <b>Mark as discovered</b>, or choose <b>Add the place where I am</b> on the journal’s first page. Explored ground still clears the fog.</p>}
+        {fog && <Toggle text="Tell me at the start that explorer mode is on" checked={notice} onChange={(v) => choose({ notice: v })} />}
+      </PanelSection>
       <PanelSection title="Recording">
         <Toggle text="Record my journal" checked={on} onChange={(v) => choose({ on: v })} />
         <p>The journal keeps, on this computer only: worlds and places you were at and when, explored ground, distances, landings, records, and sunrises and sunsets. It does not keep your route.</p>

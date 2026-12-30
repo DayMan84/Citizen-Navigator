@@ -62,12 +62,10 @@ import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
 import { MapDrawingBar } from '@/components/SharedMap'
 import { ReplayView, useReplaying } from '@/replay/ReplayView'
-import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import { CavesPanel } from '@/components/CavesPanel'
 import { CaveView } from '@/components/CaveView'
 import { startCaves, useCaves } from '@/store/caveStore'
 import { PhotoView } from '@/photo/PhotoView'
-import { PhotoLibrary } from '@/photo/PhotoLibrary'
 import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
@@ -294,8 +292,6 @@ export default function App() {
           {chrome && tab === 'journal' && (
             <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
               <JournalPanel />
-              <ReplayLibrary />
-              <PhotoLibrary />
             </FloatingPanel>
           )}
           {chrome && tab === 'guide' && (
