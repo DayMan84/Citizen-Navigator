@@ -1,16 +1,17 @@
 CREATE TABLE IF NOT EXISTS areas (
   id TEXT PRIMARY KEY, reporter TEXT NOT NULL, kind TEXT NOT NULL, system TEXT NOT NULL, body TEXT,
   x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, killer TEXT,
-  typed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, last_at INTEGER NOT NULL
+  typed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, last_at INTEGER NOT NULL,
+  shard TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS areas_reporter ON areas (reporter, at);
 -- Players who found an area quiet since it was last confirmed.
 CREATE TABLE IF NOT EXISTS quiet (area TEXT NOT NULL, reporter TEXT NOT NULL, PRIMARY KEY (area, reporter));
--- One player counts once a day against another, however often they are killed.
+-- One player counts once a day against another on each shard, however often they are killed.
 -- `typed` is 1 for a name the player typed, and 0 for one from the game log.
 CREATE TABLE IF NOT EXISTS kills (
   handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (handle, reporter, day)
+  shard TEXT NOT NULL DEFAULT '', PRIMARY KEY (handle, reporter, day, shard)
 );
 -- Players' ore finds. One player counts once in a cell, for each ore and game version.
 CREATE TABLE IF NOT EXISTS ore_finds (
@@ -56,3 +57,21 @@ CREATE TABLE IF NOT EXISTS approach_votes (
   PRIMARY KEY (approach, reporter, size)
 );
 CREATE INDEX IF NOT EXISTS approach_votes_reporter ON approach_votes (reporter, at);
+-- Requests for escorts and gunners. `handle` is NULL unless its player chose to share it, and again once the mission is closed.
+CREATE TABLE IF NOT EXISTS missions (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, shard TEXT NOT NULL, system TEXT NOT NULL, escort INTEGER NOT NULL, gunner INTEGER NOT NULL,
+  minutes INTEGER NOT NULL, pay INTEGER NOT NULL, note TEXT NOT NULL, handle TEXT, state TEXT NOT NULL, at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS missions_shard ON missions (shard, state, at);
+CREATE INDEX IF NOT EXISTS missions_owner ON missions (owner);
+CREATE TABLE IF NOT EXISTS mission_crew (
+  mission TEXT NOT NULL, reporter TEXT NOT NULL, role TEXT NOT NULL, handle TEXT, share TEXT, answered INTEGER NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (mission, reporter)
+);
+CREATE INDEX IF NOT EXISTS mission_crew_reporter ON mission_crew (reporter);
+-- How many missions a copy of the app posted today.
+CREATE TABLE IF NOT EXISTS mission_posts (reporter TEXT NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (reporter, day));
+-- What a player said about a mission giver. Only ever given back to the player who said it.
+CREATE TABLE IF NOT EXISTS mission_ratings (
+  owner TEXT NOT NULL, reporter TEXT NOT NULL, stars INTEGER NOT NULL, paid INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (reporter, owner)
+);

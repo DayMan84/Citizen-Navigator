@@ -2,6 +2,8 @@ import { PanelSection } from '@/components/PanelSection'
 import { getBody } from '@/data/stanton'
 import { DANGER, record } from '@/nav/danger'
 import { SERVICE, reportHere, undoReport, useDanger } from '@/store/dangerStore'
+import { ShardPicker } from '@/components/ShardPicker'
+import { useShard } from '@/store/shardStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -11,6 +13,7 @@ import { GONE, RADIUS_KM, levelOf } from '../../server/rules'
 export function DangerPanel({ onSettings }: { onSettings: () => void }) {
   const s = useOverlayStore()
   const { areas, offenders, note, own } = useDanger()
+  const separate = useShard((v) => v.separate)
   const system = useSystemStore((v) => v.systemId)
   const here = areas.filter((a) => a.system === system)
   const go = (body: string | null) => {
@@ -30,6 +33,7 @@ export function DangerPanel({ onSettings }: { onSettings: () => void }) {
         <span>Warnings are {s.dangerAlerts ? 'on' : 'off'}</span>
         <button type="button" className="ovl-chip" onClick={onSettings}>Change in settings</button>
       </div>
+      {SERVICE && separate && <ShardPicker what="reports" />}
       <div className="ovl-chips danger-actions">
         <button type="button" className="ovl-chip" onClick={() => reportHere('pvp')}>Report PvP here</button>
         <button type="button" className="ovl-chip" onClick={() => reportHere('griefing')}>Report griefing here</button>

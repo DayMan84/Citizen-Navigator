@@ -82,6 +82,43 @@ npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FRO
 - An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
 - `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
 
+### Shards
+
+Reports and missions only go to players on the same shard. `src/store/shardStore.ts` holds the player's shard, and `scripts/test-danger.mjs` tests the separation.
+
+- **Source:** the player types the name or confirms the one in the `<Join PU>` line of `Game.log`, for each shard anew. The telemetry fields with the shard must not be used for this: section 5 of the SDK license keeps telemetry on the player's device, and a scrambled value is still made from it.
+- **Sent:** the first half of a SHA-256 of the name. It keeps the plain name out of the database, but names can be guessed, so treat the code as if it were the name. No answer of the service contains it.
+- **Older copies** (0.6.0 and before) send no shard. Their reports are stored with an empty one, and only they get them.
+- A new app that meets the old service works as before, without separation.
+
+Before the first deploy with shards, update the live database once, then create the new tables, then deploy. In `server/`:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --file add-shards.sql
+```
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --file schema.sql
+```
+
+Release the app after the service, not before.
+
+## Missions
+
+`server/missions.ts` answers `/v1/missions`, and `node scripts/test-missions.mjs` tests it. A mission is `open`, `active` or `closed`.
+
+- **Handles** are given out by `mine()` only while a mission is active, and only to those the player chose. Closing sets them to NULL, and leaving or calling off deletes the row.
+- **Ratings** go back only to the player who gave them, for open missions of the same giver. No average is made or sent.
+- The random number for missions is not the one for reports, so the two can't be linked.
+- The free text of a mission is not checked by anyone. To take one down:
+
+```bash
+npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM missions WHERE note LIKE '%...%'"
+```
+
+- The app looks once a minute while the tab is open or the player is in a mission. Everyone else causes no requests.
+- Rows older than a week are deleted the next time anyone uses missions.
+
 ## Shared ore finds
 
 The same service holds players' ore finds under `/v1/ores`, in `server/ores.ts` and its own tables. `node scripts/test-ore-sharing.mjs` tests it.

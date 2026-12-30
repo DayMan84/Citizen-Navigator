@@ -259,7 +259,9 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 **What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
 
-**Reports are shared with everyone who uses the app.** They hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
+**Reports are shared with players on your shard.** Confirm your shard under **Filters → PvP and griefing** first. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from.
+
+Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
 The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last** to take that report back.
 
@@ -279,6 +281,19 @@ Patches show where people have looked as much as where the ore is, so a world wi
 **On Nyx I**, the app can't place other players' finds yet, because it doesn't know how that planet turns. It collects them and shows how many there are.
 
 **The finds you log are shared with everyone who uses the app.** They hold the ore, the place, the time and the game version, but not your name. Turn off **Share the finds I log** to keep new ones on your computer. **Undo last** and **Clear** also take shared finds back. Finds you logged before sharing existed are never sent.
+
+## Missions
+
+Ask other players on your shard for escort pilots and gunners, or fly for someone who asked. Open **Missions** and confirm your shard.
+
+1. **Ask:** say how many escort pilots and gunners you need, for how long, and the expected pay for each player in aUEC. A mission can stay up for a week at most.
+2. **Accept:** choose a place in a mission. The app asks whether you want to share your in-game handle. Type it to share it, or accept without one.
+3. **Start:** the mission giver starts it, also before every place is taken. Only now can they see the handles that were shared, to send invites in the game. The others see your handle only if you allowed that too.
+4. **Close:** the handles are deleted. Everyone who flew is asked whether they were paid, and to rate the mission giver.
+
+Nobody else sees your rating. The app shows it to you when the same player asks for help again. If nobody shares a handle, the mission works the same, and you find each other in the game.
+
+Pay is in-game money only, and you pay it in the game. RSI's terms forbid in-game work for real money. The app can't check who a player is or that anyone pays.
 
 ## Group operations
 
@@ -650,11 +665,11 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 | --- | --- |
 | The clipboard, after `/showlocation` | Your coordinates |
 | Star Citizen's own game telemetry, on your computer only | Flight readings and place names |
-| The game's log file, `Game.log` | Place names, your quantum route, and who killed you |
+| The game's log file, `Game.log` | Place names, your quantum route, your shard, and who killed you |
 
 `Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
-Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## Help
 
