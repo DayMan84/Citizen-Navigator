@@ -6,7 +6,7 @@ import { FloatingPanel } from '@/components/FloatingPanel'
 import { formatDistance } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, TRANSFER_COST, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, ON_TIME, RANKS, afterFailure, costText, counts, letterText, moodOf, mostPoints, rankAt, rankShare, ratingOf, type Result, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
@@ -327,8 +327,8 @@ function Pilot() {
   )
 }
 
-/** What moving everyone means, for the question on the map and the one in the list. */
-const transferText = (trip: Trip, name: string) => `Move your ${people(trip.offer.passengers)} from your ${trip.shipName} to your ${name}? It annoys them and costs ${TRANSFER_COST} points of the score, and boarding takes ${clock(trip.offer.loadS)} again.${counts(trip) ? ' The expected arrival stays the same.' : ''}`
+/** John's words, for the question on the map and the one in the list. */
+const transferText = (trip: Trip, name: string) => `Would you like to move your ${trip.offer.passengers === 1 ? 'passenger' : 'passengers'} from the ${trip.shipName} to your ${name}? Moving passengers will restart the boarding timer and inconvenience passengers. The process will negatively impact overall flight quality.`
 const move = () => {
   const { other } = usePassengers.getState()
   if (other) transferNow(driveOf(other.key, other.name))
