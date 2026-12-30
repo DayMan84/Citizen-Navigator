@@ -1,4 +1,5 @@
 import { useState, type SyntheticEvent } from 'react'
+import { FUNNEL } from '@/components/MapToolbar'
 import { toggleWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
 import { usePassengers } from '@/store/passengerStore'
@@ -51,6 +52,12 @@ export function MapSideBar({ beside }: { /** Next to the map and not over it. */
             <svg viewBox="0 0 24 24" aria-hidden><path d={shape} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
           </button>
         ))}
+        {/* The map tools, which have it otherwise, make way for the survey and caves. */}
+        {beside && (
+          <button type="button" className={open.includes('filters') ? 'active' : ''} aria-label="Filters" aria-expanded={open.includes('filters')} onClick={() => toggleWindow('filters')} onMouseEnter={show('Filters')} onMouseLeave={hide} onBlur={hide}>
+            <svg viewBox="0 0 20 20" aria-hidden><path d={FUNNEL} fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+          </button>
+        )}
       </nav>
       {tip && <span className="map-side-tip" style={{ right: tip.right, top: tip.y }} aria-hidden>{tip.name}{tip.name === 'Passenger flights' && note && <small>{note.text}</small>}</span>}
     </>

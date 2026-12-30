@@ -78,12 +78,15 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | See more options for a place | Right-click it |
 | Measure a distance | Select the ruler, then two objects |
 | Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
+| Choose what the map shows | Select **Filters**, the funnel at the bottom of the tools at the left |
+| Open the settings | Select the cog beside the search bar |
+| Show or hide the map controls | Select the button at the top left of the map |
 
 ### Destinations and routes
 
 ![Searching for a place](docs/images/search.png)
 
-Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
+Type a name in the search bar and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
 
 ### Route planner
 

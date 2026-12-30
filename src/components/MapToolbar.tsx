@@ -3,11 +3,15 @@ import { PinIcon } from './PersonalMarkers'
 import { getBody } from '@/data/stanton'
 import { useBookmarkStore, useSystemBookmarks } from '@/store/bookmarkStore'
 import { useMapTools } from '@/store/mapToolsStore'
+import { toggleWindow, useWindows } from '@/store/mapWindows'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
 
-/** Vertical tool rail on the map: measure, lighting, labels, bookmark, reset camera. */
+export const FUNNEL = 'M3 4h14l-5.4 6.6V16.5l-3.2-1.8v-4.1z'
+
+/** Vertical tool rail on the map: measure, lighting, labels, bookmark, reset camera, filters. */
 export function MapToolbar() {
+  const filtering = useWindows((s) => s.open.includes('filters'))
   const measuring = useMapTools((s) => s.measuring)
   const measureA = useMapTools((s) => s.measureA)
   const measureB = useMapTools((s) => s.measureB)
@@ -104,6 +108,9 @@ export function MapToolbar() {
             <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M14.5 3v3.5H11" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
+        </button>
+        <button type="button" className={filtering ? 'active' : ''} title="Filters · choose what the map shows" aria-label="Filters" aria-expanded={filtering} onClick={() => toggleWindow('filters')}>
+          <svg viewBox="0 0 20 20" aria-hidden><path d={FUNNEL} fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
         </button>
       </div>
       {measuring && (

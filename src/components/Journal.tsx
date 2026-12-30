@@ -24,6 +24,7 @@ import { PhotoLibrary } from '@/photo/PhotoLibrary'
 import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import './journal.css'
 
+export const COG = 'M18.5 12A6.5 6.5 0 1 1 5.5 12A6.5 6.5 0 1 1 18.5 12Z M14.4 12A2.4 2.4 0 1 1 9.6 12A2.4 2.4 0 1 1 14.4 12Z M12 5.5V2 M12 18.5V22 M5.5 12H2 M18.5 12H22 M7.4 7.4 4.9 4.9 M16.6 16.6 19.1 19.1 M7.4 16.6 4.9 19.1 M16.6 7.4 19.1 4.9'
 /** Icons are our own drawings, on a grid of 24. */
 const PAGES: [JournalPage, string, string][] = [
   ['log', 'Journal', 'M12 6.5C10 4.5 6.5 4 3 4.5V18.5C6.5 18 10 18.5 12 20.5C14 18.5 17.5 18 21 18.5V4.5C17.5 4 14 4.5 12 6.5V20.5'],
@@ -32,7 +33,7 @@ const PAGES: [JournalPage, string, string][] = [
   ['goals', 'Goals', 'M4 5.5 6 7.5 9.5 3.5 M4 13 6 15 9.5 11 M4 20.5H9 M13 6H21 M13 13.5H21 M13 20.5H21'],
   ['replays', 'Replays', 'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12Z M10 8 16 12 10 16Z'],
   ['photos', 'Photos', 'M3 7H8L9.5 4.5H14.5L16 7H21V19.5H3Z M16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13Z'],
-  ['settings', 'Settings', 'M18.5 12A6.5 6.5 0 1 1 5.5 12A6.5 6.5 0 1 1 18.5 12Z M14.4 12A2.4 2.4 0 1 1 9.6 12A2.4 2.4 0 1 1 14.4 12Z M12 5.5V2 M12 18.5V22 M5.5 12H2 M18.5 12H22 M7.4 7.4 4.9 4.9 M16.6 16.6 19.1 19.1 M7.4 16.6 4.9 19.1 M16.6 7.4 19.1 4.9'],
+  ['settings', 'Settings', COG],
 ]
 const day = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const n = (v: number, digits = 0) => v.toLocaleString(undefined, { maximumFractionDigits: digits })

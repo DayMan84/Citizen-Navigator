@@ -17,6 +17,8 @@ export type CardStyle = 'card' | 'ring' | 'dash'
 export type OverlayDisplay = {
   /** ARK title bar, footer tabs, frame border and corner brackets. */
   showChrome: boolean
+  /** How to move the map, in its top left corner. */
+  showMapHelp: boolean
   /** Dark panel / space background behind the map (off = map floats over the game). */
   showBackground: boolean
   /**
@@ -155,6 +157,7 @@ export type OverlayDisplay = {
 
 export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   showChrome: true,
+  showMapHelp: true,
   showBackground: true,
   backdrop: 'universe',
   skyBrightness: 0.5,
