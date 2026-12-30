@@ -167,7 +167,12 @@ export function OreFinder() {
   const places = ore ? [...ore.places].sort((a, b) => Number(b.system === system) - Number(a.system === system)) : []
 
   return (
-    <PanelSection title="Ore map" hint="Marks the planets and moons that have an ore, coloured by how common it is among their rocks.">
+    <PanelSection title="Ore map" tip={<>
+      <p>Marks the planets and moons that have an ore, coloured by how common it is among their rocks.</p>
+      <p><b>Rings and shares</b> come from the Star Citizen Wiki{data && `, game version ${data.version}`}. Shares count rocks of the same mining type, and a ring means the ore is on that world, but not where.</p>
+      <p><b>Shaded patches</b> come from players, from blue for one find to red for {HOT} or more close together: white dots are yours, pink dots are from others. They show where people have looked as much as where the ore is, and finds from an earlier patch are fainter.</p>
+      <p><b>Known areas</b> are only on Arial and Hurston, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours.</p>
+    </>}>
       <label className="ovl-toggle">
         <input type="checkbox" className="ovl-switch-input" checked={on} onChange={(e) => set({ oreMap: e.target.checked, ...(ore ? {} : { ore: 'Quantainium' }) })} />
         <span className="ovl-switch" aria-hidden />
@@ -219,9 +224,6 @@ export function OreFinder() {
           </ul>
         </>
       )}
-      <p className="ovl-note">
-        Rings and shares come from the Star Citizen Wiki. Shares count rocks of the same mining type, and a ring means the ore is on that world, but not where. Shaded patches come from players, from blue for one find to red for {HOT} or more close together: white dots are yours, pink dots are from others. They show where people have looked as much as where the ore is, and finds from an earlier patch are fainter. Apart from that, only Arial and Hurston have known areas, and only for some ores: there the ground is coloured, and grey on acidic ground where the ore never spawns. Those edges are estimated from the surface colours. {data && `From the Star Citizen Wiki, game version ${data.version}.`}
-      </p>
     </PanelSection>
   )
 }

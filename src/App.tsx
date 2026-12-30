@@ -2,15 +2,17 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useMarkers } from '@/store/markerStore'
 import { MarkerEditor } from '@/components/PersonalMarkers'
 import { BookmarksPanel } from '@/components/BookmarksPanel'
-import { FloatingPanel } from '@/components/FloatingPanel'
+import { FloatingPanel, makeWay } from '@/components/FloatingPanel'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { MapContextMenu } from '@/components/MapContextMenu'
-import { MapSideBar, type SideTab } from '@/components/MapSideBar'
+import { MapCorner } from '@/components/MapCorner'
+import { MapSideBar } from '@/components/MapSideBar'
 import { MapToolbar } from '@/components/MapToolbar'
 import { InfoPanel } from '@/components/InfoPanel'
 import { LoadingSplash } from '@/components/LoadingSplash'
-import { NavFeedback } from '@/components/NavFeedback'
+import { NameButton } from '@/components/NameButton'
 import { NavHud } from '@/components/NavHud'
+import { foldKey, unfold } from '@/store/settingsFolds'
 import { OverlaySettingsPanel, type SettingsSection } from '@/components/OverlaySettingsPanel'
 import { TextureJobBar } from '@/components/TextureJobBar'
 import { PoiFilterPanel } from '@/components/PoiFilterPanel'
@@ -30,6 +32,7 @@ import { getBody } from '@/data/stanton'
 import { isSiteZoomable } from '@/map/poiFilters'
 import { StantonMap } from '@/map/StantonMap'
 import { useNavStore } from '@/store/navStore'
+import { showWindow, toggleWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
 import { startTrail } from '@/store/trailStore'
@@ -41,7 +44,7 @@ import { startSharedMaps } from '@/store/sharedMaps'
 import { startApproaches } from '@/store/approachStore'
 import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { startJournal } from '@/store/journalStore'
-import { FogLegend, JournalPanel } from '@/components/Journal'
+import { COG, FogLegend, JournalPanel } from '@/components/Journal'
 import { MissionAsk } from '@/components/MissionAsk'
 import { startMissionNotes } from '@/store/missionNoteStore'
 import { ExplorerNotice } from '@/components/ExplorerNotice'
@@ -57,7 +60,6 @@ import { startLive } from '@/store/liveStore'
 import { DangerPanel } from '@/components/DangerPanel'
 import { MapDanger, MapHolds } from '@/components/DangerAlert'
 import { useSystemStore } from '@/store/systemStore'
-import { systemName } from '@/data/systems'
 import { GalaxyMap } from '@/components/GalaxyMap'
 import { GameCard } from '@/components/GameCard'
 import { SurveyView } from '@/components/SurveyView'
@@ -74,8 +76,6 @@ import { CardPlacer } from '@/components/CardPlacer'
 import { MapPassengers, PassengerLeave, PassengerLetter, PassengerTransfer, TrafficLegend } from '@/components/Passengers'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
-
-type ArkTab = 'search' | SideTab | 'display' | 'overlay'
 
 /** Floating controls shown when the frame is hidden (HUD mode). */
 function BareToolbar() {
@@ -145,11 +145,9 @@ export default function App() {
   const showNavHud = useOverlayStore((s) => s.showNavHud)
   const systemId = useSystemStore((s) => s.systemId)
   const [section, setSection] = useState<SettingsSection>('map')
-  const [tab, setTab] = useState<ArkTab>('search')
-  // A second click on an open tab closes it.
-  const pick = (id: ArkTab) => setTab(tab === id ? 'search' : id)
+  const open = useWindows((s) => s.open)
   const guideAsked = useGuide((s) => s.asked)
-  useEffect(() => { if (guideAsked) setTab('journal') }, [guideAsked])
+  useEffect(() => { if (guideAsked) showWindow('journal') }, [guideAsked])
   const selectedPin = useMarkers(s => selectedBodyId?.startsWith('pin:') ? s.pins.find(p => p.system === systemId && p.id === selectedBodyId) : undefined)
   const selected = selectedPin ?? (selectedBodyId ? getBody(selectedBodyId) : null)
   const focusName = selected?.name ?? destination?.name
@@ -167,7 +165,7 @@ export default function App() {
   const caving = useCaves((s) => s.openId !== null)
   // Both lie over the map, so its own controls have nothing to work on.
   const covered = surveying || caving
-  // The replay and the photo planner fill the map too, with controls up to its edges.
+  // The replay and the photo planner fill the map too, and lie over the windows, so the bar goes away.
   const sideFloats = chrome && !covered && !replaying && !planning
   const placing = useWindowStore((s) => s.placing) && inGame
   // Also sizes the window for the card's shape and the readouts beside it.
@@ -224,20 +222,20 @@ export default function App() {
           {caving && <ErrorBoundary label="Cave map"><CaveView paused={inGame} /></ErrorBoundary>}
           {interactive && !caving && <SurveySwitch />}
           {showBackground && !covered && <div className="map-vignette" />}
-          {!covered && (chrome || selected) && focusName && <div className="map-focus-chip">{focusName}</div>}
+          {!covered && <MapCorner focus={chrome || selected ? focusName : undefined} help={chrome} />}
           {!chrome && <BareToolbar />}
           {chrome && interactive && !covered && <MapToolbar />}
           {interactive && <MapContextMenu />}
-          {interactive && !caving && tab !== 'display' && <OreLegend />}
+          {interactive && !caving && !open.includes('filters') && <OreLegend />}
           {interactive && !covered && <FogLegend />}
           {interactive && <MapDanger />}
           {interactive && <MapReroute />}
           {interactive && <MapHolds />}
           {interactive && !caving && <TrafficLegend />}
-          <MapPassengers covered={covered} />
+          <MapPassengers covered={covered} framed={chrome} />
           {interactive && <MissionEnd />}
           {interactive && <MissionAsk />}
-          {showNavHud && !caving && <NavHud />}
+          {showNavHud && !caving && <NavHud idle={chrome && interactive} />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (
             <button
@@ -253,70 +251,64 @@ export default function App() {
               System view
             </button>
           )}
-          {chrome && !covered && (
-            <div className="map-hint">
-              {inLocalView
-                ? 'Scroll to zoom · drag to orbit · System view returns to the star'
-                : `${systemName(systemId)} · scroll to zoom · double-click to fly to an object`}
-            </div>
-          )}
-
           <div id="ark-float-root" className="ark-float-root" />
           {interactive && <GalaxyMap />}
 
-          {chrome && tab === 'bookmarks' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <BookmarksPanel onLocate={() => setTab('search')} />
-            </div>
+          {chrome && open.includes('bookmarks') && (
+            <FloatingPanel id="bookmarks" title="Bookmarks" storageKey="sc-nav-bookmarks-panel" wide={420}>
+              <BookmarksPanel onLocate={() => makeWay('bookmarks')} />
+            </FloatingPanel>
           )}
-          {chrome && tab === 'routes' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel">
-              <div>
-                <WaypointPanel />
-                <div className="waypoint-panel"><ApproachPanel /><SharedApproaches onLocate={() => setTab('search')} /></div>
-              </div>
-            </div>
+          {chrome && open.includes('routes') && (
+            <FloatingPanel id="routes" title="Routes" storageKey="sc-nav-routes-panel" wide={420}>
+              <WaypointPanel />
+              <div className="waypoint-panel"><ApproachPanel /><SharedApproaches onLocate={() => makeWay('routes')} /></div>
+            </FloatingPanel>
           )}
-          {chrome && tab === 'ops' && (
-            <FloatingPanel title="Operations" storageKey="sc-nav-ops-panel" onClose={() => setTab('search')}>
+          {chrome && open.includes('ops') && (
+            <FloatingPanel id="ops" title="Operations" storageKey="sc-nav-ops-panel">
               <OperationsPanel />
             </FloatingPanel>
           )}
-          {chrome && tab === 'missions' && (
-            <FloatingPanel title="Missions" tip={PAY_TERMS} storageKey="sc-nav-missions-panel" onClose={() => setTab('search')}>
+          {chrome && open.includes('missions') && (
+            <FloatingPanel id="missions" title="Missions" tip={PAY_TERMS} storageKey="sc-nav-missions-panel">
               <MissionsPanel />
             </FloatingPanel>
           )}
-          {chrome && tab === 'expeditions' && (
-            <FloatingPanel title="Expeditions" storageKey="sc-nav-expeditions-panel" onClose={() => setTab('search')}>
+          {chrome && open.includes('expeditions') && (
+            <FloatingPanel id="expeditions" title="Expeditions" storageKey="sc-nav-expeditions-panel">
               <ExpeditionsPanel />
             </FloatingPanel>
           )}
-          {chrome && tab === 'journal' && (
-            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" wide={500} onClose={() => setTab('search')}>
+          {chrome && open.includes('journal') && (
+            <FloatingPanel id="journal" title="Journal" storageKey="sc-nav-journal-panel" wide={500}>
               <JournalPanel />
             </FloatingPanel>
           )}
-          {chrome && tab === 'caves' && !caving && (
-            <FloatingPanel title="Caves and interiors" storageKey="sc-nav-caves-panel" onClose={() => setTab('search')}>
+          {chrome && open.includes('caves') && !caving && (
+            <FloatingPanel id="caves" title="Caves and interiors" storageKey="sc-nav-caves-panel">
               <CavesPanel />
             </FloatingPanel>
           )}
-          {chrome && tab === 'display' && (
-            <FloatingPanel title="Filters" storageKey="sc-nav-filters-panel" onClose={() => setTab('search')}>
-              <DangerPanel onSettings={() => { setSection('reports'); setTab('overlay') }} />
+          {chrome && open.includes('filters') && (
+            <FloatingPanel id="filters" title="Filters" storageKey="sc-nav-filters-panel">
+              <DangerPanel onSettings={() => { setSection('reports'); unfold(foldKey('reports', 'PvP and griefing')); showWindow('settings') }} />
               <OreFinder />
               <PoiFilterPanel />
-              <NavFeedback />
             </FloatingPanel>
           )}
-          {chrome && tab === 'overlay' && (
-            <div className="ark-float-panel ark-overlay-panel ark-display-panel ark-settings-panel">
+          {chrome && open.includes('settings') && (
+            <div
+              className="ark-float-panel ark-overlay-panel ark-display-panel ark-settings-panel"
+              style={{ zIndex: 41 + Math.max(0, open.indexOf('settings')) }}
+              onPointerDownCapture={() => showWindow('settings')}
+              onFocusCapture={() => showWindow('settings')}
+            >
               <OverlaySettingsPanel section={section} onSection={setSection} />
             </div>
           )}
         </div>
-        {chrome && <MapSideBar open={tab} beside={!sideFloats} onPick={pick} />}
+        {chrome && !replaying && !planning && <MapSideBar beside={covered} />}
         </div>
 
         {chrome && (
@@ -332,29 +324,13 @@ export default function App() {
             </div>
 
             <div className="ark-footer-right">
-              <div className="ark-tabs">
-                {(
-                  [
-                    ['search', 'SEARCH'],
-                    ['display', 'FILTERS'],
-                    ['overlay', 'SETTINGS'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`ark-tab ${tab === id ? 'active' : ''}`}
-                    onClick={() => pick(id)}
-                  >
-                    <span className="ark-tab-label">{label}</span>
-                  </button>
-                ))}
-              </div>
-
               {/* ARK: thin search field lives in the footer; results float over the map. */}
               <div className="ark-footer-search active">
                 <SearchBar compact floatingResults />
               </div>
+              <NameButton side="above" name="Settings" className={`ark-settings-btn ${open.includes('settings') ? 'active' : ''}`} aria-expanded={open.includes('settings')} onClick={() => toggleWindow('settings')}>
+                <svg viewBox="0 0 24 24" aria-hidden><path d={COG} fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+              </NameButton>
             </div>
           </footer>
         )}

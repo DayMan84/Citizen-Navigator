@@ -79,6 +79,11 @@ const isDev = !app.isPackaged
 /** The packaged pages come from scnav://app, so their root paths such as /data/... work as they do on the dev server. */
 const APP_PAGE = isDev ? process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173' : 'scnav://app/index.html'
 const DIST = path.join(__dirname, '../dist')
+const ICON = path.join(isDev ? path.join(__dirname, '../public') : DIST, 'app-icon.ico')
+// From source the program is electron.exe. An id of its own keeps Windows from grouping it with other Electron apps under
+// their icon. The packaged exe has the icon built in, and needs no id: with one, shortcuts made by hand would not match it.
+const DEV_APP_ID = 'DayMan84.CitizenNavigator.Source'
+if (isDev) app.setAppUserModelId(DEV_APP_ID)
 
 /** File in the built app for a scnav://app path. Null for anything outside that folder. */
 function appFile(pathname: string) {
@@ -352,6 +357,7 @@ function createWindow() {
     saved && saved.width >= MIN_WIDTH && saved.height >= MIN_HEIGHT ? saved : defaultBounds
 
   win = new BrowserWindow({
+    icon: ICON,
     x: bounds.x,
     y: bounds.y,
     width: bounds.width,
@@ -377,6 +383,17 @@ function createWindow() {
       autoplayPolicy: 'no-user-gesture-required',
     },
   })
+
+  if (isDev && process.platform === 'win32') {
+    // Pinned to the taskbar, the button starts launch.bat with this icon, and not a bare electron.exe.
+    win.setAppDetails({
+      appId: DEV_APP_ID,
+      appIconPath: ICON,
+      appIconIndex: 0,
+      relaunchCommand: `cmd.exe /c "${path.join(__dirname, '../launch.bat')}"`,
+      relaunchDisplayName: 'Citizen-Navigator',
+    })
+  }
 
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
 

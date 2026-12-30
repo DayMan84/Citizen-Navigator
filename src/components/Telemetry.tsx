@@ -29,6 +29,8 @@ function mode(f: Frame) {
 }
 function location(f: Frame) { return f.locations.map(p => p.name || p.id).join(' › ') || 'Unknown location' }
 
+const FAR = 'Route exceeds estimated range. Plan a fuel stop.'
+
 export function TelemetryPanel() {
   const t = useTelemetry()
   const autoSystem = useOverlayStore(s => s.autoSystem)
@@ -41,6 +43,7 @@ export function TelemetryPanel() {
   const stop = player && dest && !legs.length && t.range && i?.quantum && q?.state !== 4 &&
     t.confidence !== 'LOST' && t.confidence !== 'APPROXIMATE'
     ? fuelStop([player.x,player.y,player.z],dest.position,t.range,i.quantum) : undefined
+  const far = Boolean(f && plan && t.range != null && plan.totalDistance > t.range)
   const rows = f && {
     Frame: f.sequence, Mode: mode(f), Ship: f.ship || '—',
     'Master mode': ['—','NAV','SCM','Stealth'][f.master ?? 0],
@@ -65,7 +68,7 @@ export function TelemetryPanel() {
   }
   return <>
     <div className="set-col">
-      <PanelSection title="Game telemetry" tip={<>
+      <PanelSection title="Game telemetry" alert={!t.active && t.status !== 'Disconnected' && t.status} tip={<>
         <p>Enable Game Telemetry in Comms. The passphrase is saved encrypted on this computer once it works, and the overlay reconnects by itself. Use /showlocation for a precise fix.</p>
         <p>Local only · 127.0.0.1:2942 · SDK 5.0.4</p>
       </>}>
@@ -94,6 +97,23 @@ export function TelemetryPanel() {
       <PanelSection title="Ship handling" tip={<ShipProfilesTip />}>
         <ShipProfiles />
       </PanelSection>
+    </div>
+    <div className="set-col">
+      <PanelSection title="Live instruments" alert={far && FAR}>
+        <div className="sc-feed">
+          {!f && <p className="muted">Connect to the game to see location, flight and environmental readings.</p>}
+          {f && rows && <>
+            <strong>{location(f)} {f.armistice && ' · Armistice'}</strong>
+            <dl>{Object.entries(rows).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            {player && <button onClick={() => markWeatherHere(airSource(f) === 'outside' ? conditions(f) ?? '' : '')}>Mark weather here</button>}
+            {far && <b>{FAR}</b>}
+            {stop && <button onClick={() => useNavStore.getState().appendPlaceAsWaypoint(stop)}>
+              Add possible fuel stop · {stop.name}
+            </button>}
+            <details><summary>Live navigation fields</summary><pre>{JSON.stringify(f,null,2)}</pre></details>
+          </>}
+        </div>
+      </PanelSection>
       <PanelSection title="Recordings & history">
         <div className="sc-feed">
           <FlightLab live={!!f} />
@@ -104,23 +124,6 @@ export function TelemetryPanel() {
             <div className="sc-history">{[...t.history].reverse().map((p,k) =>
               <p key={k}>{p.system} · {new Date(p.at).toLocaleString()}<br/>{[p.x,p.y,p.z].join(', ')} m</p>)}</div>
           </details>
-        </div>
-      </PanelSection>
-    </div>
-    <div className="set-col">
-      <PanelSection title="Live instruments">
-        <div className="sc-feed">
-          {!f && <p className="muted">Connect to the game to see location, flight and environmental readings.</p>}
-          {f && rows && <>
-            <strong>{location(f)} {f.armistice && ' · Armistice'}</strong>
-            <dl>{Object.entries(rows).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            {player && <button onClick={() => markWeatherHere(airSource(f) === 'outside' ? conditions(f) ?? '' : '')}>Mark weather here</button>}
-            {plan && t.range != null && plan.totalDistance > t.range && <b>Route exceeds estimated range. Plan a fuel stop.</b>}
-            {stop && <button onClick={() => useNavStore.getState().appendPlaceAsWaypoint(stop)}>
-              Add possible fuel stop · {stop.name}
-            </button>}
-            <details><summary>Live navigation fields</summary><pre>{JSON.stringify(f,null,2)}</pre></details>
-          </>}
         </div>
       </PanelSection>
     </div>

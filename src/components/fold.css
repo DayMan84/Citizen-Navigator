@@ -1,0 +1,18 @@
+/* Blocks that open and close. The button covers the whole heading, with the help and the actions above it. */
+.panel-section.foldable.foldable { padding: 0 12px 12px; }
+.panel-section.foldable.folded.folded { padding-bottom: 0; }
+.panel-section.foldable .panel-section-head.panel-section-head { position: relative; margin: 0 -12px 10px; padding: 9px 12px 8px; background: rgba(61, 214, 255, 0.06); }
+.panel-section.folded .panel-section-head.panel-section-head { margin-bottom: 0; border-bottom-color: transparent; }
+.panel-section.foldable .panel-section-head:has(h3 button:hover) { background: rgba(61, 214, 255, 0.13); }
+.panel-section-body[hidden] { display: none; }
+.fold-title { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.fold-title h3 { margin: 0; }
+.fold-title h3 button { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.fold-title h3 button::after { content: ''; position: absolute; inset: 0; }
+.fold-title h3 button:focus-visible { outline: none; }
+.fold-title h3 button:focus-visible::after { outline: 2px solid #96e5ff; outline-offset: -2px; }
+.fold-title svg { flex: none; }
+.fold-title h3 button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.foldable .tip-icon, .foldable .panel-section-actions { position: relative; z-index: 1; }
+.fold-alert { margin: 4px 0 0 18px; font-size: 12px; line-height: 1.35; color: var(--warn); }
+@media (prefers-reduced-motion: no-preference) { .fold-title svg { transition: transform 120ms ease-out; } }

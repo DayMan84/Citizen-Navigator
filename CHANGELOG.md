@@ -25,13 +25,23 @@
 - **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
 - **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
-- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
-- **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
+- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
+- **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name.
+- **Several windows at once:** each icon of that bar switches its window on or off and stays lit while it is open. Drag a window by its title, resize it at any edge or corner, and close it with the × at its top right. A click brings it to the front, and the app remembers its place and size.
+- **Bookmarks and Routes** are windows like the others now.
+- **Passenger flights on the bar:** their button moved from the map to an icon, which shows while passenger mode is on and turns green where flights leave.
+- **Tidier map page:** **Filters** is an icon at the bottom of the tools at the left, and **Settings** a cog beside the search bar. The Search button is gone, as the bar is always there.
+- **Map controls:** an icon at the top left of the map opens a list of what the mouse does there. It is closed until you open it, and the app remembers your choice. The buttons to report PvP or griefing are there too.
+- **Position block:** it now stands at the top center of the map, and **Nav status** at its bottom opens what was in Filters. The arrow at its top right hides the block, and leaves a small tab that brings it back. **Settings → Navigation** still has the other places. If you turn the block off, the nav status is there instead.
+- **Names of the icons:** the tools at the left, the map controls and the settings show their names in the same way as the bar at the right.
+- **Clearer Filters window:** the explanations are behind an i.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
 - **Note groups:** sort your notes into groups that fold open and closed, under **Journal → Notes**. The page now shows the notes of every star system, not only the one on the map.
 - **Mission notes:** accept a mission in the game, and the app asks whether to keep a note with its requirements. Count what you have gathered, drop the mission, and pick it up again when you are ready: the same note goes on. The game does not name every requirement, so you can add and change them yourself. **New list** makes one without a mission. Turn it off, or only the question, under **Journal → Settings**.
 - **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under the journal.
+- **App icon:** the taskbar, Alt+Tab and the exe show the app's blue diamond instead of the Electron icon.
 - **Help on demand:** explanations in the settings, the journal and the other windows beside the map moved behind a small **i**. Point at it, click it or reach it with Tab. What needs you to act, such as a missing game log, stays on the page.
+- **Settings that fold:** every block in the settings and in the journal’s settings is closed until you select its heading, and closed again the next time you open them. A block that needs you to act says so while it is closed.
 - **Deleting the journal** is a red block now, and asks for confirmation in a popup over the journal.
 - **Journal settings:** a cog in the journal opens one page with all its switches: explorer mode, discovering places, recording and keeping whole flights. Your choices stay as they were.
 

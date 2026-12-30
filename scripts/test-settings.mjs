@@ -14,6 +14,8 @@ const code = buildSync({
       export { FlightCard, cardSceneKey, cardTransition } from './src/components/GameCard'
       export { demos, previewFrame } from './src/components/TransitionPreview'
       export { useOverlayStore } from './src/store/overlayStore'
+      export { foldKey, unfold, useSettingsFolds } from './src/store/settingsFolds'
+      export { closeWindow, showWindow } from './src/store/mapWindows'
       export { loadSystemDump } from './src/data/stanton'
     `,
   },
@@ -59,6 +61,27 @@ test('every display option is still on some settings page', () => {
     'Match my ship', 'Marker colour', 'Trail line', '/showlocation dots', 'Trail colour', 'Clear trail', 'Route colour', 'Route width', 'Frame &amp; panels', 'Always on top (framed)', 'Opacity',
     'Check for updates', 'Location titles', 'Title delay', 'HUD layout',
   ]) assert.ok(html.includes('>' + label + '<'), label)
+})
+
+test('every settings block starts closed, and its heading says so', () => {
+  for (const section of Object.keys(groups)) {
+    const html = renderToStaticMarkup(createElement(OverlaySettingsPanel, { section, onSection() {} }))
+    const blocks = html.match(/<section class="panel-section/g).length
+    assert.equal(html.match(/<button type="button" aria-expanded="false" aria-controls="/g)?.length, blocks, section)
+    assert.equal(html.match(/<div class="panel-section-body" id="[^"]+" hidden=""/g)?.length, blocks, section)
+  }
+})
+
+test('open blocks are closed again once the settings close', () => {
+  const { closeWindow, foldKey, showWindow, unfold, useSettingsFolds } = mod.exports
+  unfold(foldKey('reports', 'PvP and griefing'))
+  showWindow('settings')
+  assert.deepEqual(useSettingsFolds.getState().open, ['reports/PvP and griefing'], 'a link opens its block')
+  showWindow('journal')
+  closeWindow('journal')
+  assert.equal(useSettingsFolds.getState().open.length, 1, 'other windows leave it alone')
+  closeWindow('settings')
+  assert.deepEqual(useSettingsFolds.getState().open, [])
 })
 
 test('explanations are tooltips that name what they explain', () => {

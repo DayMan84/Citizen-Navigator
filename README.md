@@ -71,19 +71,27 @@ The full map opens over the game. Zoom from the whole system down to a single st
 
 | To do this | Do this |
 | --- | --- |
-| Zoom and turn | Scroll, and drag |
+| Zoom | Scroll |
+| Rotate the map | Hold the left mouse button and drag |
+| Move the map sideways | Hold the right mouse button and drag |
+| Select something | Click it |
 | Fly to something | Double-click it |
 | Go back to the whole system | Select **SYS** |
 | Change star system | Select **GLX** |
 | See more options for a place | Right-click it |
 | Measure a distance | Select the ruler, then two objects |
 | Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
+| Choose what the map shows | Select **Filters**, the funnel at the bottom of the tools at the left |
+| Open the settings | Select the cog beside the search bar |
+| See the mouse controls, or report an attack | Select the mouse icon at the top left of the map |
+| See the nav status | Select **Nav status** on the position block at the top of the map |
+| Hide or show the position block | Select the arrow at its top right, or the small tab it leaves at the edge of the map |
 
 ### Destinations and routes
 
 ![Searching for a place](docs/images/search.png)
 
-Type a name in **Search** and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
+Type a name in the search bar and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
 
 ### Route planner
 
@@ -241,7 +249,7 @@ The game does not tell the app your thrust, mass or cargo, so a loaded ship can 
 
 ![Red and yellow areas on Daymar, with a warning that PvP was reported 37 km away](docs/images/pvp-map.jpg)
 
-Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there.
+Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there, or use the report buttons under the mouse icon at the top left of the map.
 
 **To cancel**, choose **Cancel** on the map or press `Ctrl+Alt+N` within 10 seconds. The report is only sent after that, so nobody else sees a cancelled one. This works the same for ore finds and for reports the app makes from the game log.
 
@@ -265,7 +273,7 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
-The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last** to take that report back.
+The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last report** to take that report back.
 
 ### Ore finds
 
@@ -391,7 +399,7 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or the passenger icon at the right of the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
 
@@ -427,7 +435,7 @@ If you take the pilot seat of another ship during a flight, the app asks whether
 
 The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
 
-Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or in the same settings. All of this has been tried with made-up flights, not in the game yet.
 
 ### Flight recording and replay
 
@@ -538,6 +546,8 @@ The app has to know how wide the camera sees. If you don't know the field of vie
 Pictures stay on your PC. They are not part of exported or shared maps, which hold only what you drew. Pictures bent by a lens are not straightened, and several pictures are not joined into one.
 
 ## Settings and shortcuts
+
+Every block in the settings starts closed. Select its heading to open it, and point at the small **i** for an explanation.
 
 ### Update your position with one press
 

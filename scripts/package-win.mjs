@@ -37,6 +37,7 @@ const [folder] = await packager({
   name: 'Citizen-Navigator',
   platform: 'win32',
   arch: 'x64',
+  icon: path.join(root, 'public', 'app-icon.ico'),
   electronVersion: JSON.parse(readFileSync(path.join(root, 'node_modules/electron/package.json'), 'utf8')).version,
   overwrite: true,
   prune: false,

@@ -48,6 +48,7 @@ To build the same zip on your own computer, for example to try it first, run `np
 
 - Installed copies look at the latest release and offer to update when its tag, such as `v0.2.0`, is higher than their own version. They only install a file with the exact name that `npm run package` gives it, and check it against the SHA-256 that GitHub lists. Drafts and pre-releases are ignored.
 - An app run from source is never replaced. It links to the releases page instead.
+- The icon is `public/app-icon.ico`. `npm run icon` draws it again from the app's mark, after a change to `.ark-brand-mark`.
 - The exe is not code signed, so Windows SmartScreen warns about it.
 - Settings are in `%APPDATA%\sc-nav-overlay`, shared with the development version. Bookmarks, notes, markers and display options are kept separately by each, because the development version runs from `localhost`.
 
@@ -260,7 +261,13 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 
 Explanations are tooltips, not lines on the page. Give `PanelSection` or a `Toggle` a `tip`, or wrap any words in `Tip` (`src/components/Tip.tsx`). It adds the i, opens on hover, keyboard focus and click, and can hold a link. Use `hint` only for a state that the player needs at every look. Errors and anything the player has to act on stay on the page. A tip about a live value shows the current value.
 
+An icon button over the map is a `NameButton` (`src/components/NameButton.tsx`), which shows its name on mouse over. Don't give it a `title`, or two show.
+
 For something that can't be undone, use `danger` on the section and ask with `ConfirmOver`, a popup over the panel that it belongs to.
+
+### Windows over the map
+
+`src/store/mapWindows.ts` holds the open windows, with the front one last. Add a window there, give it an icon in `MapSideBar.tsx`, and draw it in a `FloatingPanel` with the same id, which brings moving, resizing, the close button and the saved place. `placeBeside` (`floatingRect.ts`) chooses where a new one opens, so that the titles of the others stay in sight. Which windows are open is not saved.
 
 ### Navigating overlapping objects
 

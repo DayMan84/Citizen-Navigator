@@ -8,13 +8,15 @@ import { changeSetup, forgetSetup, placeFor, useCockpit, useSetups } from '@/sto
 import type { CardStyle } from '@/store/overlayStore'
 import { CARD, RING, STRIP, type CardSettings } from '../../electron/services/cardPlacement'
 import { UpdateStatus } from './UpdatePrompt'
+import { useUpdate } from '@/store/updateStore'
 import { panelPath } from '@/nav/cardFold'
 import { DISC } from '@/nav/globeView'
 import { bandArc, bandPath, onBand, ringPose, shares } from '@/nav/ringFold'
 import { useTrail } from '@/store/trailStore'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { TelemetryPanel } from './Telemetry'
-import { PanelSection } from '@/components/PanelSection'
+import { NAV_STATUS_TIP, NavFeedback } from '@/components/NavFeedback'
+import { Folds, PanelSection } from '@/components/PanelSection'
 import { Tip } from '@/components/Tip'
 import {
   useOverlayStore,
@@ -27,6 +29,7 @@ import { SERVICE } from '@/store/dangerStore'
 import { leave } from '@/store/passengerStore'
 import { useNavStore } from '@/store/navStore'
 import { togglePinned, useWindowStore } from '@/store/windowStore'
+import { foldKey, toggleFold, unfold, useSettingsFolds } from '@/store/settingsFolds'
 import { TextureProgress } from '@/components/TextureJobBar'
 import type { HiResProgress, TextureJob } from '../../electron/services/hiResTextures'
 
@@ -130,6 +133,7 @@ function OptionalDownloads() {
     <PanelSection
       title="Optional downloads"
       tip="Placeholders draw immediately. Each VerseGuide archive is unpacked and then deleted. Install both writes the 2K and 8K maps from that one download."
+      alert={job?.phase === 'error' && job.message}
     >
       <div className="set-pack">
         <span>Built-in placeholders</span>
@@ -286,14 +290,14 @@ function prettyAccel(accel: string) {
 }
 
 /** The keys that belong to a block, with a way to change them. */
-function KeyList({ ids, hotkeys, onEdit }: { ids: HotkeyId[]; hotkeys: Record<HotkeyId, string> | null; onEdit: () => void }) {
+function KeyList({ ids, hotkeys, onEdit }: { ids: HotkeyId[]; hotkeys: Record<HotkeyId, string> | null; onEdit: (ids: HotkeyId[]) => void }) {
   if (!hotkeys) return <p className="muted">Hotkeys are available in the desktop app.</p>
   return (
     <>
       <dl className="set-keys">
         {ids.map((id) => <div key={id}><dt>{HOTKEY_LABELS[id]}</dt><dd>{prettyAccel(hotkeys[id] || 'Unassigned')}</dd></div>)}
       </dl>
-      <button type="button" className="ovl-chip" onClick={onEdit}>Edit hotkeys</button>
+      <button type="button" className="ovl-chip" onClick={() => onEdit(ids)}>Edit hotkeys</button>
     </>
   )
 }
@@ -591,12 +595,20 @@ export function OverlaySettingsPanel({ section, onSection }: {
   useEffect(() => {
     if (!interactive || section !== 'overlay') setTesting(false)
   }, [interactive, section])
+  const unfolded = useSettingsFolds((f) => f.open)
+  const update = useUpdate((u) => u.state)
   const board = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const select = (id: SettingsSection) => {
     if (id === section) return
     board.current?.parentElement?.scrollTo({ top: 0 })
     onSection(id)
+  }
+  /** Opens the hotkey blocks that hold these, and goes to the first. */
+  const editKeys = (ids: HotkeyId[]) => {
+    unfold(...HOTKEY_GROUPS.filter(([, keys]) => keys.some((k) => ids.includes(k))).map(([title]) => foldKey('hotkeys', title)))
+    select('hotkeys')
+    requestAnimationFrame(() => document.getElementById(ids[0])?.focus())
   }
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = sections.length
@@ -895,10 +907,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             </div>
             {hotkeys && <div className="ovl-row">
               <span>{prettyAccel(hotkeys.miniZoomIn || 'Unassigned')} in · {prettyAccel(hotkeys.miniZoomOut || 'Unassigned')} out · {prettyAccel(hotkeys.miniZoomReset || 'Unassigned')} reset</span>
-              <button type="button" className="ovl-chip" onClick={() => {
-                select('hotkeys')
-                requestAnimationFrame(() => document.getElementById('miniZoomIn')?.focus())
-              }}>Edit hotkeys</button>
+              <button type="button" className="ovl-chip" onClick={() => editKeys(['miniZoomIn', 'miniZoomOut', 'miniZoomReset'])}>Edit hotkeys</button>
             </div>}
           </PanelSection>
 
@@ -946,7 +955,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="Sign and flights button over the game" k="passengerBar" />
               <Toggle label="Cabin sounds" k="passengerSound" />
               <Toggle label="Traffic on the map" k="showTraffic" />
-              <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+              <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={editKeys} />
               {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the separate sign and flight list back</button>}
             </>}
           </PanelSection>
@@ -955,7 +964,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <p>Types /showlocation into the game's chat, once for each press.</p>
             <p>Let go of all keys first, and finish or close any chat message you are typing. The app never sends it by itself.</p>
           </>}>
-            <KeyList ids={['showLocation']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+            <KeyList ids={['showLocation']} hotkeys={hotkeys} onEdit={editKeys} />
             {window.scNav?.promptShowLocation && <button type="button" className="ovl-chip" onClick={() => void window.scNav.promptShowLocation()}>Send it now</button>}
           </PanelSection>
 
@@ -1006,6 +1015,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
 
           <PanelSection
             title="Game route sync"
+            alert={logTrouble && `Log: ${logStatus}`}
             tip={<>
               <p>Mirror in-game QT destinations from Game.log onto the overlay (EAC-safe).</p>
               <p>Named places draw to that body. Mission beacons use the last named hop as a proxy — not the projected start body.</p>
@@ -1113,7 +1123,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
           </PanelSection>
 
-          <PanelSection title="Destination HUD" tip="Compact distance / ETA / fix readout over the map.">
+          <PanelSection title="Destination HUD" tip={<><p>Compact distance / ETA / fix readout over the map.</p><p>Its arrow folds it away to a small tab. <b>Nav status</b> opens more. While the HUD is off, the nav status is here.</p></>}>
             <div className="ovl-grid">
               <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
             </div>
@@ -1142,9 +1152,9 @@ export function OverlaySettingsPanel({ section, onSection }: {
             </div>
             {s.navHudPlacement === 'panel' && (
               <div className="ovl-row">
-                <span>Panel corner</span>
+                <span>Panel place</span>
                 <div className="ovl-chips">
-                  {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+                  {([['tc', 'Top center'], ['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right']] as const).map(([c, label]) => (
                     <button
                       key={c}
                       type="button"
@@ -1152,13 +1162,14 @@ export function OverlaySettingsPanel({ section, onSection }: {
                       disabled={!s.showNavHud}
                       onClick={() => s.set({ hudCorner: c })}
                     >
-                      {c.toUpperCase()}
+                      {label}
                     </button>
                   ))}
                 </div>
               </div>
             )}
           </PanelSection>
+          {!s.showNavHud && <PanelSection title="Nav status" tip={NAV_STATUS_TIP}><NavFeedback /></PanelSection>}
         </div>
       </div>
     ),
@@ -1192,7 +1203,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           )}
 
           <PanelSection title="Report hotkeys">
-            <KeyList ids={REPORT_KEYS} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
+            <KeyList ids={REPORT_KEYS} hotkeys={hotkeys} onEdit={editKeys} />
           </PanelSection>
         </div>
       </div>
@@ -1200,7 +1211,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
     hotkeys: (
       <>
         <div className="set-columns">
-          {[HOTKEY_GROUPS.slice(0, 2), HOTKEY_GROUPS.slice(2)].map((groups, i) => (
+          {[HOTKEY_GROUPS.slice(0, 3), HOTKEY_GROUPS.slice(3)].map((groups, i) => (
             <div className="set-col" key={i}>
               {groups.map(([title, ids]) => (
                 <PanelSection key={title} title={title}>
@@ -1232,7 +1243,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         </div>
         {hotkeys && (
           <div className="ovl-row set-save">
-            <span className="muted" role="status">{hotkeyMsg ?? 'Click a field, then press the keys. Backspace clears it. Save to apply.'}</span>
+            <span className="muted" role="status">{hotkeyMsg ?? 'Open a block, click a field, then press the keys. Backspace clears it. Save to apply.'}</span>
             <button type="button" className="ghost-btn" onClick={() => void saveHotkeys()}>
               Save hotkeys
             </button>
@@ -1265,7 +1276,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="UI scale" k="uiScale" min={0.75} max={1.4} step={0.05} />
           </PanelSection>
 
-          <PanelSection title="App updates" tip="Looks for a newer version on GitHub at startup, and asks before installing it.">
+          <PanelSection title="App updates" alert={update?.status === 'available' && update.version !== s.skippedVersion && `Version ${update.version} is available.`} tip="Looks for a newer version on GitHub at startup, and asks before installing it.">
             <Toggle label="Check for updates" k="checkUpdates" />
             <UpdateStatus />
           </PanelSection>
@@ -1338,7 +1349,9 @@ export function OverlaySettingsPanel({ section, onSection }: {
       {sections.map(([id]) => (
         <div key={id} role="tabpanel" id={'settings-page-'+id} hidden={section !== id}
           aria-labelledby={'settings-tab-'+id} className="set-page">
-          {section === id && pages[id]}
+          {section === id && (
+            <Folds.Provider value={{ isOpen: (title) => unfolded.includes(foldKey(id, title)), toggle: (title) => toggleFold(foldKey(id, title)) }}>{pages[id]}</Folds.Provider>
+          )}
         </div>
       ))}
     </div>

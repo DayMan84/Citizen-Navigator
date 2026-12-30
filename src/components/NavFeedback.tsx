@@ -1,8 +1,10 @@
-import { PanelSection } from '@/components/PanelSection'
 import { toSurfaceM } from '@/nav/liveNav'
 import { distanceMeters, formatDistance, getBodies, getBody, getDumpMeta } from '@/data/stanton'
 import { useNavStore } from '@/store/navStore'
 
+export const NAV_STATUS_TIP = 'Live fix, destination, and watcher messages.'
+
+/** Where the app thinks the player is and what it is reading. Opens under the position block, or in the settings while that is off. */
 export function NavFeedback() {
   const player = useNavStore((s) => s.player)
   const destination = useNavStore((s) => s.destination)
@@ -21,83 +23,81 @@ export function NavFeedback() {
       : null
 
   return (
-    <PanelSection title="Nav status" hint="Live fix, destination, and watcher messages.">
-      <div className="nav-feedback">
-        <div className="nav-row">
-          <span className="nav-label">Position</span>
-          <span className="nav-value">
-            {player
-              ? `${player.source === 'clipboard' ? 'Live fix' : player.source === 'log' ? 'Log estimate' : 'Demo'}${
-                  player.label ? ` · ${player.label}` : ''
-                }`
-              : 'Waiting for /showlocation or game.log'}
-          </span>
+    <div className="nav-feedback">
+      <div className="nav-row">
+        <span className="nav-label">Position</span>
+        <span className="nav-value">
+          {player
+            ? `${player.source === 'clipboard' ? 'Live fix' : player.source === 'log' ? 'Log estimate' : 'Demo'}${
+                player.label ? ` · ${player.label}` : ''
+              }`
+            : 'Waiting for /showlocation or game.log'}
+        </span>
+      </div>
+      {player && (
+        <div className="nav-coords">
+          X {player.x.toFixed(0)} · Y {player.y.toFixed(0)} · Z {player.z.toFixed(0)}
         </div>
-        {player && (
-          <div className="nav-coords">
-            X {player.x.toFixed(0)} · Y {player.y.toFixed(0)} · Z {player.z.toFixed(0)}
-          </div>
-        )}
-        <div className="nav-row">
-          <span className="nav-label">Destination</span>
-          <span className="nav-value">
-            {destination ? (
-              <>
-                {destination.name}
-                {destination.qtMarker ? ' · QT' : ''}
-              </>
-            ) : (
-              'Select an object → Route to in info'
-            )}
-          </span>
-        </div>
-        {dist && (
-          <div className="nav-distance">
-            <span>Straight-line</span>
-            <strong>{dist}</strong>
-          </div>
-        )}
-        {selected?.description && <p className="nav-desc">{selected.description}</p>}
-        <div className="nav-actions">
-          {selected && (
-            <button type="button" className="ghost-btn" onClick={() => appendPlaceAsWaypoint(selected)}>
-              + Add stop
-            </button>
+      )}
+      <div className="nav-row">
+        <span className="nav-label">Destination</span>
+        <span className="nav-value">
+          {destination ? (
+            <>
+              {destination.name}
+              {destination.qtMarker ? ' · QT' : ''}
+            </>
+          ) : (
+            'Select an object → Route to in info'
           )}
-          {!player && (
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={() => {
-                const planet = getBodies().find((b) => b.kind === 'planet')
-                if (!planet) return
-                setPlayer({
-                  x: planet.position[0] + 20_000_000,
-                  y: planet.position[1],
-                  z: planet.position[2] + 8_000_000,
-                  source: 'manual',
-                  at: Date.now(),
-                  label: `demo near ${planet.name}`,
-                })
-              }}
-            >
-              Demo position
-            </button>
-          )}
+        </span>
+      </div>
+      {dist && (
+        <div className="nav-distance">
+          <span>Straight-line</span>
+          <strong>{dist}</strong>
         </div>
-        {(hint || logStatus || dataNote) && (
-          <div className="nav-status">
-            {hint && <div>{hint}</div>}
-            {logStatus && <div className="muted">{logStatus}</div>}
-            {dataNote && <div className="muted">{dataNote}</div>}
-          </div>
+      )}
+      {selected?.description && <p className="nav-desc">{selected.description}</p>}
+      <div className="nav-actions">
+        {selected && (
+          <button type="button" className="ghost-btn" onClick={() => appendPlaceAsWaypoint(selected)}>
+            + Add stop
+          </button>
         )}
-        {meta && (
-          <div className="data-meta muted">
-            Dataset · {meta.bodyCount} bodies · {meta.poiCount} POIs · {meta.qtCount} QT
-          </div>
+        {!player && (
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              const planet = getBodies().find((b) => b.kind === 'planet')
+              if (!planet) return
+              setPlayer({
+                x: planet.position[0] + 20_000_000,
+                y: planet.position[1],
+                z: planet.position[2] + 8_000_000,
+                source: 'manual',
+                at: Date.now(),
+                label: `demo near ${planet.name}`,
+              })
+            }}
+          >
+            Demo position
+          </button>
         )}
       </div>
-    </PanelSection>
+      {(hint || logStatus || dataNote) && (
+        <div className="nav-status">
+          {hint && <div>{hint}</div>}
+          {logStatus && <div className="muted">{logStatus}</div>}
+          {dataNote && <div className="muted">{dataNote}</div>}
+        </div>
+      )}
+      {meta && (
+        <div className="data-meta muted">
+          Dataset · {meta.bodyCount} bodies · {meta.poiCount} POIs · {meta.qtCount} QT
+        </div>
+      )}
+    </div>
   )
 }

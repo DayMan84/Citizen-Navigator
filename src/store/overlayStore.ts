@@ -17,6 +17,8 @@ export type CardStyle = 'card' | 'ring' | 'dash'
 export type OverlayDisplay = {
   /** ARK title bar, footer tabs, frame border and corner brackets. */
   showChrome: boolean
+  /** How to move the map, in its top left corner. */
+  showMapHelp: boolean
   /** Dark panel / space background behind the map (off = map floats over the game). */
   showBackground: boolean
   /**
@@ -121,10 +123,12 @@ export type OverlayDisplay = {
   /** Shade the map by where passengers are waiting and which way they fly. */
   showTraffic: boolean
   showNavHud: boolean
+  /** Folded away to a small tab by the player. */
+  navHudFolded: boolean
   /** Where the destination / fix readout sits when enabled. */
   navHudPlacement: NavHudPlacement
-  /** Legacy corner used only when placement is the boxed panel. */
-  hudCorner: 'tl' | 'tr' | 'bl' | 'br'
+  /** Where the boxed panel stands: the top center, or a corner. */
+  hudCorner: 'tc' | 'tl' | 'tr' | 'bl' | 'br'
   /** Mirror in-game QT destinations parsed from game.log onto the overlay route. */
   syncGameRoute: boolean
   /** Change the map to the star system the game says the player is in. */
@@ -155,6 +159,7 @@ export type OverlayDisplay = {
 
 export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   showChrome: true,
+  showMapHelp: false,
   showBackground: true,
   backdrop: 'universe',
   skyBrightness: 0.5,
@@ -213,8 +218,9 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   passengerSound: true,
   showTraffic: true,
   showNavHud: true,
-  navHudPlacement: 'bottom',
-  hudCorner: 'tl',
+  navHudFolded: false,
+  navHudPlacement: 'panel',
+  hudCorner: 'tc',
   syncGameRoute: true,
   autoSystem: true,
   uiScale: 1,
@@ -261,7 +267,7 @@ export const useOverlayStore = create<OverlayState>()(
     }),
     {
       name: 'sc-nav-overlay-display',
-      version: 9,
+      version: 11,
       partialize: ({ set: _s, toggle: _t, reset: _r, ...rest }) => rest,
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Partial<OverlayDisplay> & Record<string, unknown>
@@ -280,6 +286,13 @@ export const useOverlayStore = create<OverlayState>()(
         // Click-through became game mode, which has its own card.
         delete p.hudWhenClickThrough
         delete p.clickThroughOpacity
+        // The list of map controls was open for everyone before.
+        if (version < 10) delete p.showMapHelp
+        // The position block moved to the top center. A layout the player chose stays, apart from the top left, where the map controls are now.
+        if (version < 11 && (p.navHudPlacement === 'bottom' || (p.navHudPlacement === 'panel' && (p.hudCorner ?? 'tl') === 'tl'))) {
+          p.navHudPlacement = 'panel'
+          p.hudCorner = 'tc'
+        }
         if (!p.labelColor) p.labelColor = '#ffffff'
         if (version < 3 && !p.backdrop) {
           p.backdrop = p.showStars === false ? 'off' : 'universe'

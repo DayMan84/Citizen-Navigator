@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "postinstall": "node scripts/fix-electron.js",
     "fix:electron": "node scripts/fix-electron.js",
+    "icon": "node scripts/build-icon.mjs",
     "data:fetch": "node scripts/fetch-starmap.mjs",
     "data:starmap": "node scripts/fetch-starmap-space.mjs",
     "data:ores": "node scripts/build-ores.mjs",
