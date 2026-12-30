@@ -60,7 +60,7 @@ export function CabinMark({ trip }: { trip: Trip }) {
 }
 export function cabinCell(trip: Trip, sign: boolean) {
   const { text, colour } = status(trip), air = airLeft(trip)
-  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `PASSENGERS ${trip.offer.passengers}${sign ? ' · BELTS ON' : ''}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
+  return { key: 'cabin', label: air ? 'NO LIFE SUPPORT' : `${trip.offer.passengers} PAX · BELTS ${sign ? 'ON' : 'OFF'}`, value: air ?? `${text} ${Math.ceil(trip.score)}`, colour: air ? '#ff5a4f' : colour }
 }
 
 function useCabins() {
