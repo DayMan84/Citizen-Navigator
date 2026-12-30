@@ -404,12 +404,14 @@ Every flight starts with a score of 100:
 | More than 4 g for over 5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
 
-The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. You lose one rank, and get a letter from corporate, if:
+The score decides the mood on your flight card: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
 
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,
 - you die and lose the ship in flight, or
 - you turn off passenger mode during a flight. The app asks first.
+
+A failed flight takes rank points off your total: twice the most the flight could pay for complaints or a cancelled flight, and five times for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
 Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
 

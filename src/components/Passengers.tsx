@@ -7,7 +7,7 @@ import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, RANKS, demoted, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, RANKS, afterFailure, costText, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
@@ -421,7 +421,7 @@ export function PassengerLetter() {
   )
 }
 
-/** Asks before the end of passenger mode costs the player a flight and a rank. */
+/** Asks before the end of passenger mode costs the player a flight and points. */
 export function PassengerLeave() {
   const leaving = usePassengers((s) => Boolean(s.leaving))
   const trip = usePassengers((s) => s.trip)
@@ -431,12 +431,11 @@ export function PassengerLeave() {
   const open = Boolean(leaving && trip && interactive)
   useEffect(() => { if (open && !box.current?.open) box.current?.showModal() }, [open])
   if (!open || !trip) return null
-  const rank = rankAt(points), after = rankAt(demoted(points))
   return (
     <dialog ref={box} className="update-prompt pax-letter" aria-labelledby="pax-leave-title" onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); stay() }}>
       <h2 id="pax-leave-title">Cancel your passenger flight?</h2>
       <p>Turning off passenger mode cancels your flight to {trip.offer.to.name} with {people(trip.offer.passengers)}. It counts as a failed flight.</p>
-      <p>{after < rank ? `Your rank drops from ${RANKS[rank].name} to ${RANKS[after].name}.` : `You stay a ${RANKS[rank].name}, but lose your progress towards the next rank.`}</p>
+      <p>{costText(points, afterFailure(points, trip, trip.failure ?? 'cancelled'))}</p>
       <footer>
         <button type="button" className="ovl-chip" onClick={() => leaveNow()}>Turn off and fail the flight</button>
         <button type="button" className="ovl-chip active" autoFocus onClick={stay}>Keep flying</button>

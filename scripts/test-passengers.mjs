@@ -155,23 +155,31 @@ test('dying on foot beside a parked ship leaves the passengers alive', () => {
   m.step(f.t, { dt: 0.1, piloting: false, present: true, died: true })
   assert.equal(f.t.failure, undefined)
 })
-test('ranks take a while, and losing one keeps the progress within it', () => {
+test('ranks follow the points, and a failure takes some off', () => {
   assert.deepEqual(m.RANKS.map((r) => r.name), ['Cadet', 'Trainee', 'Second Officer', 'First Officer', 'Senior First Officer', 'Captain'])
   assert.deepEqual([0, 249, 250, 15_000, 99_999].map((p) => m.rankAt(p)), [0, 0, 1, 5, 5])
-  for (const p of [0, 100, 250, 625, 999, 1000, 5000, 7499, 14_999, 15_000, 18_000, 90_000]) {
-    const after = m.demoted(p)
-    assert.equal(m.rankAt(after), Math.max(0, m.rankAt(p) - 1), String(p))
-  }
-  assert.equal(m.demoted(100), 0)
-  assert.equal(m.demoted(2000), 625)
+  const t = { offer: { points: 40 } }
+  for (const [failure, cost] of [['cancelled', 80], ['complaints', 80], ['expired', 200], ['lost', 200]]) assert.equal(m.afterFailure(2000, t, failure), 2000 - cost)
+  assert.equal(m.afterFailure(50, t, 'lost'), 0)
+  // Only the minimum of the rank decides.
+  assert.deepEqual([1080, 1079].map((p) => m.rankAt(m.afterFailure(p, t, 'complaints'))), [2, 1])
   assert.equal(m.ratingOf([]), null)
   assert.equal(m.ratingOf([{ score: 100 }, { score: 80 }, { score: 90, failure: 'lost' }]), 60)
 })
 test('letters say what went wrong and what it costs', () => {
-  const base = { at: T, to: 'Orison', passengers: 4, before: 2000, after: 625, complaints: [] }
-  for (const failure of ['complaints', 'expired', 'lost', 'cancelled']) assert.match(m.letterText({ ...base, failure }).body.join(' '), /Second Officer to Trainee/)
-  assert.match(m.letterText({ ...base, failure: 'lost', before: 100, after: 0 }).body.join(' '), /already a Cadet/)
-  assert.equal(m.complaintsOf({ signFaults: 2, turns: 1, airlessS: 70 }).length, 3)
+  const base = { at: T, to: 'Orison', passengers: 4, before: 1050, after: 970, complaints: [] }
+  for (const failure of ['complaints', 'expired', 'lost', 'cancelled']) assert.match(m.letterText({ ...base, failure }).body.join(' '), /costs you 80 rank points.*rank drops to Trainee/)
+  assert.match(m.letterText({ ...base, failure: 'lost', before: 2000, after: 1800 }).body.join(' '), /200 rank points\. You keep your rank of Second Officer/)
+  assert.match(m.letterText({ ...base, failure: 'lost', before: 0, after: 0 }).body.join(' '), /no rank points to lose/)
+  const said = (x) => m.complaintsOf({ signFaults: 0, signLandings: 0, turns: 0, airlessS: 0, ...x })
+  assert.deepEqual(said({}), [])
+  assert.deepEqual(said({ signFaults: 1 }), ['You took off without the seatbelt sign on.'])
+  assert.deepEqual(said({ signFaults: 5, signLandings: 2 }), ['You took off 3 times without the seatbelt sign on.', 'You landed twice without the seatbelt sign on.'])
+  assert.deepEqual(said({ signFaults: 1, signLandings: undefined }), ['The seatbelt sign was off during a take-off or landing.'])
+  assert.deepEqual(said({ signFaults: 2, signLandings: undefined }), ['The seatbelt sign was off during 2 take-offs or landings.'])
+  assert.deepEqual(said({ turns: 1 }), ['A hard turn threw people about while the seatbelt sign was off.'])
+  assert.deepEqual(said({ turns: 2 }), ['Hard turns threw people about twice while the seatbelt sign was off.'])
+  assert.deepEqual([1, 59.7, 61, 125].map((airlessS) => said({ airlessS })[0].slice(34)), ['1 second.', '1 minute.', '1 minute and 1 second.', '2 minutes and 5 seconds.'])
 })
 
 const room = (ship) => m.roomIn(m.findShip(cabins, ship))
@@ -316,6 +324,6 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   assert(state().trip && !state().leaving)
   m.leave(() => off++)
   m.leaveNow(at)
-  assert.deepEqual([off, state().trip, state().leaving, state().letter.failure, state().points], [2, null, null, 'cancelled', 625])
+  assert.deepEqual([off, state().trip, state().leaving, state().letter.failure, state().points], [2, null, null, 'cancelled', 2000 - 2 * last.points])
   assert.equal(state().results.at(-1).failure, 'cancelled')
 })

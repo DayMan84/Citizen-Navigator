@@ -63,6 +63,8 @@ export type Trip = {
   /** Metres a second when the pilot was last at the controls. */
   lastSpeed?: number
   signFaults: number; turns: number; airlessS: number
+  /** How many of `signFaults` were landings. Flights saved by an older version do not have it. */
+  signLandings?: number
   /** Seconds since the last take-off or landing. */
   sinceMoveS: number
   gS: number; calmS: number; gCounted: boolean
@@ -81,7 +83,7 @@ export type Happening =
   | { kind: 'over'; failure?: Failure }
 
 export const newTrip = (offer: Offer, ship: string, shipName: string, now: number): Trip => ({
-  offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, turns: 0, airlessS: 0,
+  offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, signLandings: 0, turns: 0, airlessS: 0,
   sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, startedAt: now,
 })
 
@@ -144,7 +146,10 @@ export function step(t: Trip, m: Moment): Happening[] {
   const fault = (what: 'takeoff' | 'landing' | 'turn', cost: number) => {
     t.score = Math.max(0, t.score - cost)
     if (what === 'turn') t.turns++
-    else t.signFaults++
+    else {
+      t.signFaults++
+      if (what === 'landing' && t.signLandings != null) t.signLandings++
+    }
     out.push({ kind: 'fault', what, cost })
   }
   const aboard = t.stage === 'ready' || t.stage === 'flying'
@@ -223,7 +228,7 @@ export const RANKS = [
   { name: 'Senior First Officer', from: 7500, most: 90 },
   { name: 'Captain', from: 15_000, most: 200 },
 ] as const
-/** Points past Captain that count as a full rank, for working out what is left after losing one. */
+/** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500
 
 export const rankAt = (points: number) => Math.max(0, RANKS.filter((r) => points >= r.from).length - 1)
@@ -233,12 +238,20 @@ export function rankShare(points: number) {
   const span = i + 1 < RANKS.length ? RANKS[i + 1].from - RANKS[i].from : CAPTAIN_SPAN
   return Math.min(1, (points - RANKS[i].from) / span)
 }
-/** One full rank down, as far through the lower one as the pilot was through this. A Cadet starts over. */
-export function demoted(points: number) {
-  const i = rankAt(points)
-  if (i <= 0) return 0
-  const low = RANKS[i - 1].from, top = RANKS[i].from
-  return Math.min(top - 1, Math.floor(low + rankShare(points) * (top - low)))
+/**
+ * What a failure costs, in times the most points the flight could pay, so it weighs the same at every rank. Ours to
+ * choose. Calling a flight off costs as much as complaints, or it would be the cheap way out of a bad one.
+ */
+export const FAILURE_COST: Record<Failure, number> = { cancelled: 2, complaints: 2, expired: 5, lost: 5 }
+/** The pilot's points after a failure. The rank follows from them. */
+export const afterFailure = (points: number, t: Pick<Trip, 'offer'>, failure: Failure) => Math.max(0, points - t.offer.points * FAILURE_COST[failure])
+/** What that does to the pilot, for the warning and the letter. */
+export function costText(before: number, after: number) {
+  const was = RANKS[rankAt(before)].name, now = RANKS[rankAt(after)].name, lost = before - after
+  if (!lost) return `You have no rank points to lose, so you stay a ${was}.`
+  const points = `${lost.toLocaleString('en-US')} rank point${lost === 1 ? '' : 's'}`
+  return was === now ? `This costs you ${points}. You keep your rank of ${was}.`
+    : `This costs you ${points}. That is below the minimum for ${was}, so your rank drops to ${now}.`
 }
 export const earned = (t: Pick<Trip, 'offer' | 'score'>) => Math.round((t.offer.points * t.score) / 100)
 
@@ -251,23 +264,28 @@ export function ratingOf(results: Result[]) {
 }
 
 export type Letter = { failure: Failure; at: number; to: string; passengers: number; before: number; after: number; complaints: string[] }
-export function complaintsOf(t: Pick<Trip, 'signFaults' | 'turns' | 'airlessS'>) {
-  const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
-  return [
-    ...(t.signFaults ? [`The seatbelt sign was off for a take-off or landing ${times(t.signFaults)}.`] : []),
-    ...(t.turns ? [`Passengers were thrown about without a seatbelt sign ${times(t.turns)}.`] : []),
-    ...(t.airlessS >= 1 ? [`The cabin was without life support for ${t.airlessS < 60 ? `${Math.round(t.airlessS)} seconds` : `${Math.floor(t.airlessS / 60)} min ${Math.round(t.airlessS % 60)} s`}.`] : []),
-  ]
+export function complaintsOf({ signFaults, signLandings, turns, airlessS }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'>) {
+  const often = (n: number) => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`)
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+  const out: string[] = []
+  if (signLandings == null) {
+    if (signFaults) out.push(`The seatbelt sign was off during ${signFaults === 1 ? 'a take-off or landing' : `${signFaults} take-offs or landings`}.`)
+  } else {
+    if (signFaults > signLandings) out.push(`You took off${often(signFaults - signLandings)} without the seatbelt sign on.`)
+    if (signLandings) out.push(`You landed${often(signLandings)} without the seatbelt sign on.`)
+  }
+  if (turns) out.push(`${turns === 1 ? 'A hard turn' : 'Hard turns'} threw people about${often(turns)} while the seatbelt sign was off.`)
+  const s = Math.round(airlessS)
+  if (s >= 1) out.push(`The cabin had no life support for ${[s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')}.`)
+  return out
 }
 /** The words of a letter from corporate. */
 export function letterText(l: Letter): { subject: string; body: string[] } {
-  const people = l.passengers === 1 ? 'the passenger' : `all ${l.passengers} passengers`
-  const rank = l.before !== l.after && rankAt(l.before) !== rankAt(l.after)
-    ? `Your rank is reduced from ${RANKS[rankAt(l.before)].name} to ${RANKS[rankAt(l.after)].name}, effective immediately.`
-    : 'You are already a Cadet, the lowest rank there is. Your progress towards the next one has been cancelled.'
+  const people = l.passengers === 1 ? 'your passenger' : `all ${l.passengers} passengers`
+  const rank = costText(l.before, l.after)
   if (l.failure === 'complaints') return {
     subject: 'Complaints about your flight',
-    body: [`We are displeased with your performance on the flight to ${l.to}. Your passengers left the ship angry, and their complaints have reached this office.`, rank],
+    body: [`We are displeased with your performance on the flight to ${l.to}. ${l.passengers === 1 ? 'Your passenger left the ship angry, and their complaint has' : 'Your passengers left the ship angry, and their complaints have'} reached this office.`, rank],
   }
   if (l.failure === 'expired') return {
     subject: 'Loss of all passengers',
@@ -279,6 +297,6 @@ export function letterText(l: Letter): { subject: string; body: string[] } {
   }
   return {
     subject: 'Loss of ship and life',
-    body: [`Your ship was lost on the way to ${l.to}, and ${people} died with it. The company has informed the families. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
+    body: [`Your ship was lost on the way to ${l.to}, and ${people} died with it. The company has informed the ${l.passengers === 1 ? 'family' : 'families'}. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
   }
 }

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import { getBody } from '@/data/stanton'
 import { isAt, portHere, SLOT_MS, type Port } from '@/nav/passengerFlights'
-import { RANKS, complaintsOf, demoted, earned, letterText, moodOf, momentOf, newTrip, rankAt, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { RANKS, afterFailure, complaintsOf, earned, letterText, moodOf, momentOf, newTrip, rankAt, shipKey, step, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
 import { useNavStore, type PlayerFix } from './navStore'
@@ -124,7 +124,7 @@ function announce(title: string, where: string, detail = '') {
 function finish(t: Trip, now: number) {
   const { points: before, results, flown, carried } = get()
   const failure = t.failure
-  const points = failure ? demoted(before) : before + earned(t)
+  const points = failure ? afterFailure(before, t, failure) : before + earned(t)
   const result: Result = { at: now, score: failure ? 0 : Math.round(t.score), points: points - before, passengers: t.offer.passengers, to: t.offer.to.name, failure }
   live = null
   // The question whether to lose this flight has answered itself.
