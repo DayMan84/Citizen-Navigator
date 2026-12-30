@@ -427,7 +427,7 @@ If you take the pilot seat of another ship during a flight, the app asks whether
 
 The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
 
-Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or in the same settings. All of this has been tried with made-up flights, not in the game yet.
 
 ### Flight recording and replay
 

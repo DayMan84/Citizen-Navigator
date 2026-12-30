@@ -25,7 +25,7 @@
 - **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
 - **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
-- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
+- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
 - **Several windows at once:** each icon of that bar switches its window on or off and stays lit while it is open. Drag a window by its title, resize it at any edge or corner, and close it with the × at its top right. A click brings it to the front, and the app remembers its place and size.
 - **Bookmarks and Routes** are windows like the others now.

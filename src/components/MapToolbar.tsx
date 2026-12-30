@@ -16,6 +16,8 @@ export function MapToolbar() {
   const resetView = useMapTools((s) => s.resetView)
   const lighting = useOverlayStore((s) => s.lighting)
   const showLabels = useOverlayStore((s) => s.showLabels)
+  const passengers = useOverlayStore((s) => s.passengers)
+  const showTraffic = useOverlayStore((s) => s.showTraffic)
   const set = useOverlayStore((s) => s.set)
   const selectedId = useNavStore((s) => s.selectedBodyId)
   const bookmarks = useSystemBookmarks()
@@ -71,6 +73,21 @@ export function MapToolbar() {
             <path d="M4 5h12M10 5v11" stroke="currentColor" strokeWidth="1.6" />
           </svg>
         </button>
+        {passengers && (
+          <button
+            type="button"
+            className={showTraffic ? 'active' : ''}
+            aria-pressed={showTraffic}
+            aria-label="Passenger traffic"
+            title={showTraffic ? 'Passenger traffic · hide the green glow' : 'Passenger traffic · show the green glow'}
+            onClick={() => set({ showTraffic: !showTraffic })}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden>
+              <path d="M4.5 14.5C5 8 9 4.8 15.5 5M4.5 14.5C9 15.5 13 14.8 15.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <g fill="currentColor"><circle cx="4.5" cy="14.5" r="2.5" /><circle cx="15.5" cy="5" r="1.9" /><circle cx="15.5" cy="12.5" r="1.9" /></g>
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           className={marked ? 'active' : ''}

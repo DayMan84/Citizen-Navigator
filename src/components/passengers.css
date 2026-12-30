@@ -49,8 +49,10 @@
 .pax-legend { position: absolute; left: 14px; bottom: 46px; z-index: 3; display: grid; grid-template-columns: 1fr auto; gap: 4px; min-width: 150px; padding: 8px 10px; background: rgba(2, 12, 24, 0.86); border: 1px solid var(--line); color: var(--text); font: 500 12px/1.3 var(--font-body); }
 .pax-legend span, .pax-legend i { grid-column: 1 / -1; }
 .pax-legend i { height: 8px; background: linear-gradient(90deg, #0c4a2a, #1fbf5f, #7dffb0, #fff); }
-/* The fog has its own legend in this corner. */
-.jr-legend ~ .pax-legend { left: 190px; }
+/* The fog has its own legend in this corner, so this one goes above it, beside the tools. */
+.jr-legend ~ .pax-legend { left: 66px; bottom: 208px; }
+/* In a low window the tools reach down to the legends. */
+@media (max-height: 800px) { div.jr-legend, div.pax-legend { left: 66px; } }
 .card-cabin text { paint-order: stroke; stroke: #000a; stroke-width: 2.5px; }
 
 /* Over the game, in windows of their own. */
