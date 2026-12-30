@@ -47,7 +47,8 @@ export type Offer = {
   points: number
   metres: number
 }
-export type Failure = 'complaints' | 'expired' | 'lost'
+/** Cancelled is the player switching passenger mode off in the middle of a flight. */
+export type Failure = 'complaints' | 'expired' | 'lost' | 'cancelled'
 /** boarding, then ready with everyone on, flying, and unloading at the destination. */
 export type Stage = 'boarding' | 'ready' | 'flying' | 'unloading'
 export type Trip = {
@@ -271,6 +272,10 @@ export function letterText(l: Letter): { subject: string; body: string[] } {
   if (l.failure === 'expired') return {
     subject: 'Loss of all passengers',
     body: [`Life support on your flight to ${l.to} stayed off until ${people} had died. This was avoidable, and there is no excuse for it.`, rank],
+  }
+  if (l.failure === 'cancelled') return {
+    subject: 'Cancelled flight',
+    body: [`You left passenger service in the middle of your flight to ${l.to}, and ${l.passengers === 1 ? 'your passenger' : `your ${l.passengers} passengers`} never got there. The company counts this as a failed flight.`, rank],
   }
   return {
     subject: 'Loss of ship and life',

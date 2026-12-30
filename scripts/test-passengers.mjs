@@ -169,7 +169,7 @@ test('ranks take a while, and losing one keeps the progress within it', () => {
 })
 test('letters say what went wrong and what it costs', () => {
   const base = { at: T, to: 'Orison', passengers: 4, before: 2000, after: 625, complaints: [] }
-  for (const failure of ['complaints', 'expired', 'lost']) assert.match(m.letterText({ ...base, failure }).body.join(' '), /Second Officer to Trainee/)
+  for (const failure of ['complaints', 'expired', 'lost', 'cancelled']) assert.match(m.letterText({ ...base, failure }).body.join(' '), /Second Officer to Trainee/)
   assert.match(m.letterText({ ...base, failure: 'lost', before: 100, after: 0 }).body.join(' '), /already a Cadet/)
   assert.equal(m.complaintsOf({ signFaults: 2, turns: 1, airlessS: 70 }).length, 3)
 })
@@ -301,4 +301,21 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   const kept = JSON.parse(saved.get('sc-nav-passengers-v1'))
   assert.equal(kept.letter.failure, 'lost')
   assert(!('here' in kept))
+
+  // Switching the mode off: at once without a flight, and only after a yes during one.
+  let off = 0
+  m.leave(() => off++)
+  assert.deepEqual([off, state().leaving], [1, null])
+  m.usePassengers.setState({ points: 2000, letter: null })
+  frames(2, down, orison)
+  const last = board('Orison', { room: 14, rank: 2 }).find((o) => o.id !== back.id)
+  m.accept(last, at)
+  m.leave(() => off++)
+  assert.equal(off, 1)
+  m.stay()
+  assert(state().trip && !state().leaving)
+  m.leave(() => off++)
+  m.leaveNow(at)
+  assert.deepEqual([off, state().trip, state().leaving, state().letter.failure, state().points], [2, null, null, 'cancelled', 625])
+  assert.equal(state().results.at(-1).failure, 'cancelled')
 })

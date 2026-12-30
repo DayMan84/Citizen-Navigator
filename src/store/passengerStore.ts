@@ -35,6 +35,8 @@ type State = Saved & {
   open: boolean
   /** The list of flights is open over the game, in a window of its own. */
   gameList: boolean
+  /** Switches passenger mode off, and waits for the player to agree to lose the flight. */
+  leaving: (() => void) | null
   /** What the flight card shows of the passengers, or null while it has nothing to show. */
   inCard: { /** Flights leaving here. */ count: number; hotkey: string } | null
 }
@@ -52,7 +54,7 @@ function load(): Saved {
   return EMPTY
 }
 
-export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, inCard: null }))
+export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, leaving: null, inCard: null }))
 const { getState: get, setState: set } = usePassengers
 
 let savedAt = 0
@@ -125,7 +127,9 @@ function finish(t: Trip, now: number) {
   const points = failure ? demoted(before) : before + earned(t)
   const result: Result = { at: now, score: failure ? 0 : Math.round(t.score), points: points - before, passengers: t.offer.passengers, to: t.offer.to.name, failure }
   live = null
-  const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' ? [] : complaintsOf(t) } : get().letter
+  // The question whether to lose this flight has answered itself.
+  set({ leaving: null })
+  const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
   set({ trip: null, points, letter, results: [...results, result].slice(-KEPT), flown: flown + 1, carried: carried + (failure ? 0 : t.offer.passengers), warning: failure ? null : get().warning })
   if (failure) {
     const { subject, body } = letterText(letter!)
@@ -135,6 +139,25 @@ function finish(t: Trip, now: number) {
   const promoted = rankAt(points) > rankAt(before)
   say(`${t.offer.passengers} delivered · flight score ${Math.round(t.score)} · +${points - before} rank points`, true, 12_000)
   if (promoted) announce(rankName(points), 'You have been promoted', `Up to ${RANKS[rankAt(points)].most} passengers a flight`)
+}
+
+/** Runs what switches passenger mode off. In the middle of a flight the player is asked first. */
+export function leave(off: () => void) {
+  if (live && useOverlayStore.getState().passengers) set({ leaving: off })
+  else off()
+}
+export const stay = () => set({ leaving: null })
+/** The player agreed: the flight fails, and the mode goes off. */
+export function leaveNow(now = Date.now()) {
+  const off = get().leaving
+  if (!off) return
+  if (live) {
+    live.failure ??= 'cancelled'
+    finish(live, now)
+    savePassengers(now)
+  }
+  set({ leaving: null })
+  off()
 }
 
 function tell(h: Happening, t: Trip) {

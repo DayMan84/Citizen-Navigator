@@ -23,6 +23,7 @@ import {
   type RenderStyle,
 } from '@/store/overlayStore'
 import { SERVICE } from '@/store/dangerStore'
+import { leave } from '@/store/passengerStore'
 import { useNavStore } from '@/store/navStore'
 import { togglePinned, useWindowStore } from '@/store/windowStore'
 import { TextureProgress } from '@/components/TextureJobBar'
@@ -308,7 +309,10 @@ function Toggle({
   label,
   k,
   hint,
+  off = (go) => go(),
 }: {
+  /** Gets what switches it off, and may ask the player first. */
+  off?: (go: () => void) => void
   label: string
   k: keyof OverlayDisplay
   hint?: string
@@ -321,7 +325,7 @@ function Toggle({
         type="checkbox"
         className="ovl-switch-input"
         checked={value}
-        onChange={(e) => set({ [k]: e.target.checked })}
+        onChange={(e) => (e.target.checked ? set({ [k]: true }) : off(() => set({ [k]: false })))}
       />
       <span className="ovl-switch" aria-hidden />
       <span className="ovl-toggle-label">{label}</span>
@@ -935,7 +939,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
       <div className="set-columns">
         <div className="set-col">
           <PanelSection title="Passenger flights" hint="Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.">
-            <Toggle label="Passenger mode" k="passengers" />
+            <Toggle label="Passenger mode" k="passengers" off={leave} />
             {s.passengers && <>
               <Toggle label="Sign and flights button over the game" k="passengerBar" />
               <Toggle label="Cabin sounds" k="passengerSound" />
@@ -1303,7 +1307,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
 
           <PanelSection title="Reset" hint="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
-            <button type="button" className="ovl-chip" onClick={() => s.reset()}>
+            <button type="button" className="ovl-chip" onClick={() => leave(s.reset)}>
               Reset all display defaults
             </button>
           </PanelSection>

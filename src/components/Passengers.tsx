@@ -7,14 +7,14 @@ import { formatDistance } from '@/data/stanton'
 import { findShip } from '@/data/ships'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, MOOD_COLOURS, RANKS, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, MOOD_COLOURS, RANKS, demoted, letterText, moodOf, rankAt, rankShare, ratingOf, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomIn, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, closeGameList, giveUp, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, usePassengers } from '@/store/passengerStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useWindowStore } from '@/store/windowStore'
 
@@ -383,7 +383,7 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
   )
 }
 
-const FAILED = { complaints: 'Failed: complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
+const FAILED = { cancelled: 'Failed: cancelled', complaints: 'Failed: complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
 function Results() {
   const results = usePassengers((s) => s.results)
   if (!results.length) return null
@@ -417,6 +417,30 @@ export function PassengerLetter() {
       {body.slice(1).map((p) => <p key={p}>{p}</p>)}
       <p>Passenger Operations</p>
       <footer><button type="button" className="ovl-chip active" autoFocus onClick={readLetter}>Understood</button></footer>
+    </dialog>
+  )
+}
+
+/** Asks before the end of passenger mode costs the player a flight and a rank. */
+export function PassengerLeave() {
+  const leaving = usePassengers((s) => Boolean(s.leaving))
+  const trip = usePassengers((s) => s.trip)
+  const points = usePassengers((s) => s.points)
+  const interactive = useNavStore((s) => s.interactive)
+  const box = useRef<HTMLDialogElement>(null)
+  const open = Boolean(leaving && trip && interactive)
+  useEffect(() => { if (open && !box.current?.open) box.current?.showModal() }, [open])
+  if (!open || !trip) return null
+  const rank = rankAt(points), after = rankAt(demoted(points))
+  return (
+    <dialog ref={box} className="update-prompt pax-letter" aria-labelledby="pax-leave-title" onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); stay() }}>
+      <h2 id="pax-leave-title">Cancel your passenger flight?</h2>
+      <p>Turning off passenger mode cancels your flight to {trip.offer.to.name} with {people(trip.offer.passengers)}. It counts as a failed flight.</p>
+      <p>{after < rank ? `Your rank drops from ${RANKS[rank].name} to ${RANKS[after].name}.` : `You stay a ${RANKS[rank].name}, but lose your progress towards the next rank.`}</p>
+      <footer>
+        <button type="button" className="ovl-chip" onClick={() => leaveNow()}>Turn off and fail the flight</button>
+        <button type="button" className="ovl-chip active" autoFocus onClick={stay}>Keep flying</button>
+      </footer>
     </dialog>
   )
 }

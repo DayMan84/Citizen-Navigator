@@ -72,7 +72,7 @@ import { usePhoto } from '@/photo/photoStore'
 import { SurveySwitch } from '@/components/SurveyPanel'
 import { useSurvey } from '@/store/surveyStore'
 import { CardPlacer } from '@/components/CardPlacer'
-import { MapPassengers, PassengerLetter, TrafficLegend } from '@/components/Passengers'
+import { MapPassengers, PassengerLeave, PassengerLetter, TrafficLegend } from '@/components/Passengers'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { startCockpit, useDress } from '@/store/cockpitStore'
 
@@ -378,6 +378,7 @@ export default function App() {
       <ExplorerNotice />
       <UpdatePrompt />
       <PassengerLetter />
+      <PassengerLeave />
     </div>
   )
 }
