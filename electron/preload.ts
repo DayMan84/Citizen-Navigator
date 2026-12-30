@@ -128,6 +128,7 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('nav:log-event', handler)
     return () => ipcRenderer.removeListener('nav:log-event', handler)
   },
+  missions: (): Promise<import('./services/missionLog').LogMission[]> => ipcRenderer.invoke('nav:missions'),
   onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => {
     const handler = (_: Electron.IpcRendererEvent, hint: { message: string; warn?: boolean }) => cb(hint)
     ipcRenderer.on('nav:hint', handler)

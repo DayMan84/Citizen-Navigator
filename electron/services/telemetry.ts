@@ -131,7 +131,15 @@ export function decodeFrame(bytes: Buffer) {
 }
 export type Frame = ReturnType<typeof decodeFrame>
 
-export type Contract = { title: string; objective: string }
+export type Contract = {
+  /** The same each time this contract is accepted. Empty when it has none. */
+  id: string
+  title: string; giver: string
+  /** Only the top one of the game's list. */
+  objective: string
+  /** Of the objectives the game shows. */
+  done: number; total: number
+}
 /** What only this player may see. It is kept apart from Frame so nothing can save or send it by accident. */
 export type Wallet = { uec?: number; contract?: Contract }
 /** Reads the balance and tracked contract. The game describes a contract once, so the last description is kept. */
@@ -142,7 +150,7 @@ export class WalletReader {
     if (!actor) return {}
     const tracked = actor.sub(7), details = tracked?.sub(2)
     if (!tracked) this.contract = undefined
-    else if (details) this.contract = { title: details.str(2), objective: details.sub(4)?.str(1) ?? '' }
+    else if (details) this.contract = { id: details.str(1), title: details.str(2), giver: details.str(3), objective: details.sub(4)?.str(1) ?? '', done: details.num(5), total: details.num(6) }
     const uec = actor.num(4)
     return { uec: Number.isSafeInteger(uec) ? uec : undefined, contract: this.contract }
   }

@@ -5,6 +5,7 @@ import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
+import { fromLog } from '@/store/missionNoteStore'
 import { useNavStore } from '@/store/navStore'
 import { cancelHold, cancellable, useHolds } from '@/store/holdStore'
 import { logOre, nextOre, useOreFinds } from '@/store/oreFindStore'
@@ -85,6 +86,7 @@ export function useNativeBridge() {
           return useOreFinds.setState({ patch: event.patch })
         }
         if (event.type === 'shard') return joined(event.shard)
+        if (event.type === 'missions') return fromLog(event.list)
         if (event.type === 'seen') return onSeen(event.handle, event.at)
         if (event.type === 'system') {
           setLogStatus(`System: ${event.system}`)

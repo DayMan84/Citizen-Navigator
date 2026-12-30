@@ -257,7 +257,7 @@ test('the balance and contract are read beside the frame, never into it', () => 
   const bytes = (...actor) => msg(header, field(6, field(2, msg(...actor))))
   const wallet = new m.WalletReader()
   const first = bytes(field(4, 5_123_456_789), field(7, msg(field(1, 1), details)))
-  assert.deepEqual(wallet.read(first), { uec: 5123456789, contract: { title: 'Haul it', objective: 'Go to Lorville' } })
+  assert.deepEqual(wallet.read(first), { uec: 5123456789, contract: { id: 'id', title: 'Haul it', giver: '', objective: 'Go to Lorville', done: 0, total: 0 } })
   assert.equal(wallet.read(bytes(field(4, 7), field(7, field(1, 1)))).contract.title, 'Haul it')
   assert.deepEqual(wallet.read(bytes(field(4, 7))), { uec: 7, contract: undefined })
   const text = JSON.stringify(m.decodeFrame(first))

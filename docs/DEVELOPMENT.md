@@ -400,6 +400,20 @@ The journal records what the player did, from telemetry frames and `/showlocatio
 - Community ground in the fog comes from the shared survey maps, never from other players' journals.
 - The data is in IndexedDB `sc-nav-journal`, which belongs to the origin. A development run and the installed app therefore have separate journals.
 
+### Notes and mission notes
+
+`src/components/NotesPanel.tsx` shows both kinds under **Journal → Notes**. Place notes and the groups are in `src/store/notesStore.ts`, mission notes in `src/store/missionNoteStore.ts`, and the rules without any state in `src/nav/missionNotes.ts`.
+
+- **They never leave the PC.** Mission notes come partly from telemetry, so they may not be sent, shared or put in a file for others.
+- **Two sources, neither complete.** `Game.log` (`electron/services/missionLog.ts`) names accepted missions, the objectives the game shows a notice for, finished objectives, and how a mission ended. Telemetry names only the tracked mission, its top objective and how many there are, but it follows the counts. They are matched by title, because the two contract ids in the log are not known to be the one in telemetry.
+- An open note is found by the id of the accepted mission, then by contract, then by title. A completed note is never used again.
+- The game's count can only raise the player's, and each count is applied once. A mission starts at 0 again when it is picked up again, and the player counts what they gathered while the game counts what was handed in.
+- No tracked mission does not mean that it was dropped. Only the log's `EndMission` says so.
+- The game announces open missions again after every `<Join PU>`, so the list is emptied there.
+- A group that no longer exists counts as none, so deleting a group needs no change to its notes.
+
+Run **node --test scripts/test-mission-notes.mjs** for the tests.
+
 ### Caves and interiors
 
 `src/nav/cave.ts` is the model without any state: points, links, the solver, breadcrumbs, the way back, the diagram and the file format. `src/store/caveStore.ts` holds the maps, undo and the shortcuts, `src/store/caveDb.ts` keeps them in IndexedDB `sc-nav-caves`, and `src/components/CaveView.tsx`, `CavePanel.tsx` and `CaveWay.tsx` are the workspace.

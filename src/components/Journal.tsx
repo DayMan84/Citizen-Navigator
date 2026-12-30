@@ -13,6 +13,7 @@ import { formatEta } from '@/nav/liveNav'
 import { SERVICE } from '@/store/dangerStore'
 import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, markDiscovered, markHere, startExpedition, tick, useJournal } from '@/store/journalStore'
 import { turnTo, useJournalPage, type JournalPage } from '@/store/journalPage'
+import { useMissionNotes } from '@/store/missionNoteStore'
 import { useNavStore } from '@/store/navStore'
 import { submitKept } from '@/store/placeStore'
 import { openGuide } from '@/store/guideStore'
@@ -327,6 +328,7 @@ function Settings() {
         <p>Off unless you turn it on. Each flight then keeps its full route, ship and instruments on this computer. The newest 20 are kept, plus the ones you save yourself.</p>
         <button type="button" className="ghost-btn" onClick={twice('flights', () => void act(deleteAutoFlights, 'Automatically kept flights are deleted. Flights you saved are still there.'))}>{sure === 'flights' ? 'Confirm: delete them' : 'Delete automatically kept flights'}</button>
       </PanelSection>
+      <MissionNoteSettings />
       <PanelSection title="Backup">
         <p>A backup file holds your whole journal and your goals. It contains game telemetry, so keep it for yourself.</p>
         <div className="ovl-chips">
@@ -341,6 +343,17 @@ function Settings() {
       </PanelSection>
       {note && <p role="status">{note}</p>}
     </>
+  )
+}
+
+function MissionNoteSettings() {
+  const { on, ask } = useMissionNotes()
+  return (
+    <PanelSection title="Mission notes">
+      <Toggle text="Follow my missions in the game and keep their notes up to date" checked={on} onChange={(v) => useMissionNotes.setState({ on: v })} />
+      {on && <Toggle text="Ask me about adding a note when I have a new mission" checked={ask} onChange={(v) => useMissionNotes.setState({ ask: v })} />}
+      <p className="muted">Mission notes stay on this computer. Notes you already have are kept when you turn this off.</p>
+    </PanelSection>
   )
 }
 

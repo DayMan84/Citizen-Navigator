@@ -42,6 +42,8 @@ import { startApproaches } from '@/store/approachStore'
 import { startSharedApproaches } from '@/store/sharedApproachStore'
 import { startJournal } from '@/store/journalStore'
 import { FogLegend, JournalPanel } from '@/components/Journal'
+import { MissionAsk } from '@/components/MissionAsk'
+import { startMissionNotes } from '@/store/missionNoteStore'
 import { ExplorerNotice } from '@/components/ExplorerNotice'
 import { PlaceEditor } from '@/components/MissingPlaces'
 import { OperationsPanel } from '@/components/OperationsPanel'
@@ -126,6 +128,7 @@ export default function App() {
   useEffect(startApproaches, [])
   useEffect(startSharedApproaches, [])
   useEffect(startJournal, [])
+  useEffect(startMissionNotes, [])
   useEffect(startCaves, [])
   useEffect(() => void startGuide(), [])
   useEffect(startAdventures, [])
@@ -233,6 +236,7 @@ export default function App() {
           {interactive && !caving && <TrafficLegend />}
           <MapPassengers covered={covered} />
           {interactive && <MissionEnd />}
+          {interactive && <MissionAsk />}
           {showNavHud && !caving && <NavHud />}
           {selected && !selected.id.startsWith('pin:') && interactive && <InfoPanel />}
           {interactive && !covered && canEnterOrbit && (

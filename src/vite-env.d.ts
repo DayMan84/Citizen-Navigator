@@ -75,6 +75,8 @@ export type ScNavApi = {
   onInteractive: (cb: (value: boolean) => void) => () => void
   onPosition: (cb: (pos: NavPosition) => void) => () => void
   onLogEvent: (cb: (event: LogEvent) => void) => () => void
+  /** Missions in the game's log since the player joined. */
+  missions?: () => Promise<import('../electron/services/missionLog').LogMission[]>
   onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => () => void
   promptShowLocation: () => Promise<{ ok: boolean; detail: string }>
   openExternal: (url: string) => Promise<void>

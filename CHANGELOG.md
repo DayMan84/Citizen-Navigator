@@ -28,6 +28,8 @@
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
+- **Note groups:** sort your notes into groups that fold open and closed, under **Journal → Notes**. The page now shows the notes of every star system, not only the one on the map.
+- **Mission notes:** accept a mission in the game, and the app asks whether to keep a note with its requirements. Count what you have gathered, drop the mission, and pick it up again when you are ready: the same note goes on. The game does not name every requirement, so you can add and change them yourself. **New list** makes one without a mission. Turn it off, or only the question, under **Journal → Settings**.
 - **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under the journal.
 - **Journal settings:** a cog in the journal opens one page with all its switches: explorer mode, discovering places, recording and keeping whole flights. Your choices stay as they were.
 

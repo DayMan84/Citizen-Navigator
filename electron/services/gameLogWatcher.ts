@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DeathLog, type DeathEvent } from './deathLog'
+import { MissionLog, type LogMission } from './missionLog'
 
 export type LogEvent =
   | DeathEvent
@@ -15,6 +16,8 @@ export type LogEvent =
   | { type: 'patch'; patch: string; build: string; at: number }
   /** The shard the player joined, or null when the game was started again. */
   | { type: 'shard'; shard: string | null; at: number }
+  /** Every mission since the player joined, each time one of them changes. */
+  | { type: 'missions'; list: LogMission[]; at: number }
   | { type: 'status'; message: string; at: number }
 
 // Coarse location signals from game.log (never precise XYZ).
@@ -79,6 +82,7 @@ export class GameLogWatcher {
   private lastRouteKey = ''
   private hadRoute = false
   private deaths = new DeathLog()
+  readonly missions = new MissionLog()
   /** hops = named "to" bodies along the calculate-route burst (never the projected start). */
   private pending: {
     place: string
@@ -97,6 +101,7 @@ export class GameLogWatcher {
     this.hadRoute = false
     this.pending = null
     this.deaths = new DeathLog()
+    this.missions.clear()
 
     if (!filePath) {
       onEvent({ type: 'status', message: 'No Game.log path configured', at: Date.now() })
@@ -126,7 +131,7 @@ export class GameLogWatcher {
     try {
       const stat = fs.statSync(this.filePath)
       this.offset = Math.max(0, stat.size - 256_000)
-      if (this.offset) { this.readName(); this.readShard() }
+      if (this.offset) { this.readName(); this.readShard(); this.readMissions() }
       this.onEvent?.({
         type: 'status',
         message: `Watching ${this.filePath}`,
@@ -179,6 +184,25 @@ export class GameLogWatcher {
     }
   }
 
+  /** Missions accepted before the part of the log that is read. */
+  private readMissions() {
+    const size = 4_000_000, fd = fs.openSync(this.filePath, 'r')
+    try {
+      const buf = Buffer.alloc(size)
+      let rest = Buffer.alloc(0)
+      for (let from = 0; from < this.offset; from += size) {
+        const got = fs.readSync(fd, buf, 0, Math.min(size, this.offset - from), from)
+        const data = Buffer.concat([rest, buf.subarray(0, got)]), end = data.lastIndexOf(10) + 1
+        for (const line of data.toString('utf8', 0, end).split('\n')) this.missions.line(line)
+        rest = data.subarray(end)
+      }
+      // The line that was cut in two goes on in the part that is read next.
+      this.buffer = rest.length < 100_000 ? rest.toString('utf8') : ''
+    } finally {
+      fs.closeSync(fd)
+    }
+  }
+
   stop() {
     this.watcher?.close()
     this.watcher = null
@@ -198,6 +222,7 @@ export class GameLogWatcher {
       if (stat.size < this.offset) {
         this.offset = 0
         this.buffer = ''
+        this.missions.clear()
         this.onEvent?.({ type: 'shard', shard: null, at: Date.now() })
       }
       if (stat.size === this.offset) return
@@ -214,6 +239,7 @@ export class GameLogWatcher {
       this.buffer = lines.pop() ?? ''
 
       for (const line of lines) this.parseLine(line)
+      if (this.missions.news()) this.onEvent?.({ type: 'missions', list: this.missions.list, at: Date.now() })
     } catch {
       // Transient read errors while the game writes — ignore.
     }
@@ -267,6 +293,7 @@ export class GameLogWatcher {
     for (const event of this.deaths.line(line)) this.onEvent?.(event)
 
     this.readPatch(line)
+    this.missions.line(line)
 
     const [, shard] = SHARD_RE.exec(line) ?? []
     if (shard) return void this.onEvent?.({ type: 'shard', shard, at })

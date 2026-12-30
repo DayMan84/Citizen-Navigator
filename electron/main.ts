@@ -642,6 +642,8 @@ ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, o
 
 ipcMain.handle('settings:get', () => loadSettings())
 
+/** For the page to ask once it listens: the log may have been read before that. */
+ipcMain.handle('nav:missions', () => gameLogWatcher.missions.list)
 ipcMain.handle('nav:prompt-showlocation', () => runShowLocationPrompt())
 
 ipcMain.handle('settings:set', (_e, partial: SettingsPatch) => {
