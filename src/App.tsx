@@ -290,7 +290,7 @@ export default function App() {
             </FloatingPanel>
           )}
           {chrome && tab === 'journal' && (
-            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" onClose={() => setTab('search')}>
+            <FloatingPanel title="Journal" storageKey="sc-nav-journal-panel" wide={430} onClose={() => setTab('search')}>
               <JournalPanel />
             </FloatingPanel>
           )}

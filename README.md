@@ -427,7 +427,7 @@ Flights pay rank points, never UEC. Your record stays on your computer and is ne
 
 ![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
 
-Watch a flight again in 3D. Open the **Journal** tab and scroll down to **Flight replay**. The demonstration flight there is made up, so you can try it before you have flown.
+Watch a flight again in 3D. Open **Journal → Replays**. The demonstration flight there is made up, so you can try it before you have flown.
 
 To record a flight, press **Save this flight so far** under **Settings → Telemetry → Recordings & history**. Recordings stay on your computer.
 
@@ -447,7 +447,7 @@ Green diamonds are positions the game gave you through `/showlocation`. The dash
 
 ![The photo planner on Daymar: the light on the globe, the view with the sun behind a mountain, and the time slider](docs/images/photo-planner.jpg)
 
-Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photo plans → New plan**.
+Plan a picture by its light. Right-click the ground on the map and choose **Plan a photo here**, or select a planet or moon and choose **Journal → Photos → New plan**.
 
 - **Time slider:** drag it, or press play, and watch the light move over the globe. Golden and blue hour are colored.
 - **Where to stand:** choose a subject, and the app finds places with the sun behind it, beside it or behind you. Give its height to time the sun at the top.

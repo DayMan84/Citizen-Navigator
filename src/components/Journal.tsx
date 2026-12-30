@@ -12,7 +12,6 @@ import { formatEta } from '@/nav/liveNav'
 import { SERVICE } from '@/store/dangerStore'
 import { addExpedition, addObjective, choose, deleteAutoFlights, deleteJournal, dropExpedition, dropObjective, endExpedition, exportJournal, forgetPlace, importJournal, markDiscovered, markHere, startExpedition, tick, useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
-import { useSystemNotes } from '@/store/notesStore'
 import { submitKept } from '@/store/placeStore'
 import { openGuide } from '@/store/guideStore'
 import { useSystemStore } from '@/store/systemStore'
@@ -20,7 +19,7 @@ import { PhotoLibrary } from '@/photo/PhotoLibrary'
 import { ReplayLibrary } from '@/replay/ReplayLibrary'
 import './journal.css'
 
-const PAGES = [['log', 'Journal'], ['notes', 'Notes'], ['expeditions', 'Goals']] as const
+const PAGES = [['log', 'Journal'], ['notes', 'Notes'], ['expeditions', 'Goals'], ['replays', 'Replays'], ['photos', 'Photos']] as const
 const day = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const n = (v: number, digits = 0) => v.toLocaleString(undefined, { maximumFractionDigits: digits })
 /** Flights are long and jumps are longer, so both need their own unit. */
@@ -30,12 +29,10 @@ const height = (m: number) => `${n(m)} m`
 export function JournalPanel() {
   const [page, setPage] = useState<(typeof PAGES)[number][0] | 'settings'>('log')
   const { state, on, unsaved } = useJournal()
-  const notes = useSystemNotes().length
   return (
-    <>
     <div className="jr">
       <div className="jr-tabs">
-        {PAGES.map(([id, name]) => <button key={id} type="button" className={`ovl-chip ${page === id ? 'active' : ''}`} aria-pressed={page === id} onClick={() => setPage(id)}>{name}{id === 'notes' && notes > 0 && ` ${notes}`}</button>)}
+        {PAGES.map(([id, name]) => <button key={id} type="button" className={`ovl-chip ${page === id ? 'active' : ''}`} aria-pressed={page === id} onClick={() => setPage(id)}>{name}</button>)}
         <button type="button" className={`icon-btn jr-cog ${page === 'settings' ? 'active' : ''}`} title="Journal settings" aria-label="Journal settings" aria-pressed={page === 'settings'} onClick={() => setPage(page === 'settings' ? 'log' : 'settings')}><Cog /></button>
       </div>
       {state === 'failed' && <p className="jr-warn" role="alert">Your journal can’t be read, so nothing is being recorded. Restart the app to try again.</p>}
@@ -44,10 +41,10 @@ export function JournalPanel() {
       {page === 'log' && <Log />}
       {page === 'notes' && <NotesPanel />}
       {page === 'expeditions' && <Expeditions />}
+      {page === 'replays' && <ReplayLibrary />}
+      {page === 'photos' && <PhotoLibrary />}
       {page === 'settings' && <Settings />}
     </div>
-    {page !== 'settings' && <><ReplayLibrary /><PhotoLibrary /></>}
-    </>
   )
 }
 

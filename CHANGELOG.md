@@ -27,6 +27,7 @@
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal, the field guide and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
+- **Replays and Photos in the journal:** flight replays and photo plans each have their own page now, instead of standing under every page.
 - **Journal settings:** a cog in the journal opens one page with all its switches: explorer mode, discovering places, recording and keeping whole flights. Your choices stay as they were.
 
 **Fixed**

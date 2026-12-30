@@ -12,7 +12,7 @@ export function NotesPanel() {
   const systemId = useSystemStore((s) => s.systemId)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
 
-  const snap = (placeId: string) => {
+  const show = (placeId: string) => {
     const nav = useNavStore.getState()
     nav.setSelectedBodyId(placeId)
     nav.requestFocus(placeId)
@@ -23,7 +23,7 @@ export function NotesPanel() {
     <div className="notes-panel">
       <PanelSection
         title="Your notes"
-        hint={`Places you’ve annotated in ${systemName(systemId)}. Click a name to snap the camera there.`}
+        hint={`Places you’ve annotated in ${systemName(systemId)}. Click a name to see it on the map.`}
         actions={<span className="panel-count">{notes.length}</span>}
       >
         {notes.length === 0 ? (
@@ -42,8 +42,8 @@ export function NotesPanel() {
                     <button
                       type="button"
                       className="notes-name"
-                      title="Snap to location"
-                      onClick={() => snap(n.placeId)}
+                      title="Show on the map"
+                      onClick={() => show(n.placeId)}
                     >
                       {n.placeName}
                     </button>
@@ -72,8 +72,8 @@ export function NotesPanel() {
                     </div>
                   ) : (
                     <div className="notes-item-actions">
-                      <button type="button" className="ghost-btn" onClick={() => snap(n.placeId)}>
-                        Snap
+                      <button type="button" className="ghost-btn" onClick={() => show(n.placeId)}>
+                        Show on map
                       </button>
                       {place && (
                         <button
