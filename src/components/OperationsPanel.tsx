@@ -46,7 +46,7 @@ function PlanList() {
   const file = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   return (
-    <PanelSection title="Operations" hint="Plan a group operation and hand it out as a file. Plans stay on your computer, and never hold where players are.">
+    <PanelSection title="Operations" tip="Plan a group operation and hand it out as a file. Plans stay on your computer, and never hold where players are.">
       <div className="pins">
         <div className="pin-actions">
           <button type="button" className="pin-primary" onClick={newPlan}>New operation</button>

@@ -256,6 +256,12 @@ Body coordinates are community data. Refresh them when a game patch moves someth
 - `src/store/cockpitStore.ts` follows the ship and tells Electron (`overlay:fit-card`) the shape and whose place to use. The place of the rectangle and circle in each ship is in `settings.json` under `gameCard.ships`, and pieces, styles and themes are in local storage. A gap in telemetry changes nothing, and leaving the seat takes effect after three seconds
 - The window covers the box round the pieces, and the whole screen only while they are being arranged
 
+### Help texts
+
+Explanations are tooltips, not lines on the page. Give `PanelSection` or a `Toggle` a `tip`, or wrap any words in `Tip` (`src/components/Tip.tsx`). It adds the i, opens on hover, keyboard focus and click, and can hold a link. Use `hint` only for a state that the player needs at every look. Errors and anything the player has to act on stay on the page. A tip about a live value shows the current value.
+
+For something that can't be undone, use `danger` on the section and ask with `ConfirmOver`, a popup over the panel that it belongs to.
+
 ### Navigating overlapping objects
 
 From the system overview, double-click a cluster over a planet to frame that planet and its moons. Once zoomed in, double-click a moon, station or surface location to focus it directly. Single-click and right-click still act on the object under the pointer.

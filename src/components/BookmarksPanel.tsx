@@ -30,7 +30,7 @@ export function BookmarksPanel({ onLocate }: { onLocate?: () => void }) {
       <MissingPlaces onLocate={onLocate} />
       <PanelSection
         title="Bookmarks"
-        hint="Saved places for this system. Group visibility also toggles map markers."
+        tip="Saved places for this system. Group visibility also toggles map markers."
         actions={<span className="panel-count">{bookmarks.length}</span>}
       >
         {selected && !selected.id.startsWith('pin:') && !selectedMarked && (
@@ -140,7 +140,10 @@ export function BookmarksPanel({ onLocate }: { onLocate?: () => void }) {
         })}
       </PanelSection>
 
-      <PanelSection title="Groups" hint="Organize markers; eye toggles map visibility.">
+      <PanelSection title="Groups" tip={<>
+        <p>Organize markers; eye toggles map visibility.</p>
+        <p>Right-click any object on the map to bookmark, route, or measure.</p>
+      </>}>
         <form
           className="bm-new-group"
           onSubmit={(e) => {
@@ -155,7 +158,6 @@ export function BookmarksPanel({ onLocate }: { onLocate?: () => void }) {
             Add group
           </button>
         </form>
-        <p className="muted bm-hint">Right-click any object on the map to bookmark, route, or measure.</p>
       </PanelSection>
     </div>
   )

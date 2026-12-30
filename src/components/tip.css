@@ -1,0 +1,18 @@
+.tip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+button.tip-icon.tip-icon { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: -3px 0; padding: 0; background: none; border: 0; border-radius: 50%; color: var(--muted); cursor: help; -webkit-app-region: no-drag; }
+button.tip-icon.tip-icon:hover, .tip:hover > button.tip-icon.tip-icon { color: var(--accent); }
+button.tip-icon.tip-icon:focus-visible { color: var(--accent); outline: 2px solid #96e5ff; outline-offset: -1px; }
+/* Beside the icon and not below it, where it would cover the next one. Under or over it where there is no room at the right. */
+@position-try --tip-up { position-area: right span-top; }
+@position-try --tip-under { position-area: bottom span-left; margin: 5px 0; }
+@position-try --tip-over { position-area: top span-left; margin: 5px 0; }
+/* It stands in blocks of every kind, so nothing of their lettering may come through. */
+.tip-text {
+  position: fixed; inset: auto; position-area: right span-bottom; position-try-fallbacks: --tip-up, --tip-under, --tip-over; position-visibility: anchors-visible;
+  width: max-content; max-width: min(340px, 90vw); margin: 0 7px; padding: 9px 12px; overflow: visible;
+  background: #071826; color: #e3f4ff; border: 1px solid var(--accent); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+  font: 500 13px/1.45 var(--font-body); letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; overflow-wrap: break-word; cursor: default; user-select: text; -webkit-app-region: no-drag;
+}
+.tip-text p, .jr .tip-text p { margin: 0; font: inherit; color: inherit; }
+.tip-text p + p, .jr .tip-text p + p { margin-top: 7px; }
+.tip-text b { color: #fff; }

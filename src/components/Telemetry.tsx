@@ -1,6 +1,6 @@
 import { FlightLab } from './FlightLab'
 import { FeedbackTest } from './FeedbackTest'
-import { ShipProfiles } from './ShipProfiles'
+import { ShipProfiles, ShipProfilesTip } from './ShipProfiles'
 import { groundHeight } from '@/nav/terrainMatch'
 import { useState } from 'react'
 import { PanelSection } from './PanelSection'
@@ -65,7 +65,10 @@ export function TelemetryPanel() {
   }
   return <>
     <div className="set-col">
-      <PanelSection title="Game telemetry" hint="Local only · 127.0.0.1:2942 · SDK 5.0.4">
+      <PanelSection title="Game telemetry" tip={<>
+        <p>Enable Game Telemetry in Comms. The passphrase is saved encrypted on this computer once it works, and the overlay reconnects by itself. Use /showlocation for a precise fix.</p>
+        <p>Local only · 127.0.0.1:2942 · SDK 5.0.4</p>
+      </>}>
         <div className="sc-feed">
           <strong>{t.status} {f && ' · ' + t.confidence}</strong>
           {!window.scNav?.telemetry ? <p>Open the desktop overlay to connect.</p> :
@@ -84,12 +87,11 @@ export function TelemetryPanel() {
             {!t.active && <button onClick={() => window.scNav.telemetryResume()}>Connect with saved passphrase</button>}
             <button onClick={() => window.scNav.telemetryForget()}>Forget passphrase</button>
           </div>}
-          <small>Enable Game Telemetry in Comms. The passphrase is saved encrypted on this computer once it works, and the overlay reconnects by itself. Use /showlocation for a precise fix.</small>
           <label><input type="checkbox" checked={t.hud} onChange={e => useTelemetry.setState({ hud: e.target.checked })}/> Flight instruments in navigation HUD</label>
           <label><input type="checkbox" checked={autoSystem} onChange={e => useOverlayStore.getState().set({ autoSystem: e.target.checked })}/> Follow me to other star systems (arriving in one clears a route in the last)</label>
         </div>
       </PanelSection>
-      <PanelSection title="Ship handling">
+      <PanelSection title="Ship handling" tip={<ShipProfilesTip />}>
         <ShipProfiles />
       </PanelSection>
       <PanelSection title="Recordings & history">

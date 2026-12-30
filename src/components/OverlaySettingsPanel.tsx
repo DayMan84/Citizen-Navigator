@@ -12,9 +12,10 @@ import { panelPath } from '@/nav/cardFold'
 import { DISC } from '@/nav/globeView'
 import { bandArc, bandPath, onBand, ringPose, shares } from '@/nav/ringFold'
 import { useTrail } from '@/store/trailStore'
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { TelemetryPanel } from './Telemetry'
 import { PanelSection } from '@/components/PanelSection'
+import { Tip } from '@/components/Tip'
 import {
   useOverlayStore,
   type FollowHeading,
@@ -42,10 +43,10 @@ function openVerseGuide() {
 }
 
 function packLabel(ready: number | null, total: number) {
-  if (ready == null) return 'Checking…'
-  if (total > 0 && ready >= total) return 'Installed'
-  if (ready > 0) return `${ready}/${total}`
-  return 'Not installed'
+  if (ready == null) return 'Checking what is installed…'
+  if (total > 0 && ready >= total) return 'Installed.'
+  if (ready > 0) return `${ready} of ${total} installed.`
+  return 'Not installed.'
 }
 
 function OptionalDownloads() {
@@ -128,26 +129,18 @@ function OptionalDownloads() {
   return (
     <PanelSection
       title="Optional downloads"
-      hint="Placeholders draw immediately. Each VerseGuide archive is unpacked and then deleted. Install both writes the 2K and 8K maps from that one download."
+      tip="Placeholders draw immediately. Each VerseGuide archive is unpacked and then deleted. Install both writes the 2K and 8K maps from that one download."
     >
       <div className="set-pack">
         <span>Built-in placeholders</span>
         <span className="set-badge">ALWAYS ON</span>
       </div>
       <div className="set-pack">
-        <span>2K surface pack</span>
-        <span className="muted">{packLabel(liteReady, total)}</span>
+        <Tip about="2K surface pack" tip={<><p>{packLabel(liteReady, total)}</p><p>Lighter install, about 1 MB per body. Used for the whole map, including the overview.</p></>}>2K surface pack</Tip>
       </div>
-      <p className="muted ovl-note">
-        Lighter install, about 1 MB per body. Used for the whole map, including the overview.
-      </p>
       <div className="set-pack">
-        <span>8K surface pack</span>
-        <span className="muted">{packLabel(hiReady, total)}</span>
+        <Tip about="8K surface pack" tip={<><p>{packLabel(hiReady, total)}</p><p>Full detail for close-ups. Much larger on disk and in memory than the 2K pack.</p></>}>8K surface pack</Tip>
       </div>
-      <p className="muted ovl-note">
-        Full detail for close-ups. Much larger on disk and in memory than the 2K pack.
-      </p>
       <div className="ovl-row">
         <button
           type="button"
@@ -309,6 +302,7 @@ function Toggle({
   label,
   k,
   hint,
+  tip,
   off = (go) => go(),
 }: {
   /** Gets what switches it off, and may ask the player first. */
@@ -316,10 +310,12 @@ function Toggle({
   label: string
   k: keyof OverlayDisplay
   hint?: string
+  /** Help behind an i, in the place of a hint. */
+  tip?: ReactNode
 }) {
   const value = useOverlayStore((s) => s[k]) as boolean
   const set = useOverlayStore((s) => s.set)
-  return (
+  const row = (
     <label className="ovl-toggle" title={hint}>
       <input
         type="checkbox"
@@ -331,6 +327,7 @@ function Toggle({
       <span className="ovl-toggle-label">{label}</span>
     </label>
   )
+  return tip ? <Tip about={label} tip={tip}>{row}</Tip> : row
 }
 
 function Slider({
@@ -397,7 +394,7 @@ function GameModeSection({ hotkey }: { hotkey?: string }) {
     </div>
   )
   return (
-    <PanelSection title="Game mode" hint={`Swaps the map for a small flight card over the game. Clicks go to the game.${hotkey ? ` ${prettyAccel(hotkey)} switches back and forth.` : ''}`}>
+    <PanelSection title="Game mode" tip={`Swaps the map for a small flight card over the game. Clicks go to the game.${hotkey ? ` ${prettyAccel(hotkey)} switches back and forth.` : ''}`}>
       <div className="ovl-chips">
         <button
           type="button"
@@ -515,7 +512,7 @@ function ThemeSection() {
   const flown = useCockpit((s) => s.flown)
   const theme = pickTheme(choice, flown)
   return (
-    <PanelSection title="Theme" hint="Colours and panel shapes of the overlay in the game. Warnings and your destination keep their colours in every theme.">
+    <PanelSection title="Theme" tip="Colours and panel shapes of the overlay in the game. Warnings and your destination keep their colours in every theme.">
       <label className="theme-row">
         <span>Theme</span>
         <select value={themeById(choice) ? choice : 'auto'} onChange={(e) => set({ theme: e.target.value })}><ThemeOptions first={['auto', 'Match my ship']} /></select>
@@ -542,7 +539,7 @@ function ShipSetups() {
   }
   const known = flown && !listed.some((l) => l.key === flown.key)
   return (
-    <PanelSection title="Ship setups" hint="Give a ship its own overlay. It moves there by itself when you take the seat. Needs game telemetry.">
+    <PanelSection title="Ship setups" tip="Give a ship its own overlay. It moves there by itself when you take the seat. Needs game telemetry.">
       <label className="theme-row">
         <span>Add a ship</span>
         <select value="" onChange={(e) => add(e.target.value)}>
@@ -613,6 +610,8 @@ export function OverlaySettingsPanel({ section, onSection }: {
   }
   const s = useOverlayStore()
   const logStatus = useNavStore((n) => n.logStatus)
+  // Messages of gameLogWatcher.ts that the player has to do something about stay on the page.
+  const logTrouble = /^(No Game\.log|Waiting for|Failed)/.test(logStatus ?? '')
   const [anchor, setAnchor] = useState<Anchor>('tr')
   const [sizeId, setSizeId] = useState('medium')
   const [hotkeys, setHotkeys] = useState<Record<HotkeyId, string> | null>(null)
@@ -661,7 +660,14 @@ export function OverlaySettingsPanel({ section, onSection }: {
               />
               <Toggle label="Orbit lines" k="showOrbits" />
               <div className="backdrop-pick">
-                <span className="ovl-toggle-label">Backdrop</span>
+                <Tip about="the backdrop" tip={<>
+                  Each system has its own starfield. The skybox uses the{' '}
+                  <button type="button" className="ovl-credit" onClick={() => openExternal(SPHEREX_MAP)}>
+                    NASA/JPL-Caltech SPHEREx
+                  </button>{' '}
+                  all-sky map. Infrared shows dust and gas. Night sky is stars and galaxies.
+                  Rotate the map to look around.
+                </>}><span className="ovl-toggle-label">Backdrop</span></Tip>
                 <div className="ovl-chips" role="radiogroup" aria-label="Backdrop">
                   {(
                     [
@@ -711,14 +717,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
                   max={1}
                   step={0.05}
                 />
-                <p className="ovl-note">
-                  Each system has its own starfield. The skybox uses the{' '}
-                  <button type="button" className="ovl-credit" onClick={() => openExternal(SPHEREX_MAP)}>
-                    NASA/JPL-Caltech SPHEREx
-                  </button>{' '}
-                  all-sky map. Infrared shows dust and gas. Night sky is stars and galaxies.
-                  Rotate the map to look around.
-                </p>
               </div>
             </div>
           </PanelSection>
@@ -752,7 +750,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             </div>
           </PanelSection>
 
-          <PanelSection title="Renderer" hint="How bodies are drawn.">
+          <PanelSection title="Renderer" tip="How bodies are drawn.">
             <div className="ovl-chips">
               {STYLES.map((st) => (
                 <button
@@ -794,7 +792,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
         </div>
         <div className="set-col">
-          <PanelSection title="Planet surfaces" hint="Clouds are placeholders and relief is estimated. Turn either off to save graphics power. Both need the Textured style.">
+          <PanelSection title="Planet surfaces" tip="Clouds are placeholders and relief is estimated. Turn either off to save graphics power. Both need the Textured style.">
             <div className="ovl-grid">
               <Toggle
                 label="Surface relief"
@@ -822,17 +820,19 @@ export function OverlaySettingsPanel({ section, onSection }: {
     overlay: (
       <div className="set-columns">
         <div className="set-col">
-          <PanelSection title="Overlay style" hint="All show the same information. The change is there the next time you enter game mode.">
+          <PanelSection title="Overlay style" tip="All show the same information. The change is there the next time you enter game mode.">
             <div className="style-pick" role="group" aria-label="Overlay style">
               {(['card', 'ring', 'dash'] as const).map((id) => (
-                <label key={id} className={s.cardStyle === id ? 'active' : ''}>
-                  <StylePreview id={id} />
-                  <span>
-                    <input type="checkbox" checked={s.cardStyle === id} onChange={() => s.set({ cardStyle: id })} />
-                    {STYLE_NAMES[id]}
-                  </span>
-                  <small>{id === 'card' ? 'Map on the left, readouts beside it' : id === 'ring' ? 'Readouts in a ring round the map, which opens into a line' : 'Separate pieces for the free parts of the dash'}</small>
-                </label>
+                <div key={id}>
+                  <label className={s.cardStyle === id ? 'active' : ''}>
+                    <StylePreview id={id} />
+                    <span>
+                      <input type="checkbox" checked={s.cardStyle === id} onChange={() => s.set({ cardStyle: id })} />
+                      {STYLE_NAMES[id]}
+                    </span>
+                  </label>
+                  <Tip about={STYLE_NAMES[id]} tip={id === 'card' ? 'Map on the left, readouts beside it.' : id === 'ring' ? 'Readouts in a ring round the map, which opens into a line.' : 'Separate pieces for the free parts of the dash.'} />
+                </div>
               ))}
             </div>
           </PanelSection>
@@ -858,7 +858,10 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
         </div>
         <div className="set-col">
-          <PanelSection title="Card readouts" hint={`Extra information ${s.cardStyle === 'ring' ? 'in the ring' : s.cardStyle === 'dash' ? 'in the Ship and air piece' : 'beside the flight card'}. Needs game telemetry.`}>
+          <PanelSection title="Card readouts" tip={<>
+            <p>Extra information {s.cardStyle === 'ring' ? 'in the ring' : s.cardStyle === 'dash' ? 'in the Ship and air piece' : 'beside the flight card'}. Needs game telemetry.</p>
+            <p>In a sealed ship the game measures the cabin, not the air outside, so readings are marked CABIN, INDOOR or OUTSIDE.</p>
+          </>}>
             {s.cardStyle === 'card' && (
               <div className="ovl-row">
                 <span title="Where the ship and air readouts sit beside the card">Telemetry location</span>
@@ -883,17 +886,13 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <Toggle label="When to slow down" k="brakeCue" hint="Once the app knows how your ship brakes. See Ship handling under Telemetry" />
               <Toggle label="Station view" k="showStation" hint="At a space station, the card shows the station and its name instead of the globe" />
             </div>
-            <p className="ovl-note">
-              In a sealed ship the game measures the cabin, not the air outside, so readings are marked CABIN, INDOOR or OUTSIDE.
-            </p>
           </PanelSection>
 
-          <PanelSection title="Mini map zoom" hint="Manual zoom holds your range until you reset it, change worlds or exit game mode.">
+          <PanelSection title="Mini map zoom" tip="Manual zoom holds your range until you reset it, change worlds or exit game mode.">
             <div className="ovl-grid">
-              <Toggle label="Zoom by surface height" k="zoomByHeight" hint="Use radar altitude to zoom in as you descend and out as you climb." />
+              <Toggle label="Zoom by surface height" k="zoomByHeight" tip={<><p>Use radar altitude to zoom in as you descend and out as you climb.</p><p>Height zoom follows your position. Without radar height, the map fits your destination, trail or the whole globe.</p></>} />
               <Toggle label="Zoom card to trail" k="zoomToTrail" hint="Fit the last ten minutes of your trail when no height or destination is in use." />
             </div>
-            <p className="ovl-note">Height zoom follows your position. Without radar height, the map fits your destination, trail or the whole globe.</p>
             {hotkeys && <div className="ovl-row">
               <span>{prettyAccel(hotkeys.miniZoomIn || 'Unassigned')} in · {prettyAccel(hotkeys.miniZoomOut || 'Unassigned')} out · {prettyAccel(hotkeys.miniZoomReset || 'Unassigned')} reset</span>
               <button type="button" className="ovl-chip" onClick={() => {
@@ -926,7 +925,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             </button>
           </PanelSection>
 
-          <PanelSection title="Daylight" hint="Worked out from each world's rotation. Not available where the rotation is not known, such as Nyx.">
+          <PanelSection title="Daylight" tip="Worked out from each world's rotation. Not available where the rotation is not known, such as Nyx.">
             <div className="ovl-grid">
               <Toggle label="Local time & sun" k="showSun" hint="Local time, the sun's direction on the compass, and how long until dark or light if you keep going as you are" />
               <Toggle label="Night side on card" k="showNightShade" hint="Darkens the part of the flight card's globe where it is night" />
@@ -938,7 +937,10 @@ export function OverlaySettingsPanel({ section, onSection }: {
     navigation: (
       <div className="set-columns">
         <div className="set-col">
-          <PanelSection title="Passenger flights" hint="Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.">
+          <PanelSection title="Passenger flights" tip={<>
+            <p>Carry virtual passengers between ports and work your way up from Cadet to Captain. Needs game telemetry.</p>
+            <p>Passengers are made up by the app. Flights pay rank points, not UEC, and your record stays on this computer.</p>
+          </>}>
             <Toggle label="Passenger mode" k="passengers" off={leave} />
             {s.passengers && <>
               <Toggle label="Sign and flights button over the game" k="passengerBar" />
@@ -947,20 +949,19 @@ export function OverlaySettingsPanel({ section, onSection }: {
               <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
               {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the separate sign and flight list back</button>}
             </>}
-            <p className="ovl-note">Passengers are made up by the app. Flights pay rank points, not UEC, and your record stays on this computer.</p>
           </PanelSection>
 
-          <PanelSection title="Send /showlocation" hint="Types /showlocation into the game's chat, once for each press.">
+          <PanelSection title="Send /showlocation" tip={<>
+            <p>Types /showlocation into the game's chat, once for each press.</p>
+            <p>Let go of all keys first, and finish or close any chat message you are typing. The app never sends it by itself.</p>
+          </>}>
             <KeyList ids={['showLocation']} hotkeys={hotkeys} onEdit={() => select('hotkeys')} />
             {window.scNav?.promptShowLocation && <button type="button" className="ovl-chip" onClick={() => void window.scNav.promptShowLocation()}>Send it now</button>}
-            <p className="ovl-note">
-              Let go of all keys first, and finish or close any chat message you are typing. The app never sends it by itself.
-            </p>
           </PanelSection>
 
           <PanelSection
             title="Heading & follow"
-            hint="Heading applies to the Mini Map and to the main map while following."
+            tip="Heading applies to the Mini Map and to the main map while following."
           >
             <div className="ovl-grid">
               <Toggle label="Follow player" k="followPlayer" hint="Camera tracks you and opens your current body" />
@@ -1005,7 +1006,11 @@ export function OverlaySettingsPanel({ section, onSection }: {
 
           <PanelSection
             title="Game route sync"
-            hint="Mirror in-game QT destinations from Game.log onto the overlay (EAC-safe)."
+            tip={<>
+              <p>Mirror in-game QT destinations from Game.log onto the overlay (EAC-safe).</p>
+              <p>Named places draw to that body. Mission beacons use the last named hop as a proxy — not the projected start body.</p>
+              {native && !logTrouble && <p>Log: {logStatus ?? 'starting Game.log watcher…'}</p>}
+            </>}
           >
             <div className="ovl-grid">
               <Toggle
@@ -1014,18 +1019,101 @@ export function OverlaySettingsPanel({ section, onSection }: {
                 hint="Needs desktop app + valid Game.log path"
               />
             </div>
-            <p className="muted ovl-note">
-              {native
-                ? `Log: ${logStatus ?? 'starting Game.log watcher…'}`
-                : 'Game-route sync needs the desktop app (Game.log watcher).'}
-            </p>
-            <p className="muted ovl-note">
-              Named places draw to that body. Mission beacons use the last named hop as a proxy — not the
-              projected start body.
-            </p>
+            {logTrouble && <p className="muted ovl-note" role="status">Log: {logStatus}</p>}
+            {!native && <p className="muted ovl-note">Game-route sync needs the desktop app (Game.log watcher).</p>}
+          </PanelSection>
+        </div>
+        <div className="set-col">
+          <PanelSection title="Player marker" tip="What marks you on the map and the flight card. It turns with your heading.">
+            <div className="ovl-row">
+              <div className="ovl-chips">
+                <button type="button" className={`ovl-chip ${s.marker === 'auto' ? 'active' : ''}`} title="Follows the ship you are flying, driving and walking. Needs game telemetry" onClick={() => s.set({ marker: 'auto' })}>
+                  Match my ship
+                </button>
+                <button type="button" className={`ovl-chip ${s.marker === 'arrow' ? 'active' : ''}`} onClick={() => s.set({ marker: 'arrow' })}>
+                  Arrow
+                </button>
+              </div>
+            </div>
+            <div className="marker-grid">
+              {(Object.keys(SHIP_ICONS) as ShipIconId[]).map((id) => (
+                <button key={id} type="button" className={`marker-pick ${s.marker === id ? 'active' : ''}`} onClick={() => s.set({ marker: id })}>
+                  <svg viewBox="-23 -23 46 46" aria-hidden><ShipMark id={id} colour={s.markerColor} /></svg>
+                  {SHIP_ICONS[id].label}
+                </button>
+              ))}
+            </div>
+            <div className="ovl-row">
+              <span>Marker colour</span>
+              <div className="ovl-swatches">
+                {['#ffffff', ...TRAIL_SWATCHES].filter((c, i, all) => all.indexOf(c) === i).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`ovl-swatch ${s.markerColor === c ? 'active' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => s.set({ markerColor: c })}
+                    aria-label={`Marker colour ${c}`}
+                  />
+                ))}
+                <label className="ovl-color" title="Marker colour">
+                  <input type="color" value={s.markerColor} onChange={(e) => s.set({ markerColor: e.target.value })} />
+                </label>
+              </div>
+            </div>
           </PanelSection>
 
-          <PanelSection title="Destination HUD" hint="Compact distance / ETA / fix readout over the map.">
+          <PanelSection title="Nav trail" tip="Where you have been since the overlay started, on the map and the flight card.">
+            <div className="ovl-grid">
+              <Toggle label="Trail line" k="showTrail" />
+              <Toggle label="/showlocation dots" k="showFixMarkers" hint="A dot everywhere you used /showlocation" />
+            </div>
+            <div className="ovl-row">
+              <span>Trail colour</span>
+              <div className="ovl-swatches">
+                {TRAIL_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`ovl-swatch ${s.trailColor === c ? 'active' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => s.set({ trailColor: c })}
+                    aria-label={`Trail colour ${c}`}
+                  />
+                ))}
+                <label className="ovl-color" title="Trail colour">
+                  <input type="color" value={s.trailColor} onChange={(e) => s.set({ trailColor: e.target.value })} />
+                </label>
+              </div>
+            </div>
+            <button type="button" className="ovl-chip" onClick={() => useTrail.getState().clear()}>
+              Clear trail
+            </button>
+          </PanelSection>
+
+          <PanelSection title="Route drawing" tip="Appearance of the active QT / multi-leg path on the map.">
+            <div className="ovl-row">
+              <span>Route colour</span>
+              <div className="ovl-swatches">
+                {ROUTE_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`ovl-swatch ${s.routeColor === c ? 'active' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => s.set({ routeColor: c })}
+                    aria-label={`Route colour ${c}`}
+                  />
+                ))}
+                <label className="ovl-color">
+                  <input type="color" value={s.routeColor} onChange={(e) => s.set({ routeColor: e.target.value })} />
+                </label>
+              </div>
+            </div>
+            <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
+          </PanelSection>
+
+          <PanelSection title="Destination HUD" tip="Compact distance / ETA / fix readout over the map.">
             <div className="ovl-grid">
               <Toggle label="Destination HUD" k="showNavHud" hint="Show distance / ETA / fix readout" />
             </div>
@@ -1072,99 +1160,6 @@ export function OverlaySettingsPanel({ section, onSection }: {
             )}
           </PanelSection>
         </div>
-        <div className="set-col">
-          <PanelSection title="Player marker" hint="What marks you on the map and the flight card. It turns with your heading.">
-            <div className="ovl-row">
-              <div className="ovl-chips">
-                <button type="button" className={`ovl-chip ${s.marker === 'auto' ? 'active' : ''}`} title="Follows the ship you are flying, driving and walking. Needs game telemetry" onClick={() => s.set({ marker: 'auto' })}>
-                  Match my ship
-                </button>
-                <button type="button" className={`ovl-chip ${s.marker === 'arrow' ? 'active' : ''}`} onClick={() => s.set({ marker: 'arrow' })}>
-                  Arrow
-                </button>
-              </div>
-            </div>
-            <div className="marker-grid">
-              {(Object.keys(SHIP_ICONS) as ShipIconId[]).map((id) => (
-                <button key={id} type="button" className={`marker-pick ${s.marker === id ? 'active' : ''}`} onClick={() => s.set({ marker: id })}>
-                  <svg viewBox="-23 -23 46 46" aria-hidden><ShipMark id={id} colour={s.markerColor} /></svg>
-                  {SHIP_ICONS[id].label}
-                </button>
-              ))}
-            </div>
-            <div className="ovl-row">
-              <span>Marker colour</span>
-              <div className="ovl-swatches">
-                {['#ffffff', ...TRAIL_SWATCHES].filter((c, i, all) => all.indexOf(c) === i).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`ovl-swatch ${s.markerColor === c ? 'active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => s.set({ markerColor: c })}
-                    aria-label={`Marker colour ${c}`}
-                  />
-                ))}
-                <label className="ovl-color" title="Marker colour">
-                  <input type="color" value={s.markerColor} onChange={(e) => s.set({ markerColor: e.target.value })} />
-                </label>
-              </div>
-            </div>
-            <p className="marker-legal">
-              Ship icons: Made By The Community. This app is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
-            </p>
-          </PanelSection>
-
-          <PanelSection title="Nav trail" hint="Where you have been since the overlay started, on the map and the flight card.">
-            <div className="ovl-grid">
-              <Toggle label="Trail line" k="showTrail" />
-              <Toggle label="/showlocation dots" k="showFixMarkers" hint="A dot everywhere you used /showlocation" />
-            </div>
-            <div className="ovl-row">
-              <span>Trail colour</span>
-              <div className="ovl-swatches">
-                {TRAIL_SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`ovl-swatch ${s.trailColor === c ? 'active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => s.set({ trailColor: c })}
-                    aria-label={`Trail colour ${c}`}
-                  />
-                ))}
-                <label className="ovl-color" title="Trail colour">
-                  <input type="color" value={s.trailColor} onChange={(e) => s.set({ trailColor: e.target.value })} />
-                </label>
-              </div>
-            </div>
-            <button type="button" className="ovl-chip" onClick={() => useTrail.getState().clear()}>
-              Clear trail
-            </button>
-          </PanelSection>
-
-          <PanelSection title="Route drawing" hint="Appearance of the active QT / multi-leg path on the map.">
-            <div className="ovl-row">
-              <span>Route colour</span>
-              <div className="ovl-swatches">
-                {ROUTE_SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`ovl-swatch ${s.routeColor === c ? 'active' : ''}`}
-                    style={{ background: c }}
-                    onClick={() => s.set({ routeColor: c })}
-                    aria-label={`Route colour ${c}`}
-                  />
-                ))}
-                <label className="ovl-color">
-                  <input type="color" value={s.routeColor} onChange={(e) => s.set({ routeColor: e.target.value })} />
-                </label>
-              </div>
-            </div>
-            <Slider label="Route width" k="routeWidth" min={1} max={6} step={0.2} format={(v) => `${v.toFixed(1)}px`} />
-          </PanelSection>
-        </div>
       </div>
     ),
     telemetry: (
@@ -1175,10 +1170,12 @@ export function OverlaySettingsPanel({ section, onSection }: {
     reports: (
       <div className="set-columns">
         <div className="set-col">
-          <PanelSection title="PvP and griefing" hint="Areas and players that other players reported.">
+          <PanelSection title="PvP and griefing" tip={<>
+            <p>Areas and players that other players reported.</p>
+            <p>Each switch works without the other. You can still make reports with both turned off.</p>
+          </>}>
             <Toggle label="Show PvP and griefing heatmap" k="showDanger" hint="Shades reported areas on the map and the flight card" />
-            <Toggle label="Warn me near reported areas and players" k="dangerAlerts" hint="A warning on the map and the flight card, and the question whether an area is still active" />
-            <p className="ovl-note">Each works without the other. You can still make reports with both turned off.</p>
+            <Toggle label="Warn me near reported areas" k="dangerAlerts" hint="A warning on the map and the flight card, and the question whether an area is still active" />
           </PanelSection>
 
           <PanelSection title="Your reports">
@@ -1188,7 +1185,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         </div>
         <div className="set-col">
           {SERVICE && (
-            <PanelSection title="Ore finds" hint="Choose the ore under Filters, Ore map.">
+            <PanelSection title="Ore finds" tip="Choose the ore under Filters, Ore map.">
               <Toggle label="Show finds from other players" k="sharedOres" />
               <Toggle label="Share the finds I log" k="shareOres" />
             </PanelSection>
@@ -1248,7 +1245,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         <div className="set-col">
           <PanelSection
             title="Interface"
-            hint="Frame, transparency, and how the overlay sits over the game."
+            tip="Frame, transparency, and how the overlay sits over the game."
           >
             <div className="ovl-grid">
               <Toggle label="Frame & panels" k="showChrome" hint="Title bar, tabs, borders" />
@@ -1268,7 +1265,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             <Slider label="UI scale" k="uiScale" min={0.75} max={1.4} step={0.05} />
           </PanelSection>
 
-          <PanelSection title="App updates" hint="Looks for a newer version on GitHub at startup, and asks before installing it.">
+          <PanelSection title="App updates" tip="Looks for a newer version on GitHub at startup, and asks before installing it.">
             <Toggle label="Check for updates" k="checkUpdates" />
             <UpdateStatus />
           </PanelSection>
@@ -1276,7 +1273,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
         <div className="set-col">
           <PanelSection
             title="Window size & position"
-            hint="Resizes the live application window (framed overlay or frameless HUD). Anchor picks the screen corner."
+            tip="Resizes the live application window (framed overlay or frameless HUD). Anchor picks the screen corner."
           >
             <div className="ovl-bounds">
               <div className="ovl-anchor-grid" role="radiogroup" aria-label="Screen position">
@@ -1306,10 +1303,16 @@ export function OverlaySettingsPanel({ section, onSection }: {
             {!native && <p className="muted">Window placement needs the desktop app.</p>}
           </PanelSection>
 
-          <PanelSection title="Reset" hint="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
+          <PanelSection title="Reset" tip="Puts every option here back to how it came. Your choices about sharing reports and ore finds stay as they are.">
             <button type="button" className="ovl-chip" onClick={() => leave(s.reset)}>
               Reset all display defaults
             </button>
+          </PanelSection>
+
+          <PanelSection title="Credits and trademarks">
+            <p className="marker-legal">
+              Ship icons: Made By The Community. This app is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered trademarks of Cloud Imperium Rights LLC.
+            </p>
           </PanelSection>
         </div>
       </div>

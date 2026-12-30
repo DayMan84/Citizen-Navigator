@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PanelSection } from '@/components/PanelSection'
+import { Tip } from '@/components/Tip'
 import { agoText } from '@/map/operation'
 import { approve, goToFriend, hostSession, joinSession, leaveSession, lock, networks, removeFriend, setCallsign, setSharing, setStatus, useLive } from '@/store/liveStore'
 import { useOpenPlan } from '@/store/opsStore'
@@ -18,14 +19,13 @@ export function JoinSession() {
   const { phase, problem, callsign } = useLive()
   const [code, setCode] = useState('')
   return (
-    <PanelSection title="Join a live session" hint="Paste the invite code from the host. Everything between you and the host is encrypted.">
+    <PanelSection title="Join a live session" tip="Paste the invite code from the host. Everything between you and the host is encrypted.">
       <div className="pins">
         {phase === 'off' ? (
           <form className="pins" onSubmit={(e) => { e.preventDefault(); void joinSession(code) }}>
             <Callsign />
             <label>Invite code<input type="text" autoComplete="off" spellCheck={false} maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} /></label>
-            <button type="submit" className="pin-primary" disabled={!callsign.trim() || !code.trim()}>Join</button>
-            <small>The host will see your IP address. Other members won’t. Your position stays private until you share it.</small>
+            <Tip about="what the host sees" tip="The host will see your IP address. Other members won’t. Your position stays private until you share it."><button type="submit" className="pin-primary live-join" disabled={!callsign.trim() || !code.trim()}>Join</button></Tip>
           </form>
         ) : <div className="pin-actions"><span role="status">{PHASES[phase]}</span><button type="button" onClick={() => leaveSession()}>Cancel</button></div>}
         {problem && <b role="alert">{problem}</b>}

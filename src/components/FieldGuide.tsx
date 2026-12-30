@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { GuideIcon } from '@/components/GuideIcon'
 import { PanelSection } from '@/components/PanelSection'
+import { Tip } from '@/components/Tip'
 import { getBodies, getBody } from '@/data/stanton'
 import { useOres } from '@/data/ores'
 import { systemName } from '@/data/systems'
@@ -82,11 +83,12 @@ function Contents() {
   const photos = written.reduce((n, p) => n + p.photos, 0)
   return (
     <>
-      <p className="fg-lead">{entries.length ? `${entriesOf(entries.length)} on ${count(written.length, 'world')}, with ${count(photos, 'photo')}.` : 'Your journal records where you have been. Write down here what you found there: rocks, plants, creatures, weather, wrecks and views.'}</p>
+      {entries.length > 0 && <p className="fg-lead">{`${entriesOf(entries.length)} on ${count(written.length, 'world')}, with ${count(photos, 'photo')}.`}</p>}
       <div className="ovl-chips">
         <button type="button" className="ovl-chip active" onClick={() => write()}>+ New entry</button>
         <button type="button" className={`ovl-chip ${pins ? 'active' : ''}`} aria-pressed={pins} onClick={() => showPins(!pins)}>Show on the map</button>
         <button type="button" className="ovl-chip" onClick={() => show({ page: 'backup' })}>Backup</button>
+        <Tip about="the field guide" tip="Your field guide stays on this computer. Nothing in it is sent anywhere." />
       </div>
       {entries.length > 0 && (
         <>
@@ -125,7 +127,6 @@ function Contents() {
           )}
         </>
       )}
-      <p className="muted">Your field guide stays on this computer. Nothing in it is sent anywhere.</p>
     </>
   )
 }

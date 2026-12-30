@@ -38,7 +38,7 @@ export function NotesPanel() {
 
   return (
     <div className="notes-panel">
-      <PanelSection title="Your notes" hint="Notes on places, missions and lists of your own. Choose a group on a note to move it there.">
+      <PanelSection title="Your notes">
         <div className="ovl-chips">
           <button type="button" className="ovl-chip" onClick={() => setFresh(addList())}>New list</button>
           <button type="button" className="ovl-chip" aria-expanded={naming !== null} onClick={() => setNaming(naming === null ? '' : null)}>New group</button>

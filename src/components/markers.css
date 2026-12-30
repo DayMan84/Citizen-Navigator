@@ -63,3 +63,4 @@
 .map-danger.mission-end { z-index:75; background:#020c18; width:min(400px,90%) }
 .map-danger.mission-end > .pins { display:grid }
 .pins label > input[type=checkbox] { flex:none }
+.pins .live-join { flex:1; min-width:140px }

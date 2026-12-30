@@ -33,9 +33,9 @@ const groups = {
   overlay: ['Overlay style', 'Rectangle', 'Circle', 'Telemetry location', 'Game mode', 'Flight card behaviour', 'Card readouts', 'Test transitions', 'Zoom by surface height', 'Zoom card to trail', 'Daylight', 'Arrival titles', 'Title exit', 'Preview title'],
   navigation: ['Send /showlocation', 'Player marker', 'Nav trail', 'Route drawing', 'Destination HUD'],
   telemetry: ['Live instruments', 'Recordings &amp; history'],
-  reports: ['Show PvP and griefing heatmap', 'Warn me near reported areas and players', 'Report when another player kills me', 'Share my reports with other players', 'Show finds from other players', 'Share the finds I log'],
+  reports: ['Show PvP and griefing heatmap', 'Warn me near reported areas', 'Report when another player kills me', 'Share my reports with other players', 'Show finds from other players', 'Share the finds I log'],
   hotkeys: ['Navigation and mini map'],
-  app: ['Window size &amp; position', 'App updates', 'UI scale', 'Reset all display defaults'],
+  app: ['Window size &amp; position', 'App updates', 'UI scale', 'Reset all display defaults', 'Ship icons: Made By The Community. This app is not endorsed by'],
 }
 for (const section of Object.keys(groups)) {
   test('settings show only the ' + section + ' controls', () => {
@@ -59,6 +59,21 @@ test('every display option is still on some settings page', () => {
     'Match my ship', 'Marker colour', 'Trail line', '/showlocation dots', 'Trail colour', 'Clear trail', 'Route colour', 'Route width', 'Frame &amp; panels', 'Always on top (framed)', 'Opacity',
     'Check for updates', 'Location titles', 'Title delay', 'HUD layout',
   ]) assert.ok(html.includes('>' + label + '<'), label)
+})
+
+test('explanations are tooltips that name what they explain', () => {
+  const page = (section) => renderToStaticMarkup(createElement(OverlaySettingsPanel, { section, onSection() {} }))
+  for (const [section, about, text] of [
+    ['map', 'Renderer', 'How bodies are drawn.'], ['map', '2K surface pack', 'Lighter install'], ['overlay', 'Theme', 'Colours and panel shapes'],
+    ['navigation', 'Send /showlocation', 'Let go of all keys first'], ['telemetry', 'Ship handling', 'Nothing learned yet'], ['reports', 'Ore finds', 'Choose the ore under Filters'],
+  ]) {
+    const html = page(section)
+    const id = html.match(new RegExp(`aria-label="About ${about}" aria-describedby="([^"]+)"`))?.[1]
+    assert.ok(id, about)
+    const tip = html.slice(html.indexOf(`id="${id}" role="note"`)).split('</div>')[0]
+    assert.ok(tip.includes('popover="manual"') && tip.includes(text), about)
+    assert.equal(html.split(text).length, 2, about + ' stands only in its tooltip')
+  }
 })
 
 test('a reset keeps what the player chose about sharing', () => {

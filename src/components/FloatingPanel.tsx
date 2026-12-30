@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { drag, placementOf, readPlacement, rectOf, rightInset, type Edges, type Placement, type Rect, type Space } from '@/components/floatingRect'
+import { Tip } from '@/components/Tip'
 import { useOverlayStore } from '@/store/overlayStore'
 
 const HANDLES: [string, Edges][] = [
@@ -18,7 +19,7 @@ function save(key: string, placement: Placement | null) {
 }
 
 /** A panel over the map that the player can move and resize. It starts at the right, and keeps its place between sessions. */
-export function FloatingPanel({ title, storageKey, wide, onClose, children }: { title: string; storageKey: string; /** Its width until the player changes it. */ wide?: number; onClose: () => void; children: ReactNode }) {
+export function FloatingPanel({ title, tip, storageKey, wide, onClose, children }: { title: string; /** Help for the whole panel. */ tip?: ReactNode; storageKey: string; /** Its width until the player changes it. */ wide?: number; onClose: () => void; children: ReactNode }) {
   const root = useRef<HTMLElement>(null)
   // The panel is zoomed with the rest of the interface, so its own units are screen pixels over this.
   const scale = useOverlayStore((s) => s.uiScale)
@@ -56,7 +57,7 @@ export function FloatingPanel({ title, storageKey, wide, onClose, children }: { 
     if (keep) save(storageKey, p)
   }
   const grab = (edges: Edges) => (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || !rect || (e.target as Element).closest('button')) return
+    if (e.button !== 0 || !rect || (e.target as Element).closest('button, [popover]')) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     held.current = { edges, x: e.clientX, y: e.clientY, from: rect }
@@ -97,7 +98,7 @@ export function FloatingPanel({ title, storageKey, wide, onClose, children }: { 
         onKeyDown={nudge}
         {...handlers({})}
       >
-        <h2>{title}</h2>
+        <h2>{tip ? <Tip about={title} tip={tip}>{title}</Tip> : title}</h2>
         {placement && (
           <button type="button" className="ovl-chip" onClick={() => { setPlacement(null); save(storageKey, null) }}>
             Reset position

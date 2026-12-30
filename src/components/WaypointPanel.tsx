@@ -25,7 +25,7 @@ export function WaypointPanel() {
       <div className="waypoint-panel empty panel-stack">
         <PanelSection
           title="Route"
-          hint="Select an object, then use Route to / Add stop in the info pane (or right-click). Search + WP also adds stops."
+          tip="Select an object, then use Route to / Add stop in the info pane (or right-click). Search + WP also adds stops."
         >
           <p className="muted">No active route.</p>
         </PanelSection>

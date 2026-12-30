@@ -136,7 +136,10 @@ export function ApproachPanel() {
   const fromHere = () => { const site = siteHere(); open(site ? start(site) : 'Use /showlocation where you want to land.') }
 
   return (
-    <PanelSection title="Landing approaches" hint="Gates to follow down to a pad, shown on the flight card." actions={<span className="panel-count">{here.length}</span>}>
+    <PanelSection title="Landing approaches" tip={<>
+      <p>Gates to follow down to a pad, shown on the flight card.</p>
+      <p>Land with telemetry connected to save the way you flew. Or select a place on the map to set up a straight approach.</p>
+    </>} actions={<span className="panel-count">{here.length}</span>}>
       <div className="pins approaches">
         {draft ? <Editor key={draft.a.id} draft={draft} onClose={() => setDraft(null)} /> : <>
           <div className="pin-actions">
@@ -144,7 +147,6 @@ export function ApproachPanel() {
             <button disabled={!hasFix} onClick={fromHere}>+ To my position</button>
             {selected && <button onClick={() => open(start(selected))}>+ To {selected.name}</button>}
           </div>
-          {!landings && <small>Land with telemetry connected to save the way you flew. Or select a place on the map to set up a straight approach.</small>}
           {here.map((a) => <Row key={a.id} a={a} onNotice={setNotice} onEdit={() => setDraft({ a, isNew: false })} />)}
           <label>Add from a file <input type="file" accept=".json" aria-label="Approach file" onChange={async (e) => {
             const file = e.target.files?.[0]

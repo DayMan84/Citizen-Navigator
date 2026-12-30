@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { FieldGuide } from '@/components/FieldGuide'
 import { NotesPanel } from '@/components/NotesPanel'
+import { ConfirmOver } from '@/components/ConfirmOver'
 import { PanelSection } from '@/components/PanelSection'
+import { Tip } from '@/components/Tip'
 import { getBodies, getBody } from '@/data/stanton'
 import { systemName, type SystemId } from '@/data/systems'
 import { WAITING } from '@/map/fog'
@@ -67,14 +69,15 @@ export function JournalPanel() {
   )
 }
 
-function Toggle({ text, checked, onChange }: { text: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
+function Toggle({ text, tip, checked, onChange }: { text: string; tip?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const row = (
     <label className="ovl-toggle">
       <input type="checkbox" className="ovl-switch-input" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="ovl-switch" aria-hidden />
       <span className="ovl-toggle-label">{text}</span>
     </label>
   )
+  return tip ? <Tip about={text} tip={tip}>{row}</Tip> : row
 }
 
 const Stat = ({ name, value, note }: { name: string; value: string; note?: string }) => <div><dt>{name}</dt><dd>{value}{note && <small>{note}</small>}</dd></div>
@@ -100,7 +103,7 @@ function Log() {
   const shown = only === 'all' ? list : list.filter((e) => e.kind === 'unmapped')
   return (
     <>
-      <PanelSection title="So far" hint={`Since ${new Date(t.since).toLocaleDateString()}. Kept on this computer, whatever happens to your progress in the game.`}>
+      <PanelSection title="So far" hint={`Since ${new Date(t.since).toLocaleDateString()}.`} tip="Kept on this computer, whatever happens to your progress in the game.">
         <dl className="jr-stats">
           <Stat name="Worlds visited" value={n(total.worlds)} note={`landed on ${total.landedOn}`} />
           <Stat name="Places found" value={n(total.places)} note={total.unmapped ? `and ${total.unmapped} not on the map` : undefined} />
@@ -183,7 +186,7 @@ function Expeditions() {
   const add = (e: FormEvent) => { e.preventDefault(); addExpedition(name); setName('') }
   return (
     <>
-      <PanelSection title="New goal list" hint="For yourself: name it, add objectives, then start. The journal ticks them off as you play. To write an adventure for others, open the Expeditions tab.">
+      <PanelSection title="New goal list" tip="For yourself: name it, add objectives, then start. The journal ticks them off as you play. To write an adventure for others, open the Expeditions tab.">
         <form className="jr-form" onSubmit={add}>
           <input type="text" value={name} maxLength={80} placeholder="Name of the list" aria-label="Name of the list" onChange={(e) => setName(e.target.value)} />
           <button type="submit" className="ghost-btn" disabled={!name.trim()}>Create</button>
@@ -301,6 +304,7 @@ function AddObjective({ id }: { id: string }) {
 function Settings() {
   const { on, flights, state, fog, known, auto, notice } = useJournal()
   const [sure, setSure] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const [note, setNote] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const act = async (work: () => Promise<unknown>, done: string) => {
@@ -311,36 +315,40 @@ function Settings() {
   return (
     <>
       <PanelSection title="Explorer mode">
-        <Toggle text="Explorer mode: show the fog of exploration on the map" checked={fog} onChange={(v) => choose({ fog: v })} />
+        <Toggle text="Explorer mode" tip="Show the fog of exploration on the map." checked={fog} onChange={(v) => choose({ fog: v })} />
         {fog && <Toggle text="Show places I have not discovered" checked={known} onChange={(v) => choose({ known: v })} />}
         {fog && <Toggle text="Discover places automatically when I visit them" checked={auto} onChange={(v) => choose({ auto: v })} />}
         {fog && !auto && <p className="muted">Add places yourself: pick one in <b>Search</b> and choose <b>Mark as discovered</b>, or choose <b>Add the place where I am</b> on the journal’s first page. Explored ground still clears the fog.</p>}
         {fog && <Toggle text="Tell me at the start that explorer mode is on" checked={notice} onChange={(v) => choose({ notice: v })} />}
       </PanelSection>
-      <PanelSection title="Recording">
-        <Toggle text="Record my journal" checked={on} onChange={(v) => choose({ on: v })} />
+      <PanelSection title="Recording" tip={<>
         <p>The journal keeps, on this computer only: worlds and places you were at and when, explored ground, distances, landings, records, and sunrises and sunsets. It does not keep your route.</p>
         <p>It is never sent anywhere. Only a place you submit yourself leaves this computer, with its /showlocation position and the name you type.</p>
-        <p className="muted">Without game telemetry it records only from /showlocation: worlds, places near you, explored ground and light. Distances, landings, heights and flights need telemetry.</p>
+        <p>Without game telemetry it records only from /showlocation: worlds, places near you, explored ground and light. Distances, landings, heights and flights need telemetry.</p>
+      </>}>
+        <Toggle text="Record my journal" checked={on} onChange={(v) => choose({ on: v })} />
       </PanelSection>
-      <PanelSection title="Whole flights">
+      <PanelSection title="Whole flights" tip="Off unless you turn it on. Each flight then keeps its full route, ship and instruments on this computer. The newest 20 are kept, plus the ones you save yourself.">
         <Toggle text="Keep whole flights for replay" checked={flights} onChange={(v) => choose({ flights: v })} />
-        <p>Off unless you turn it on. Each flight then keeps its full route, ship and instruments on this computer. The newest 20 are kept, plus the ones you save yourself.</p>
         <button type="button" className="ghost-btn" onClick={twice('flights', () => void act(deleteAutoFlights, 'Automatically kept flights are deleted. Flights you saved are still there.'))}>{sure === 'flights' ? 'Confirm: delete them' : 'Delete automatically kept flights'}</button>
       </PanelSection>
       <MissionNoteSettings />
-      <PanelSection title="Backup">
-        <p>A backup file holds your whole journal and your goals. It contains game telemetry, so keep it for yourself.</p>
+      <PanelSection title="Backup" tip="A backup file holds your whole journal and your goals. It contains game telemetry, so keep it for yourself.">
         <div className="ovl-chips">
           <button type="button" className="ghost-btn" disabled={state !== 'ready'} onClick={() => downloadJson(exportJournal(), `journal-${new Date().toISOString().slice(0, 10)}.json`)}>Save backup</button>
           <button type="button" className="ghost-btn" onClick={twice('import', () => file.current?.click())}>{sure === 'import' ? 'Confirm: replace this journal' : 'Restore backup'}</button>
         </div>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void act(async () => importJournal(await f.text()), 'Journal restored.') }} />
       </PanelSection>
-      <PanelSection title="Delete">
-        <p>Deletes the journal, explored ground and goals from this computer. This can’t be undone.</p>
-        <button type="button" className="ghost-btn" onClick={twice('all', () => void act(deleteJournal, 'Journal deleted.'))}>{sure === 'all' ? 'Confirm: delete everything' : 'Delete my journal'}</button>
+      <PanelSection title="Delete" danger tip="Deletes the journal, explored ground and goals from this computer. This can’t be undone.">
+        <button type="button" className="danger-btn" aria-haspopup="dialog" onClick={() => setDeleting(true)}>Delete my journal</button>
       </PanelSection>
+      {deleting && (
+        <ConfirmOver title="Delete your journal?" no="Keep my journal" yes="Delete my journal" onYes={() => void act(deleteJournal, 'Journal deleted.')} onClose={() => setDeleting(false)}>
+          <p>This deletes the journal, explored ground and goals from this computer.</p>
+          <p><strong>This can’t be undone.</strong></p>
+        </ConfirmOver>
+      )}
       {note && <p role="status">{note}</p>}
     </>
   )
@@ -349,10 +357,9 @@ function Settings() {
 function MissionNoteSettings() {
   const { on, ask } = useMissionNotes()
   return (
-    <PanelSection title="Mission notes">
-      <Toggle text="Follow my missions in the game and keep their notes up to date" checked={on} onChange={(v) => useMissionNotes.setState({ on: v })} />
-      {on && <Toggle text="Ask me about adding a note when I have a new mission" checked={ask} onChange={(v) => useMissionNotes.setState({ ask: v })} />}
-      <p className="muted">Mission notes stay on this computer. Notes you already have are kept when you turn this off.</p>
+    <PanelSection title="Mission notes" tip="Mission notes stay on this computer. Notes you already have are kept when you turn this off.">
+      <Toggle text="Follow my missions" tip="Follow my missions in the game and keep their notes up to date." checked={on} onChange={(v) => useMissionNotes.setState({ on: v })} />
+      {on && <Toggle text="Ask me" tip="Ask me about adding a note when I have a new mission." checked={ask} onChange={(v) => useMissionNotes.setState({ ask: v })} />}
     </PanelSection>
   )
 }

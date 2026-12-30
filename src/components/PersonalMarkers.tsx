@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PanelSection } from './PanelSection'
+import { Tip } from './Tip'
 import { clearFadedWeather, deletePin, editMarker, freshness, isWeather, kinds, markHere, savePin, setDeath, useMarkers, weatherAge, weatherKinds, WEATHER_MINUTES, type Kind, type Pin } from '@/store/markerStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useNavStore } from '@/store/navStore'
@@ -60,10 +61,8 @@ export function PersonalMarkers({onLocate}: {onLocate?: () => void}) {
   const shown = list.filter(p => [p.name,p.note,p.icon,p.containerName].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return <PanelSection title="Personal markers" hint={systemName(system) + ' · Saved on this device'} actions={<span className="panel-count">{list.length}</span>}>
     <div className="pins">
-      <button className="ghost-btn" onClick={markHere} disabled={!hasFix}>+ Mark my position</button>
-      <small>{hasFix ? 'You can also right-click a surface or location.' : 'Run /showlocation or right-click a surface or location on the map.'}</small>
-      <label><input type="checkbox" checked={death} onChange={e=>setDeath(e.target.checked)}/> Save last known position on death</label>
-      <small>Requires live telemetry and a fix within 15 seconds. Estimated positions can drift.</small>
+      <Tip about="marking a position" tip={hasFix ? 'You can also right-click a surface or location.' : 'Run /showlocation or right-click a surface or location on the map.'}><button className="ghost-btn" onClick={markHere} disabled={!hasFix}>+ Mark my position</button></Tip>
+      <Tip about="saving your position on death" tip="Requires live telemetry and a fix within 15 seconds. Estimated positions can drift."><label><input type="checkbox" checked={death} onChange={e=>setDeath(e.target.checked)}/> Save last known position on death</label></Tip>
       {list.length > 0 && <input type="search" placeholder="Search name, icon, body or notes" aria-label="Search personal markers" value={query} onChange={e=>setQuery(e.target.value)}/>}
       {list.some(p=>!freshness(p)) && <button className="ghost-btn" onClick={()=>clearFadedWeather()}>Remove faded weather</button>}
       {list.length > 0 && !shown.length && <small>No matching markers.</small>}
