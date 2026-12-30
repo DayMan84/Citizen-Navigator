@@ -391,7 +391,7 @@ The field guide stays on your computer and is never sent. It has been tried with
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
 1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or on the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or the passenger icon at the right of the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
 

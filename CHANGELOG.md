@@ -27,6 +27,9 @@
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name. Search, filters and settings stay at the bottom.
+- **Several windows at once:** each icon of that bar switches its window on or off and stays lit while it is open. Drag a window by its title, resize it at any edge or corner, and close it with the × at its top right. A click brings it to the front, and the app remembers its place and size.
+- **Bookmarks and Routes** are windows like the others now.
+- **Passenger flights on the bar:** their button moved from the map to an icon, which shows while passenger mode is on and turns green where flights leave.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
 - **Note groups:** sort your notes into groups that fold open and closed, under **Journal → Notes**. The page now shows the notes of every star system, not only the one on the map.
 - **Mission notes:** accept a mission in the game, and the app asks whether to keep a note with its requirements. Count what you have gathered, drop the mission, and pick it up again when you are ready: the same note goes on. The game does not name every requirement, so you can add and change them yourself. **New list** makes one without a mission. Turn it off, or only the question, under **Journal → Settings**.

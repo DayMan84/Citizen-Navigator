@@ -1,8 +1,6 @@
 .pax-bar { position: absolute; top: 50px; left: 14px; z-index: 31; display: flex; flex-wrap: wrap; gap: 6px; zoom: var(--ui-scale, 1); }
-.pax-open, .pax-sign { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 12px; background: rgba(2, 12, 24, 0.88); border: 1px solid var(--line); color: var(--text); font: 600 12px/1.2 var(--font-body); cursor: pointer; }
-.pax-open.ready { border-color: #5dffa0; box-shadow: 0 0 12px #5dffa044; }
-.pax-open.ready b { color: #5dffa0; }
-.pax-open:hover, .pax-sign:hover { border-color: var(--accent); }
+.pax-sign { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 12px; background: rgba(2, 12, 24, 0.88); border: 1px solid var(--line); color: var(--text); font: 600 12px/1.2 var(--font-body); cursor: pointer; }
+.pax-sign:hover { border-color: var(--accent); }
 .pax-sign[aria-checked='true'] { border-color: #ffc53d; }
 .pax-warning { border-color: #ff5a4f; max-width: 440px; }
 .pax-warning strong { color: #ff8a80; }

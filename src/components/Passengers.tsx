@@ -12,6 +12,7 @@ import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
+import { closeWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
 import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, setSign, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
 import { driveOf, loadFigures } from '@/store/routeStore'
@@ -106,17 +107,17 @@ function useBoard() {
   return { here, ship, room, rank, offers }
 }
 
-/** The button on the map, the list it opens, and the news of a flight. */
-export function MapPassengers({ covered }: { covered: boolean }) {
+/** The window with the flights, the seatbelt sign on the map, and the news of a flight. The window opens from the bar beside the map. */
+export function MapPassengers({ covered, framed }: { covered: boolean; /** Without the frame there is no bar, and no windows either. */ framed: boolean }) {
   const on = useOverlayStore((s) => s.passengers)
-  return on ? <Passengers covered={covered} /> : null
+  return on ? <Passengers covered={covered} framed={framed} /> : null
 }
 
-function Passengers({ covered }: { covered: boolean }) {
+function Passengers({ covered, framed }: { covered: boolean; framed: boolean }) {
   const board = useBoard()
   const { here, offers } = board
   const trip = usePassengers((s) => s.trip)
-  const open = usePassengers((s) => s.open)
+  const open = useWindows((s) => s.open.includes('passengers'))
   const sign = usePassengers((s) => s.sign)
   const warning = usePassengers((s) => s.warning)
   const interactive = useNavStore((s) => s.interactive)
@@ -137,21 +138,18 @@ function Passengers({ covered }: { covered: boolean }) {
   const inCard = wanted && !spread && Boolean(trip || (here && count))
   useEffect(() => { usePassengers.setState({ inCard: inCard ? { count, hotkey } : null }) }, [inCard, count, hotkey])
   useEffect(() => () => usePassengers.setState({ inCard: null }), [])
+  const text = trip ? `To ${trip.offer.to.name}: ${status(trip).text}, ${Math.ceil(trip.score)}` : here && count ? `${count} from here` : ''
+  const ready = Boolean(here && count && !trip)
+  useEffect(() => { usePassengers.setState({ note: text ? { text, ready } : null }) }, [text, ready])
+  // Passenger mode was switched off.
+  useEffect(() => () => { usePassengers.setState({ note: null }); closeWindow('passengers') }, [])
   if (!interactive) return <OverGame board={board} spread={spread} />
-  const now = trip && status(trip)
   return (
     <>
-      {!covered && (
-        <div className="pax-bar">
-          <button type="button" className={`pax-open ${here && !trip && count ? 'ready' : ''}`} aria-expanded={open} onClick={() => usePassengers.setState({ open: !open })}>
-            {trip && now ? <>To {trip.offer.to.name} <b style={{ color: now.colour }}>{now.text}</b> {Math.ceil(trip.score)}</> : here && count ? <><b>{count}</b> passenger flights</> : 'Passenger flights'}
-          </button>
-          {trip && <SignSwitch on={sign} />}
-        </div>
-      )}
+      {!covered && trip && <div className="pax-bar"><SignSwitch on={sign} /></div>}
       {warning && <div className="map-danger pax-warning" role="alert"><strong>Passenger flight</strong><span>{warning}</span><button type="button" className="ovl-chip" onClick={readWarning}>OK</button></div>}
-      {open && !covered && (
-        <FloatingPanel title="Passenger flights" storageKey="sc-nav-passenger-panel" wide={440} onClose={() => usePassengers.setState({ open: false })}>
+      {open && framed && (
+        <FloatingPanel id="passengers" title="Passenger flights" storageKey="sc-nav-passenger-panel" wide={440}>
           <Pages board={board} />
         </FloatingPanel>
       )}

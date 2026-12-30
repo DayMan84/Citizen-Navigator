@@ -732,7 +732,8 @@ body,
   pointer-events: none;
   position: absolute;
   inset: 0;
-  z-index: 40;
+  /* The search results, above every open window. */
+  z-index: 52;
 }
 
 .ark-float-root > * {
@@ -2698,7 +2699,7 @@ body,
   clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px));
 }
 
-/* Next to the survey, caves, replay and photo planner, which fill the whole map with their own controls. */
+/* Next to the survey and caves, which fill the whole map with their own controls. */
 .map-tools.map-side.beside {
   position: relative;
   right: auto;
@@ -2709,6 +2710,8 @@ body,
 }
 
 .map-side button { flex: none; padding: 0; }
+/* Passenger flights leave from where the player is. */
+.map-side button.ready { color: #5dffa0; }
 .map-side button:focus-visible { outline: 2px solid #96e5ff; outline-offset: -2px; }
 
 .map-side-tip {
@@ -2723,6 +2726,7 @@ body,
   white-space: nowrap;
   pointer-events: none;
 }
+.map-side-tip small { display: block; margin-top: 5px; font: 500 12px/1.2 var(--font-body); color: var(--muted); }
 
 .measure-banner {
   position: absolute;
@@ -3610,7 +3614,7 @@ button.ark-system-title:hover {
 .danger-actions { margin: 8px 0; }
 .danger-players { display: grid; gap: 3px; margin: 8px 0; font: 500 12px/1.4 var(--font-body); }
 
-/* ─── Movable panel (filters) ─── */
+/* ─── Movable windows over the map ─── */
 .ark-float-panel.float-window { transform: none; max-height: none; display: flex; flex-direction: column; overflow: visible; }
 .float-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; background: #091422; border-bottom: 1px solid #294659; cursor: move; touch-action: none; user-select: none; }
 .float-head:focus-visible { outline: 2px solid #96e5ff; outline-offset: -2px; }
@@ -3618,6 +3622,7 @@ button.ark-system-title:hover {
 .float-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px; }
 .float-body > * { flex: none; }
 .float-body .poi-filters { padding: 0; border: 0; }
+.float-body .waypoint-panel { height: auto; padding: 0; }
 .float-handle { position: absolute; touch-action: none; }
 .float-handle.n, .float-handle.s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
 .float-handle.w, .float-handle.e { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }

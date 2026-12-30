@@ -262,6 +262,10 @@ Explanations are tooltips, not lines on the page. Give `PanelSection` or a `Togg
 
 For something that can't be undone, use `danger` on the section and ask with `ConfirmOver`, a popup over the panel that it belongs to.
 
+### Windows over the map
+
+`src/store/mapWindows.ts` holds the open windows, with the front one last. Add a window there, give it an icon in `MapSideBar.tsx`, and draw it in a `FloatingPanel` with the same id, which brings moving, resizing, the close button and the saved place. `placeBeside` (`floatingRect.ts`) chooses where a new one opens, so that the titles of the others stay in sight. Which windows are open is not saved.
+
 ### Navigating overlapping objects
 
 From the system overview, double-click a cluster over a planet to frame that planet and its moons. Once zoomed in, double-click a moon, station or surface location to focus it directly. Single-click and right-click still act on the object under the pointer.

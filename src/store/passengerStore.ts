@@ -7,6 +7,7 @@ import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
 import { useNavStore, type PlayerFix } from './navStore'
+import { toggleWindow } from '@/store/mapWindows'
 import { useOverlayStore } from './overlayStore'
 
 /**
@@ -32,8 +33,8 @@ type State = Saved & {
   here: Port | null
   /** A warning that waits to be read. */
   warning: string | null
-  /** The list of flights is open over the map. */
-  open: boolean
+  /** What the icon beside the map says of the flight under way, or of the flights leaving here. */
+  note: { text: string; ready: boolean } | null
   /** The list of flights is open over the game, in a window of its own. */
   gameList: boolean
   /** Switches passenger mode off, and waits for the player to agree to lose the flight. */
@@ -59,7 +60,7 @@ function load(): Saved {
   return EMPTY
 }
 
-export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, open: false, gameList: false, leaving: null, other: null, asking: false, inCard: null }))
+export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, note: null, gameList: false, leaving: null, other: null, asking: false, inCard: null }))
 const { getState: get, setState: set } = usePassengers
 
 let savedAt = 0
@@ -116,7 +117,7 @@ export function toggleSign() {
 /** The button and the hotkey for the list of flights, on the map or over the game. */
 export function toggleList() {
   if (!useOverlayStore.getState().passengers) return say('Passenger flights are switched off in Settings', false)
-  if (useNavStore.getState().interactive) set({ open: !get().open })
+  if (useNavStore.getState().interactive) toggleWindow('passengers')
   else set({ gameList: !get().gameList })
 }
 export const closeGameList = () => { if (get().gameList) set({ gameList: false }) }
