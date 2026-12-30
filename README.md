@@ -408,7 +408,7 @@ The score decides the mood on your flight card: happy from 90, uncomfortable fro
 - life support stays off for five minutes, which no passenger survives, or
 - you die and lose the ship in flight.
 
-Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green grid on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it off in the same settings. All of this has been tried with made-up flights, not in the game yet.
 
 ### Flight recording and replay
 

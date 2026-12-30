@@ -428,11 +428,11 @@ Run **node --test scripts/test-field-guide.mjs** for the tests.
 
 ### Passenger flights
 
-`src/nav/passengers.ts` has the rules of a flight, the ranks and the letters. `src/nav/passengerFlights.ts` makes up the flights from the map. `src/store/passengerStore.ts` runs them from telemetry and saves the career in `localStorage` under `sc-nav-passengers-v1`. `src/components/Passengers.tsx` shows them, and `src/map/passengerTraffic.tsx` draws the grid.
+`src/nav/passengers.ts` has the rules of a flight, the ranks and the letters. `src/nav/passengerFlights.ts` makes up the flights from the map. `src/store/passengerStore.ts` runs them from telemetry and saves the career in `localStorage` under `sc-nav-passengers-v1`. `src/components/Passengers.tsx` shows them, and `src/map/passengerTraffic.tsx` draws the traffic glow.
 
 - **It never leaves the PC.** Scores, ranks and flights come from telemetry (section 5 of the SDK license). Nothing here may be sent, shared or put in an exported file. Passengers are virtual, and no UEC can be paid or taken.
 - **Balance and tracked contract** come as `wallet` beside the frame, never inside `Frame`. Recordings, the journal and saved flights are made from frames, so they can't contain them. Keep it that way.
-- **Boards** depend only on the port and the half hour, so the map and the list agree. The ship and the rank then set the number of passengers. A flight to the player's own destination is added if there is none. Places hidden by the fog stay off the list and the grid.
+- **Boards** depend only on the port and the half hour, so the map and the list agree. The ship and the rank then set the number of passengers. A flight to the player's own destination is added if there is none. Places hidden by the fog stay off the list and the glow.
 - **Room** comes from `public/data/cabins.json` (`npm run data:cabins`): passenger seats, spare crew seats, and one person for each 4 SCU inside the hull. The seats of four troop carriers are written into the script by hand.
 - **Take-off and landing** follow the game's `landed`. A docked ship is never landed, so there the flight ends when the pilot leaves the seat at the destination while the ship stands still. A bounce within 20 seconds costs nothing.
 - **Life support** is a flag that the game leaves out when it is off. It only counts in flight, and only once it was seen on in that flight. If the pilot leaves the seat, the last reading stands.

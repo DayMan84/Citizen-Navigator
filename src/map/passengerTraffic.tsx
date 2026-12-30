@@ -10,7 +10,7 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { nextBoardMs } from '@/store/passengerStore'
 import { useSystemStore } from '@/store/systemStore'
 
-/** Cells along each side of the grid. */
+/** Cells along each side of the texture. The shader smooths them away. */
 const CELLS = 144
 const ARCS = 26
 const none = () => undefined
@@ -29,7 +29,7 @@ function hubOf(p: MapPlace): MapPlace {
   return at
 }
 
-/** How busy each square of the system's plane is, from 0 to 1, and the busiest ways between worlds. */
+/** How busy each cell of the system's plane is, from 0 to 1, and the busiest ways between worlds. */
 export function gridOf(busy: Busy) {
   const spots = busy.map((b) => ({ ...b, at: toScene(b.port.place.position) }))
   const half = Math.max(1, ...spots.map((s) => Math.max(Math.abs(s.at[0]), Math.abs(s.at[2])))) * 1.12
@@ -58,8 +58,8 @@ export function gridOf(busy: Busy) {
       ways.set(key, way)
     }
   }
-  const data = new Uint8Array(CELLS * CELLS * 4)
-  heat.forEach((h, i) => { data[i * 4] = Math.round(255 * (1 - Math.exp(-h * 0.6))); data[i * 4 + 3] = 255 })
+  // Half floats, because 256 steps would show as rings in a wide glow.
+  const data = Uint16Array.from(heat, (h) => THREE.DataUtils.toHalfFloat(1 - Math.exp(-h * 0.6)))
   const arcs = [...ways.values()].sort((a, b) => b.weight - a.weight).slice(0, ARCS)
   return { half, data, arcs, most: Math.max(0.001, ...arcs.map((a) => a.weight)) }
 }
@@ -80,23 +80,28 @@ const fragmentShader = /* glsl */ `
 uniform sampler2D heat;
 uniform float cells;
 varying vec2 vUv;
+// Cubic smoothing from four linear samples, so the cells of the texture never show.
+float smoothHeat(vec2 uv) {
+  vec2 at = uv * cells - 0.5, base = floor(at), f = at - base;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  vec2 w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 low = w0 + w1, high = w2 + w3;
+  vec2 a = (base - 0.5 + w1 / low) / cells, b = (base + 1.5 + w3 / high) / cells;
+  return low.y * (low.x * texture2D(heat, a).r + high.x * texture2D(heat, vec2(b.x, a.y)).r)
+    + high.y * (low.x * texture2D(heat, vec2(a.x, b.y)).r + high.x * texture2D(heat, b).r);
+}
 void main() {
   #include <logdepthbuf_fragment>
-  vec2 at = vUv * cells;
-  float h = texture2D(heat, (floor(at) + 0.5) / cells).r;
-  if (h < 0.012) discard;
-  vec2 edge = abs(fract(at) - 0.5) * 2.0;
-  // The gaps between squares fade before they get thinner than a pixel.
-  float fine = clamp(max(fwidth(at.x), fwidth(at.y)) * 2.0, 0.0, 1.0);
-  float inside = mix(1.0 - smoothstep(0.72, 0.86, max(edge.x, edge.y)), 0.62, fine);
+  float h = smoothHeat(vUv);
+  if (h < 0.002) discard;
   vec3 colour = mix(vec3(0.02, 0.30, 0.15), vec3(0.10, 0.80, 0.36), smoothstep(0.0, 0.45, h));
   colour = mix(colour, vec3(0.55, 1.0, 0.72), smoothstep(0.45, 0.75, h));
   colour = mix(colour, vec3(1.0), smoothstep(0.75, 0.97, h));
-  float alpha = inside * (0.16 + 0.62 * smoothstep(0.0, 0.8, h)) + (1.0 - inside) * 0.10 * h;
+  float alpha = 0.14 * smoothstep(0.0, 0.12, h) + 0.5 * smoothstep(0.0, 0.8, h);
   gl_FragColor = vec4(colour, alpha);
 }`
 
-/** Where virtual passengers are waiting and which way they fly, as a grid of lights on the system's plane. */
+/** Where virtual passengers are waiting and which way they fly, as a glow on the system's plane. */
 export function PassengerTraffic() {
   const on = useOverlayStore((s) => s.passengers && s.showTraffic)
   // Near one world the plane would only cut through it.
@@ -120,7 +125,8 @@ function Traffic() {
     return gridOf(traffic(now).filter((b) => shown(b.port.place)).map((b) => ({ ...b, routes: b.routes.filter((r) => shown(r.to.place)) })))
   }, [now, system, shown])
   const material = useMemo(() => {
-    const heat = new THREE.DataTexture(grid.data, CELLS, CELLS)
+    const heat = new THREE.DataTexture(grid.data, CELLS, CELLS, THREE.RedFormat, THREE.HalfFloatType)
+    heat.minFilter = heat.magFilter = THREE.LinearFilter
     heat.needsUpdate = true
     return new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending,
       uniforms: { heat: { value: heat }, cells: { value: CELLS } } })
