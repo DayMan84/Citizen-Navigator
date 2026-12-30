@@ -31,7 +31,7 @@
 - **Bookmarks and Routes** are windows like the others now.
 - **Passenger flights on the bar:** their button moved from the map to an icon, which shows while passenger mode is on and turns green where flights leave.
 - **Tidier map page:** **Filters** is an icon at the bottom of the tools at the left, and **Settings** a cog beside the search bar. The Search button is gone, as the bar is always there.
-- **Map controls:** a button at the top left of the map shows or hides how to move it, and the app remembers your choice.
+- **Map controls:** an icon at the top left of the map opens a list of what the mouse does there. It is closed until you open it, and the app remembers your choice.
 - **Notes in the journal:** your notes on places are now under **Journal → Notes**. All your notes are still there.
 - **Note groups:** sort your notes into groups that fold open and closed, under **Journal → Notes**. The page now shows the notes of every star system, not only the one on the map.
 - **Mission notes:** accept a mission in the game, and the app asks whether to keep a note with its requirements. Count what you have gathered, drop the mission, and pick it up again when you are ready: the same note goes on. The game does not name every requirement, so you can add and change them yourself. **New list** makes one without a mission. Turn it off, or only the question, under **Journal → Settings**.

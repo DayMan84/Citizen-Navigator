@@ -221,7 +221,7 @@ export default function App() {
           {caving && <ErrorBoundary label="Cave map"><CaveView paused={inGame} /></ErrorBoundary>}
           {interactive && !caving && <SurveySwitch />}
           {showBackground && !covered && <div className="map-vignette" />}
-          {!covered && <MapCorner focus={chrome || selected ? focusName : undefined} near={inLocalView} help={chrome} />}
+          {!covered && <MapCorner focus={chrome || selected ? focusName : undefined} help={chrome} />}
           {!chrome && <BareToolbar />}
           {chrome && interactive && !covered && <MapToolbar />}
           {interactive && <MapContextMenu />}

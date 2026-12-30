@@ -157,7 +157,7 @@ export type OverlayDisplay = {
 
 export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   showChrome: true,
-  showMapHelp: true,
+  showMapHelp: false,
   showBackground: true,
   backdrop: 'universe',
   skyBrightness: 0.5,
@@ -264,7 +264,7 @@ export const useOverlayStore = create<OverlayState>()(
     }),
     {
       name: 'sc-nav-overlay-display',
-      version: 9,
+      version: 10,
       partialize: ({ set: _s, toggle: _t, reset: _r, ...rest }) => rest,
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Partial<OverlayDisplay> & Record<string, unknown>
@@ -283,6 +283,8 @@ export const useOverlayStore = create<OverlayState>()(
         // Click-through became game mode, which has its own card.
         delete p.hudWhenClickThrough
         delete p.clickThroughOpacity
+        // The list of map controls was open for everyone before.
+        if (version < 10) delete p.showMapHelp
         if (!p.labelColor) p.labelColor = '#ffffff'
         if (version < 3 && !p.backdrop) {
           p.backdrop = p.showStars === false ? 'off' : 'universe'

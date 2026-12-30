@@ -71,7 +71,10 @@ The full map opens over the game. Zoom from the whole system down to a single st
 
 | To do this | Do this |
 | --- | --- |
-| Zoom and turn | Scroll, and drag |
+| Zoom | Scroll |
+| Rotate the map | Hold the left mouse button and drag |
+| Move the map sideways | Hold the right mouse button and drag |
+| Select something | Click it |
 | Fly to something | Double-click it |
 | Go back to the whole system | Select **SYS** |
 | Change star system | Select **GLX** |
@@ -80,7 +83,7 @@ The full map opens over the game. Zoom from the whole system down to a single st
 | Open bookmarks, routes, the journal and more | Select an icon at the right of the map. Point at it to see its name |
 | Choose what the map shows | Select **Filters**, the funnel at the bottom of the tools at the left |
 | Open the settings | Select the cog beside the search bar |
-| Show or hide the map controls | Select the button at the top left of the map |
+| See the mouse controls on the map | Select the mouse icon at the top left of the map |
 
 ### Destinations and routes
 
