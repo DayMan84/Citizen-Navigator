@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
-import { getBody } from '@/data/stanton'
+import { distanceMeters, getBody } from '@/data/stanton'
+import { Attendant } from '@/nav/attendant'
+import { hush, speak } from '@/nav/attendantVoice'
+import { currentGlobalPosition } from '@/nav/frames'
+import { currentSystem } from '@/nav/telemetry'
 import { etaIn, isAt, isBeside, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
 import { RANKS, afterFailure, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
@@ -63,6 +67,10 @@ function load(): Saved {
 export const usePassengers = create<State>(() => ({ ...load(), here: null, warning: null, note: null, gameList: false, leaving: null, other: null, asking: false, inCard: null }))
 const { getState: get, setState: set } = usePassengers
 
+const attendant = new Attendant()
+/** Switching the voice off also ends the line being said. */
+useOverlayStore.subscribe((s) => { if (!s.passengerVoice || !s.passengers) hush() })
+
 let savedAt = 0
 export function savePassengers(now = Date.now()) {
   savedAt = now
@@ -97,6 +105,7 @@ function callOff(now: number) {
     finish(live, now)
   } else {
     live = null
+    hush()
     set({ trip: null, leaving: null })
   }
   savePassengers(now)
@@ -188,6 +197,9 @@ function finish(t: Trip, now: number) {
   const points = failure ? afterFailure(before, t, failure) : before + earned(t)
   const result = resultOf(t, now, points - before)
   live = null
+  const last = attendant.over(t, !!failure)
+  if (failure) hush()
+  else if (useOverlayStore.getState().passengerVoice) speak(last, t.offer.id)
   // The question whether to lose this flight has answered itself.
   set({ leaving: null })
   const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
@@ -276,6 +288,13 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   if (live) {
     const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination }))
     const t = live
+    const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
+    const lines = attendant.frame(t, {
+      at: f.at, piloting: flying && key === t.ship, sign: get().sign, travelling: f.qt?.state === 4, left: f.qt?.remaining, eta: f.qt?.eta,
+      speed: f.flight?.speed, system: currentSystem(f), toGo: place && where.pos ? distanceMeters(where.pos, currentGlobalPosition(place, f.at)) : null,
+    }, happened)
+    if (happened.some((h) => h.kind === 'lost' || h.kind === 'expired' || h.kind === 'complaints')) hush()
+    if (useOverlayStore.getState().passengerVoice) speak(lines, t.offer.id, !useOverlayStore.getState().passengerSound ? undefined : happened.some((h) => h.kind === 'boarded') ? 4600 : lines.some((c) => c.moment.startsWith('seatbelt')) ? 3000 : undefined)
     for (const h of happened) h.kind === 'over' ? finish(t, f.at) : tell(h, t)
     if (live && (happened.length || Math.abs(f.at - published) >= PUBLISH_MS) && shown(live) !== shown(get().trip!)) {
       published = f.at

@@ -120,6 +120,8 @@ export type OverlayDisplay = {
   passengerBar: boolean
   /** The sound of the seatbelt sign. */
   passengerSound: boolean
+  /** The flight attendant's announcements. */
+  passengerVoice: boolean
   /** Shade the map by where passengers are waiting and which way they fly. */
   showTraffic: boolean
   showNavHud: boolean
@@ -216,6 +218,7 @@ export const DEFAULT_OVERLAY_DISPLAY: OverlayDisplay = {
   passengers: false,
   passengerBar: true,
   passengerSound: true,
+  passengerVoice: true,
   showTraffic: true,
   showNavHud: true,
   navHudFolded: false,

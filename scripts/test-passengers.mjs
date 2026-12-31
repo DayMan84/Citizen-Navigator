@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/passengerFlights', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -492,4 +492,116 @@ test('taking another ship asks once, and moves the passengers only where both sh
   assert.deepEqual([state().other.can, state().asking], ['full', false])
   m.giveUp(at)
   globalThis.fetch = fetched
+})
+
+/** A flight with an attendant listening, at ten frames a second. */
+function cabin({ random = () => 0.99, shipName = 'Drake Cutlass Black' } = {}) {
+  const a = new m.Attendant(random), t = m.newTrip({ ...offer, etaS: 600 }, 'SHIP', shipName, T), said = []
+  let at = T
+  const go = (seconds, look = {}, moment = {}) => {
+    const from = said.length
+    for (let i = 0; i < seconds * 10; i++) {
+      at += 100
+      const now = { sign: false, piloting: true, landed: false, speed: 100, ...moment, ...look }
+      const h = m.step(t, { dt: 0.1, g: 1, air: true, present: true, atOrigin: false, atDestination: false, ...now })
+      said.push(...a.frame(t, { at, travelling: false, system: 'stanton', toGo: 1e10, ...now, ...(typeof look.left === 'function' && { left: look.left(i / (seconds * 10)) }) }, h))
+      if (h.some((x) => x.kind === 'over')) said.push(...a.over(t, !!t.failure))
+    }
+    return said.slice(from).map((c) => c.moment)
+  }
+  const down = { landed: true, speed: 0 }
+  return { a, t, go, said, down, board: () => go(36, down, { atOrigin: true }) }
+}
+const jump = (from, to) => ({ travelling: true, left: (x) => from + (to - from) * x })
+
+test('the attendant announces each stage of a flight once', () => {
+  const c = cabin()
+  assert.deepEqual(c.board(), ['welcome', 'boarded'])
+  assert.deepEqual(c.go(5, { ...c.down, sign: true }, { atOrigin: true }), ['seatbelt-on'])
+  assert.deepEqual(c.go(10, { sign: true }), [])
+  assert.deepEqual(c.go(10), ['seatbelt-off'])
+  assert.deepEqual(c.go(60, jump(1e10, 1e5)), ['quantum'])
+  assert.deepEqual(c.go(5, { toGo: null }), [])
+  assert.deepEqual(c.go(5, { toGo: 1e6 }), ['approach'])
+  c.go(5, { sign: true, speed: 2, toGo: 5000 })
+  assert.deepEqual(c.go(10, { ...c.down, sign: true, toGo: 0 }, { atDestination: true }), ['disembark', 'early'])
+})
+test('a jump cut short is an interdiction, and one that only leads past another world says nothing', () => {
+  const c = cabin()
+  c.board(); c.go(5)
+  c.go(20, jump(1e10, 5e9))
+  assert.deepEqual(c.go(5), ['interdiction'])
+  assert.equal(c.said.at(-1).urgent, true)
+  c.go(130)
+  assert.deepEqual(c.go(20, jump(1e10, 1e5)), ['quantum'])
+  assert.deepEqual(c.go(20), [])
+})
+test('halfway through a jump only passengers in a bad mood are told off', () => {
+  for (const [score, line] of [[100, []], [60, ['halfway-upset']]]) {
+    const c = cabin()
+    c.board(); c.go(5)
+    c.t.score = score
+    assert.deepEqual(c.go(60, jump(1e10, 1e5)), ['quantum', ...line])
+  }
+})
+test('a jump point is announced at the exit, when the speed reading comes loose', () => {
+  const c = cabin()
+  c.board(); c.go(5)
+  assert.deepEqual(c.go(10, { system: 'pyro' }), [])
+  assert.deepEqual(c.go(5, { system: 'pyro', speed: 40 }), ['jump'])
+  assert(c.said.at(-1).tags.includes('pyro'))
+})
+test('only a fast touchdown is a hard landing', () => {
+  for (const [speed, line] of [[3, []], [12, ['hard-landing']]]) {
+    const c = cabin()
+    c.board(); c.go(5); c.go(2, { speed, sign: true })
+    assert.deepEqual(c.go(1, { ...c.down, sign: true }), line)
+  }
+})
+test('small talk comes at most once, in a quiet moment, and every third flight ends with a sigh', () => {
+  const c = cabin({ random: () => 0 })
+  c.board()
+  assert.deepEqual(c.go(400, { sign: true }), ['chat'])
+  const quiet = cabin()
+  quiet.board()
+  assert.deepEqual(quiet.go(400, { sign: true }), [])
+  const over = [1, 2, 3, 4].map(() => c.a.over(c.t, false).map((x) => x.moment))
+  assert.deepEqual(over, [[], [], ['cabin-clear'], []])
+  assert.deepEqual(c.a.over(c.t, true), [])
+})
+test('every recording has a moment, and one for a ship or system only plays there', () => {
+  const dir = path.join(root, 'src/sounds/crew/attendant-1'), files = readdirSync(dir)
+  for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
+  const listed = [...readFileSync(path.join(dir, '../README.md'), 'utf8').matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1])
+  assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
+  const pick = (moment, tags, used = []) => m.pickLine(files, { moment, tags }, used, () => 0)
+  assert.equal(pick('approach', ['Drake Cutlass Black', 'pyro']), 'approach.pyro.mp3')
+  assert.equal(pick('approach', ['Drake Cutlass Black', 'stanton']), 'approach.mp3')
+  assert.equal(pick('seatbelt-on', ['Origin 600i Explorer', 'stanton']), 'seatbelt-on.600i.mp3')
+  assert.equal(pick('jump', ['Origin 600i', 'stanton']), undefined)
+  assert.equal(m.pickLine(files, { moment: 'quantum-again', or: 'quantum', tags: [] }, []), 'quantum.mp3')
+  assert.equal(pick('chat', [], ['chat-1.mp3', 'chat-3.mp3']), 'chat-2.mp3')
+  assert.equal(pick('chat', [], ['chat-2.mp3', 'chat-1.mp3', 'chat-3.mp3']), 'chat-2.mp3')
+})
+test('the attendant notices what the pilot forgets, and when the cabin has no air', () => {
+  const c = cabin()
+  assert.deepEqual(c.board(), ['welcome', 'boarded'])
+  assert.deepEqual(c.go(12), ['takeoff-no-sign'])
+  assert.deepEqual(c.go(3, { sign: true }), ['seatbelt-again'])
+  assert.deepEqual(c.go(3), ['seatbelt-off'])
+  assert.deepEqual(c.go(7, {}, { g: 6 }), ['hard-turn'])
+  assert.deepEqual(c.go(8, {}, { air: false }), ['air-off'])
+  assert.deepEqual(c.go(2), ['air-on'])
+  c.go(20, { speed: 2 })
+  assert.deepEqual(c.go(1, c.down), ['landing-no-sign'])
+})
+test('early and late are announced, and so are complaints', () => {
+  const c = cabin()
+  c.board(); c.go(300, { sign: true, speed: 2 })
+  assert.deepEqual(c.go(5, { ...c.down, sign: true }, { atDestination: true }), ['disembark', 'early'])
+  const d = cabin()
+  d.board()
+  assert(d.go(700).includes('late'))
+  d.t.score = 5
+  assert.deepEqual(d.go(1), ['complaints'])
 })
