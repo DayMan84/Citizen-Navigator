@@ -778,7 +778,7 @@ Your position, markers, notes and progress in [expeditions](#expeditions) stay o
 
 This is about the virtual [passenger flights](#passenger-flights). Three things count, and the lowest one decides:
 
-- **Your ship:** one passenger for each real seat, in a troop bay, on a jump seat or in the lounge. The crew's seats, beds and the floor of the hold don't count. When a ship has several rooms with seats, only the largest counts, because the same people use them all.
+- **Your ship:** one passenger for each real seat, in a troop bay, on a jump seat or in the lounge. The crew's seats, beds and the floor of the hold don't count. When a ship has several rooms with seats, only the largest counts, because the same people use them all. Small ships with a cabin to walk into, like most starter ships, take 1 passenger.
 - **Your rank:** Cadet 4, Trainee 6, Second Officer 10, First Officer 20, Senior First Officer 40 and Captain 56, which fills every ship.
 - **Outposts:** flights to or from one take 6 people at most.
 
@@ -786,6 +786,8 @@ Some common ships:
 
 | Ship | Most passengers |
 | --- | --- |
+| Avenger Titan | 1\* |
+| Cutter | 1\* |
 | C8 Pisces | 2 |
 | Corsair | 4\* |
 | Cutlass Black | 4\* |
@@ -809,16 +811,18 @@ Some common ships:
 
 | Maker | Ships and the most passengers they carry |
 | --- | --- |
-| Aegis | Hammerhead **8**\* · Idris-M **24**\* · Idris-P **24**\* · Javelin **40**\* · Reclaimer **6**\* · Redeemer **2**\* · Retaliator **2**\* · Tiburon **8**\* · Vanguard Hoplite **8** |
-| Anvil | Asgard **16**\* · C8 Pisces **2** · C8X Pisces Expedition **2** · Carrack **6**\* · Liberator **16** · Paladin **2**\* · Valkyrie **20** |
+| Aegis | Avenger Stalker **1**\* · Avenger Titan **1**\* · Avenger Titan Renegade **1**\* · Avenger Warlock **1**\* · Hammerhead **8**\* · Idris-M **24**\* · Idris-P **24**\* · Javelin **40**\* · Reclaimer **6**\* · Redeemer **2**\* · Retaliator **2**\* · Tiburon **8**\* · Vanguard Harbinger **1**\* · Vanguard Hoplite **8** · Vanguard Sentinel **1**\* · Vanguard Warden **1**\* |
+| Anvil | Asgard **16**\* · C8 Pisces **2** · C8X Pisces Expedition **2** · Carrack **6**\* · Liberator **16** · Paladin **2**\* · Terrapin **1**\* · Terrapin Medic **1**\* · Valkyrie **20** |
 | Argo | MOLE **2**\* · MOTH **2**\* · MPUV Personnel **8** · RAFT **2**\* · SRV **2**\* |
-| Crusader | A2 Hercules Starlifter **4**\* · C1 Spirit **2**\* · C2 Hercules Starlifter **6**\* · M2 Hercules Starlifter **12** · Mercury Star Runner **6**\* |
-| Drake | Caterpillar **4**\* · Command Module **10** · Corsair **4**\* · Cutlass Black **4**\* · Cutlass Blue **2**\* · Cutlass Red **2**\* · Cutlass Steel **18** · Ironclad **40**\* · Ironclad Assault **30**\* |
+| Consolidated Outland | Mustang Beta **1**\* · Nomad **1**\* |
+| Crusader | A1 Spirit **1**\* · A2 Hercules Starlifter **4**\* · C1 Spirit **2**\* · C2 Hercules Starlifter **6**\* · Intrepid **1**\* · M2 Hercules Starlifter **12** · Mercury Star Runner **6**\* |
+| Drake | Caterpillar **4**\* · Clipper **1**\* · Command Module **10** · Corsair **4**\* · Cutlass Black **4**\* · Cutlass Blue **2**\* · Cutlass Red **2**\* · Cutlass Steel **18** · Cutter **1**\* · Cutter Rambler **1**\* · Cutter Scout **1**\* · Herald **1**\* · Ironclad **40**\* · Ironclad Assault **24** · Vulture **1**\* |
 | Esperia | Prowler **16** · Prowler Utility **3** |
-| Gatac | Railen **4**\* · Tyilui **4**\* |
-| MISC | Freelancer **6**\* · Freelancer DUR **6**\* · Freelancer MAX **6**\* · Freelancer MIS **6**\* · Hull C **4**\* · Starfarer **6**\* · Starfarer Gemini **6**\* · Starlancer MAX **8**\* · Starlancer TAC **8** |
-| Origin | 400i **6**\* · 600i **17**\* · 600i Touring **17** · 890 Jump **56** |
-| RSI | Apollo Medivac **4**\* · Apollo Triage **4**\* · Constellation Mk IV Andromeda **5**\* · Constellation Mk IV Aquila **5**\* · Constellation Mk IV Phoenix **6** · Constellation Mk IV Taurus **5**\* · Constellation Mk V Centaurus **5** · Galaxy **6**\* · Galaxy (cargo module) **6**\* · Galaxy (medical module) **6**\* · Hermes **4**\* · Perseus **6**\* · Polaris **12**\* · Zeus Mk II CL **15**\* · Zeus Mk II ES **10**\* |
+| Gatac | Hyun **1**\* · Railen **4**\* · Syulen **1**\* · Tyilui **4**\* |
+| Grey's Market | Shiv **1**\* |
+| MISC | Fortune **1**\* · Freelancer **6**\* · Freelancer DUR **6**\* · Freelancer MAX **6**\* · Freelancer MIS **6**\* · Hull A **1**\* · Hull B **1**\* · Hull C **4**\* · Prospector **1**\* · Reliant Kore **1**\* · Reliant Mako **1**\* · Reliant Sen **1**\* · Reliant Tana **1**\* · Starfarer **6**\* · Starfarer Gemini **6**\* · Starlancer MAX **8**\* · Starlancer TAC **8** |
+| Origin | 100i **1**\* · 125a **1**\* · 135c **1**\* · 300i **1**\* · 315p **1**\* · 325a **1**\* · 350r **1**\* · 400i **6**\* · 600i **17**\* · 600i Touring **17** · 890 Jump **56** |
+| RSI | Apollo Medivac **4**\* · Apollo Triage **4**\* · Aurora Mk I CL **1**\* · Aurora Mk I ES **1**\* · Aurora Mk I LN **1**\* · Aurora Mk I LX **1**\* · Aurora Mk I MR **1**\* · Aurora Mk I SE **1**\* · Aurora Mk II **1**\* · Constellation Mk IV Andromeda **5**\* · Constellation Mk IV Aquila **5**\* · Constellation Mk IV Phoenix **6** · Constellation Mk IV Taurus **5**\* · Constellation Mk V Centaurus **5** · Galaxy **6**\* · Galaxy (cargo module) **6**\* · Galaxy (medical module) **6**\* · Hermes **4**\* · Perseus **6**\* · Polaris **12**\* · Zeus Mk II CL **15**\* · Zeus Mk II ES **10**\* |
 | Vanduul | Mauler Destroyer **8**\* |
 
 <!-- end of ship list -->

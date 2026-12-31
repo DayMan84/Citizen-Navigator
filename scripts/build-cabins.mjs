@@ -23,7 +23,7 @@ async function get(url, tries = 4) {
  */
 const SEATS = {
   AEGS_Vanguard_Hoplite: 8, ANVL_C8_Pisces: 2, ANVL_C8X_Pisces: 2, ANVL_Liberator: 16, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8,
-  CRUS_Starlifter_M2: 12, DRAK_Command_Module: 10, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ESPR_Prowler_Utility: 3,
+  CRUS_Starlifter_M2: 12, DRAK_Command_Module: 10, DRAK_Cutlass_Steel: 18, DRAK_Ironclad_Assault: 24, ESPR_Prowler: 16, ESPR_Prowler_Utility: 3,
   MISC_Starlancer_TAC: 8, ORIG_600i_Touring: 17, ORIG_890Jump: 56, RSI_Constellation_Mk5_Centaurus: 5, RSI_Constellation_Phoenix: 6,
 }
 /**
@@ -35,12 +35,22 @@ const ESTIMATES = {
   AEGS_Hammerhead: 8, AEGS_Idris: 24, AEGS_Javelin: 40, AEGS_Reclaimer: 6, AEGS_Redeemer: 2, AEGS_Retaliator: 2, AEGS_Tiburon: 8,
   ANVL_Asgard: 16, ANVL_Carrack: 6, ANVL_Paladin: 2, ARGO_MOLE: 2, ARGO_MOTH: 2, ARGO_RAFT: 2, ARGO_SRV: 2,
   CRUS_Spirit_C1: 2, CRUS_Star_Runner: 6, CRUS_Starlifter_A2: 4, CRUS_Starlifter_C2: 6,
-  DRAK_Caterpillar: 4, DRAK_Corsair: 4, DRAK_Cutlass_Black: 4, DRAK_Cutlass_Blue: 2, DRAK_Cutlass_Red: 2, DRAK_Ironclad: 40, DRAK_Ironclad_Assault: 30,
+  DRAK_Caterpillar: 4, DRAK_Corsair: 4, DRAK_Cutlass_Black: 4, DRAK_Cutlass_Blue: 2, DRAK_Cutlass_Red: 2, DRAK_Ironclad: 40,
   GAMA_Railen: 4, GAMA_Tyilui: 4, MISC_Freelancer: 6, MISC_Hull_C: 4, MISC_Starfarer: 6, MISC_Starlancer_Max: 8,
   ORIG_400i: 6, ORIG_600i: 17, RSI_Apollo: 4,
   RSI_Constellation_Andromeda: 5, RSI_Constellation_Aquila: 5, RSI_Constellation_Taurus: 5,
   RSI_Galaxy: 6, RSI_Hermes: 4, RSI_Perseus: 6, RSI_Polaris: 12, RSI_Zeus_CL: 15, RSI_Zeus_ES: 10, VNCL_Mauler: 8,
 }
+/**
+ * John: a small ship with a cabin to walk into takes one passenger, so a new pilot can start, or more where it has jump
+ * seats. The Pisces is the only one with a count we could find.
+ */
+const SMALL = [
+  'AEGS_Avenger', 'AEGS_Vanguard', 'ANVL_Terrapin', 'CNOU_Mustang_Beta', 'CNOU_Nomad', 'CRUS_Intrepid', 'CRUS_Spirit_A1',
+  'DRAK_Clipper', 'DRAK_Cutter', 'DRAK_Herald', 'DRAK_Vulture', 'GAMA_Hyun', 'GAMA_Syulen', 'GLSN_Shiv', 'MISC_Fortune', 'MISC_Hull_A', 'MISC_Hull_B',
+  'MISC_Prospector', 'MISC_Reliant', 'ORIG_100i', 'ORIG_125a', 'ORIG_135c', 'ORIG_300i', 'ORIG_315p', 'ORIG_325a', 'ORIG_350r', 'RSI_Aurora',
+]
+for (const id of SMALL) ESTIMATES[id] = 1
 /** Special editions carry the class name of their ship with something added. */
 const lookUp = (table, id) => table[Object.keys(table).filter((k) => id === k || id.startsWith(`${k}_`)).sort((a, b) => b.length - a.length)[0]]
 /** Three entries for one ship, all with the same name. */

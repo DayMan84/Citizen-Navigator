@@ -207,8 +207,9 @@ const port = (name) => m.getPorts().find((p) => p.place.name === name) ?? assert
 const board = (name, extra) => m.offersAt(port(name), { room: 200, rank: 5, system: 'stanton', now: T, drive, goals: { route: [] }, ...extra })
 test('bigger ships have more room, and fighters have none', () => {
   assert.equal(room('AEGS_Gladius'), 0)
-  // Never the crew's seats, so a two-seat fighter and a hold without seats take nobody either.
-  assert.deepEqual(['ANVL_Hornet_F7CM', 'AEGS_Avenger_Titan'].map(room), [0, 0])
+  // Never the crew's seats, so a two-seat fighter takes nobody either. Starter ships take one.
+  assert.deepEqual(['ANVL_Hornet_F7CM', 'AEGS_Avenger_Titan', 'DRAK_Cutter', 'CNOU_Nomad', 'RSI_Aurora_GS_MR'].map(room), [0, 1, 1, 1, 1])
+  assert(board('Lorville', { room: 1, rank: 0 }).every((o) => o.passengers === 1))
   assert(room('ANVL_C8_Pisces') < room('DRAK_Cutlass_Black') && room('DRAK_Cutlass_Black') < room('RSI_Constellation_Taurus') && room('RSI_Constellation_Taurus') < room('ORIG_600i'))
   assert.equal(room('Something New'), 2)
 })
