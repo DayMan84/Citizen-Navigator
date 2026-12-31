@@ -110,3 +110,18 @@ test('the whole game build is read from the log', () => {
   w.parseLine('<2026-12-28T22:33:31.494Z> FileVersion: 5.0.205.51942')
   assert.deepEqual(seen.filter((e) => e.type === 'patch').map((e) => [e.patch, e.build]), [['5.0', '5.0.205.51942']])
 })
+
+test('only the ship the route was set in can clear it, not another ship loading in nearby', () => {
+  const seen = [], w = new GameLogWatcher()
+  w.onEvent = (e) => seen.push(e.type)
+  const nav = (ship, text) => w.parseLine(`<2026-12-28T22:33:31.494Z> [Notice] <Nav> [ItemNavigation][CL][1] | ${ship}|CSCItemNavigation::${text} [QuantumTravel]`)
+  const mine = 'NOT AUTH | ORIG_600i_1[1]', clear = 'PostInitialize::<lambda_1>::operator ()|FinalStop=-1'
+  nav(mine, 'OnPlayerSelectedQuantumTarget|Player has selected point 42 as their destination, routing locally')
+  w.flushPending()
+  nav('NULL ENTITY', clear)
+  nav('NOT AUTH | MRAI_Guardian_2[2]', clear)
+  assert.deepEqual(seen, ['route-destination'])
+  nav(mine, clear)
+  assert.deepEqual(seen, ['route-destination', 'route-cleared'])
+  w.stop()
+})

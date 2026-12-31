@@ -50,6 +50,7 @@
 
 - **Shortcuts in the game:** they now work while Star Citizen is in front. The game switches off the shortcuts of other programs while you play, so the app now checks its own keys itself during that time.
 - **Shortcuts that may not work** are named when the app starts and marked under **Settings → Hotkeys**. The app also says so when Star Citizen runs as administrator, which hides your keys from it.
+- **Your route stays on the map** when another ship loads in nearby. The app took that for your own route being cleared, mostly on arrival at a busy port.
 - The map no longer turns black without internet after you choose a moon. Only the name on the map is missing then.
 
 **Good to know**
