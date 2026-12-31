@@ -597,8 +597,16 @@ test('every recording has a moment, and one for a ship or system only plays ther
   for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
   const listed = [...readFileSync(path.join(dir, '../README.md'), 'utf8').matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1])
   assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
-  // The lines for tours are not all recorded yet. Without them the attendant is silent.
-  for (const x of m.MOMENTS) if (!/^(tour|sight|pass)-/.test(x)) assert(files.some((f) => m.lineOf(f).moment === x), x)
+  for (const x of m.MOMENTS) assert(files.some((f) => m.lineOf(f).moment === x), x)
+  // A line for one sight has to match it, on the side it is on. The sight decides which line plays.
+  const about = files.map(m.lineOf).filter((l) => l.tag && l.moment.startsWith('sight-'))
+  assert.deepEqual([...new Set(about.map((l) => l.tag))].sort(), ['canyonriver', 'firstriver', 'pyrov'])
+  for (const l of about) {
+    const at = m.TOURS.flatMap((t) => t.sights).filter((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(l.tag))
+    assert(at.length && at.every((s) => l.moment === (s.pass.side ? `sight-${s.pass.side}` : 'sight-look')), l.tag)
+  }
+  assert.match(m.pickLine(files, { moment: 'sight-look', tags: ['Pyro V', 'Scars and red seas', 'pyro'] }, []), /pyrov/)
+  assert.equal(m.pickLine(files, { moment: 'sight-look', tags: ['Benny Henge', 'stanton'] }, []), 'sight-look.mp3')
   const chats = files.filter((f) => m.lineOf(f).moment === 'chat')
   assert(chats.length > 1)
   const pick = (moment, tags, used = []) => m.pickLine(files, { moment, tags }, used, () => 0)
@@ -877,6 +885,13 @@ test('on the world of the next sight, an unknown or old position is pointed out 
   frames(60, {}, 9000, 20_000)
   assert.deepEqual(notes.slice(1), ["Use /showlocation to find Harper's Point · your position is only a rough guess"])
   m.giveUp(at)
+})
+test('a sight that is a whole world counts in its clouds, and needs no position', () => {
+  const o = { from: { system: 'stanton' }, tour: { sights: [{ id: 'crusader' }, { id: 'crusader__empyrean-park' }] } }
+  assert.deepEqual([m.worldsAround(o, 'crusader', 0.4), m.worldsAround(o, 'crusader', 0), m.worldsAround(o, 'crusader'), m.worldsAround(o, 'hurston', 1), m.worldsAround(o, undefined, 1)], [[0], [], [], [], []])
+  const c = m.getBody('crusader'), at = (km) => ({ system: 'stanton', pos: [c.position[0] + (c.radiusKm + km) * 1000, c.position[1], c.position[2]], at: T })
+  assert.equal(Math.round(m.wayTo(o, 0, at(200), 10, 0).m), 200_000)
+  assert.deepEqual([m.sightsAhead(o, at(200)).includes(0), m.sightsAhead(o, at(900)).includes(0)], [true, false])
 })
 test('luxury, touring and exploration ships fly tours, and others do not', () => {
   const can = (name) => m.isTourer(cabins, { key: '', name })

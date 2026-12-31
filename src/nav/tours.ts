@@ -1,6 +1,7 @@
 import { findShip } from '@/data/ships'
 import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
 import { bearingTo, currentGlobalPosition } from './frames'
+import { toSurfaceM } from './liveNav'
 import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
 import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight, type Way } from './passengers'
 import { REFUEL_S, type Drive } from './routePlan'
@@ -51,13 +52,14 @@ export const TOURS: Tour[] = [
     { id: 'magda__sketto-rock', name: 'Sketto Rock', about: 'A natural platform on a mountain top of Magda with a wide view. Players liked it so much that the developers made it permanent.', pass: { height: 400, speed: 120, side: 'starboard' } },
     { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela.', pass: { speed: 60 } },
     { id: 'wala__samson-son-s-salvage-yard', name: 'Crystal Fields of Wala', about: 'Blue-green crystals grow out of the ground all over this moon.', pass: { height: 200, speed: 80, side: 'port' } },
-    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'starboard' } },
+    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
   ] },
   { id: 'pyro-iv-arches', name: 'Arches of Pyro IV', system: 'pyro', sights: [
     { id: 'pyro-iv__fallow-field', name: 'The Stone Arches', about: 'Huge arches of stone around Fallow Field, in the red mountains. Nobody knows what made them.', pass: { height: 300, speed: 80, side: 'starboard' } },
     { id: 'pyro-iv__chawla-s-beach', name: "Chawla's Beach", about: 'An outpost named after a beach.', pass: { height: 250, speed: 100, side: 'port' } },
   ] },
   { id: 'pyro-v-moons', name: 'Scars and red seas', system: 'pyro', sights: [
+    { id: 'pyro-v', name: 'Pyro V', about: 'The largest planet of Pyro, all gas and no ground. Dive into its clouds and stay there.', pass: { speed: 150 } },
     { id: 'adir__prophet-s-peak', name: 'The Obsidian Crack', about: 'A huge dark scar across the moon Adir, seen from Prophet’s Peak.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'fairo__derelict-outpost-01', name: 'The Red Coast', about: 'The shore of the blood-red ocean that circles Fairo, with mountains around it.', pass: { height: 300, speed: 100, side: 'starboard' } },
     { id: 'fairo__feo-canyon-depot', name: 'Feo Canyon', about: 'A depot on Fairo named after a canyon.', pass: { height: 400, speed: 100, side: 'port' } },
@@ -152,6 +154,17 @@ export function toursAt(port: Port, o: { room: number; rank: number; system: str
   }).sort((a, b) => a.etaS! - b.etaS!)
 }
 
+/** Kilograms in a cubic meter. A guess: with this much air around it, a ship is in the clouds of a world. */
+const CLOUD = 0.05
+/** How far above a world the pilot hears that it is next. */
+const WORLD_AHEAD_M = 300_000
+const isWorld = (p: { kind: string } | undefined) => p?.kind === 'planet' || p?.kind === 'moon'
+/** Sights that are a whole world. The game says which world a ship is at and how thick the air is, so no position is needed. */
+export function worldsAround(o: Offer, worldId: string | undefined, density = 0): number[] {
+  if (!worldId || density < CLOUD) return []
+  return (o.tour?.sights ?? []).flatMap((s, i) => (s.id === worldId && isWorld(getBody(s.id)) ? [i] : []))
+}
+
 /** The sights a ship is close enough to look at, by their number on the tour. */
 export function sightsNear(o: Offer, where: { system: string; pos: Point | null; at: number }, within = SIGHT_M): number[] {
   if (!o.tour || !where.pos || where.system !== o.from.system) return []
@@ -160,7 +173,8 @@ export function sightsNear(o: Offer, where: { system: string; pos: Point | null;
     return place && distanceMeters(where.pos!, currentGlobalPosition(place, where.at)) < within ? [i] : []
   })
 }
-export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => sightsNear(o, where, AHEAD_M)
+export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => [...sightsNear(o, where, AHEAD_M),
+  ...(o.tour?.sights ?? []).flatMap((s, i) => (isWorld(getBody(s.id)) && (wayTo(o, i, where, undefined, 0)?.m ?? Infinity) < WORLD_AHEAD_M ? [i] : []))]
 
 /** A map point is somewhere in a sight, not in the middle of it. A guess, in metres. */
 const POINT_M = 100
@@ -185,7 +199,7 @@ export function bearingsOf(o: Offer, where: Parameters<typeof sightsNear>[1], he
 export function wayTo(o: Offer, i: number, where: Parameters<typeof sightsNear>[1], heading: number | undefined, driftM: number | undefined): Way | null {
   const place = getBody(o.tour?.sights[i]?.id ?? '')
   if (!place || !where.pos || driftM == null || where.system !== o.from.system) return null
-  const there = currentGlobalPosition(place, where.at), m = distanceMeters(where.pos, there)
+  const there = currentGlobalPosition(place, where.at), m = toSurfaceM(place, distanceMeters(where.pos, there))
   const world = place.containerId ? getBody(place.containerId) : undefined
   const bearing = world && heading != null && driftM < m / 2 ? bearingTo(where.pos, there, world, where.at) : null
   return { m, driftM, turn: bearing == null ? null : ((bearing - heading! + 540) % 360) - 180 }

@@ -56,6 +56,8 @@ const JUST_MS = 15_000
 /** Small talk only comes when nothing was said for this long. */
 const QUIET_MS = 30_000
 const CHAT_CHANCE = 0.6
+/** What is said of a sight can take a minute and a half, and the lines after it wait for that. */
+const LONG_S = 100
 /** After how many flights in one sitting the attendant sighs. */
 const SITTING = 3
 
@@ -135,12 +137,12 @@ export class Attendant {
         if (!('sight' in h)) continue
         const { name: sight, pass } = sights[h.sight], tags = [sight, name]
         if (h.kind === 'ahead') cue('sight-ahead', 20, {}, tags)
-        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 10, { or: 'sight-look' }, tags) : cue('sight-look', 10, {}, tags)
+        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 20, { or: 'sight-look' }, tags) : cue('sight-look', 20, {}, tags)
         if (h.kind === 'off') cue(`pass-${h.what}`, 12, {}, tags)
-        if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', 20, {}, tags)
+        if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', LONG_S, {}, tags)
       }
       const left = nextSight(t) >= 0
-      if (this.touring && !left && flying) cue('tour-home', 40, {}, [name])
+      if (this.touring && !left && flying) cue('tour-home', LONG_S, {}, [name])
       this.touring = left
     }
     if (t.stage === 'unloading' && !this.said.has('disembark')) cue('disembark', 60)

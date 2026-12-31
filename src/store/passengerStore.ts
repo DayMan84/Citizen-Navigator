@@ -6,7 +6,7 @@ import { hush, isWaiting, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { currentSystem, currentWorld } from '@/nav/telemetry'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo } from '@/nav/tours'
+import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo, worldsAround } from '@/nav/tours'
 import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
@@ -219,7 +219,8 @@ const ASK_MS = 120_000
 /** Close to a sight an old position leads the player astray, so they are told to take a new one. Only they can: nothing here sends it. */
 function lookAtWay(t: Trip, f: Frame) {
   const i = nextSight(t), sight = t.offer.tour?.sights[i]
-  const there = sight && t.stage === 'flying' && !t.failure && !t.left && f.qt?.state !== 4 && currentWorld(f)?.id === getBody(sight.id)?.containerId
+  // A whole world is hard to miss.
+  const there = sight && getBody(sight.id)?.containerId && t.stage === 'flying' && !t.failure && !t.left && f.qt?.state !== 4 && currentWorld(f)?.id === getBody(sight.id)?.containerId
   if (!there || findable(t.way ?? null)) return void (unsureAt = 0)
   unsureAt ||= f.at
   if (f.at - unsureAt < UNSURE_MS || Math.abs(f.at - askedAt) < ASK_MS) return
@@ -348,7 +349,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     atOrigin = !!live && (live.board ? isBeside(live.board, f, where) : isAt(live.offer.from, f, where))
     atDestination = !!live && isAt(live.offer.to, f, where)
     const touring = live?.offer.tour && f.qt?.state !== 4 ? live.offer : null
-    near = touring ? sightsNear(touring, where) : []
+    near = touring ? [...sightsNear(touring, where), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
     ahead = touring ? sightsAhead(touring, where) : []
     // Away from a world the game sends a heading of zero.
     const heading = f.flight?.altitude != null ? f.flight.heading : undefined
