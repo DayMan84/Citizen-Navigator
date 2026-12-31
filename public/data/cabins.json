@@ -204,7 +204,7 @@
 {"id":"ORIG_600i_Executive_Edition","name":"600i Executive Edition","room":20,"from":"estimate"},
 {"id":"ORIG_600i_Touring","name":"600i Touring","room":24,"from":"estimate"},
 {"id":"ORIG_85X","name":"85X Limited","room":1,"from":"crew"},
-{"id":"ORIG_890Jump","name":"890 Jump","room":80,"from":"estimate"},
+{"id":"ORIG_890Jump","name":"890 Jump","room":120,"from":"seats"},
 {"id":"ORIG_m50","name":"M50 Interceptor","room":0,"from":"crew"},
 {"id":"ORIG_m60","name":"M60","room":0,"from":"crew"},
 {"id":"ORIG_m80","name":"M80","room":0,"from":"crew"},

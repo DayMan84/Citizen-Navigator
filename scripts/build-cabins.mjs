@@ -20,8 +20,11 @@ const M2_EACH = 4.25, WAY_M2 = 5, WAY_SHARE = 0.2
 /** Armour, weapons and machines take up part of the hold. */
 const WORKING = 0.75
 
-/** Real seats in the troop and passenger bays, which the service leaves out. From the ships' own descriptions. */
-const SEATS = { AEGS_Vanguard_Hoplite: 8, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16 }
+/**
+ * Real seats, which the service leaves out: troop and passenger bays from the ships' own descriptions, and the bar (56),
+ * atrium (44) and dining room (20) of the 890 Jump, from John. Hot tubs, beds and crew stations are no seats for a flight.
+ */
+const SEATS = { AEGS_Vanguard_Hoplite: 8, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ORIG_890Jump: 120 }
 /**
  * Our estimates, where the hold says little: big ships with other uses for their floor, yachts and medical ships with
  * rooms outside the hold, and warships. John named the range for the Ironclads.
@@ -32,7 +35,7 @@ const ESTIMATES = {
   CRUS_Starlifter_A2: 25, CRUS_Starlifter_C2: 60, CRUS_Starlifter_M2: 45,
   DRAK_Caterpillar: 30, DRAK_Cutlass_Red: 3, DRAK_Herald: 1, DRAK_Ironclad: 40, DRAK_Ironclad_Assault: 30,
   MISC_Starfarer: 14, MISC_Starlancer_Max: 30,
-  ORIG_400i: 8, ORIG_600i: 20, ORIG_600i_Touring: 24, ORIG_890Jump: 80,
+  ORIG_400i: 8, ORIG_600i: 20, ORIG_600i_Touring: 24,
   RSI_Apollo: 8, RSI_Constellation_Phoenix: 16, RSI_Galaxy: 10, RSI_Galaxy_TEMP_Cargo: 45, RSI_Galaxy_TEMP_Medical: 14,
   RSI_Hermes: 35, RSI_Polaris: 45, RSI_Zeus_ES: 10, VNCL_Mauler: 20,
 }
