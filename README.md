@@ -629,7 +629,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
 | `Ctrl+Alt+F` | Open or close the list of passenger flights |
 
-Change them under **Settings → Hotkeys**.
+Change them under **Settings → Hotkeys**. While Star Citizen is in front, the app checks only whether these keys are down. It keeps no record of what you type and changes nothing in the game.
 
 ## How your position is calculated
 
@@ -777,6 +777,7 @@ Your position, markers, notes and progress in [expeditions](#expeditions) stay o
 | You are not on the map | Send `/showlocation` again, and check that the right star system is open |
 | You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
 | A shortcut does nothing | Another program may use it. Change it under **Settings → Hotkeys** |
+| No shortcut works in the game | If the RSI Launcher runs as administrator, start Citizen-Navigator as administrator too, or start the launcher without it |
 | The map is slow | Turn off **Volumetric clouds** and **Surface relief** under **Settings → Map** |
 | There are no zone icons | They need game telemetry. Connect it under **Settings → Telemetry** |
 | An update won't install | Windows may not let the app change its folder. Move the folder to Documents, or download the new version yourself |

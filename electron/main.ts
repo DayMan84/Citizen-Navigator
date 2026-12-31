@@ -26,6 +26,7 @@ import { loadSettings, saveSettings, type OverlaySettings, type SettingsPatch } 
 import { passengerWindows } from './services/passengerWindows'
 import { closeTitle, showTitle } from './services/titleWindow'
 import { promptShowLocation } from './services/showLocationPrompt'
+import { createGameKeys, onePress, type GameKeysState } from './services/gameKeys'
 import {
   ensureTexturePack,
   resolveTextureFile,
@@ -406,6 +407,7 @@ function createWindow() {
     win,
     read: () => loadSettings().passengers,
     save: (places) => { saveSettings({ ...loadSettings(), passengers: places }) },
+    front: bringForward,
   })
 
   win.loadURL(APP_PAGE)
@@ -489,15 +491,39 @@ function startWatchers(settings: OverlaySettings) {
   })
 }
 
+export type HotkeyState = { /** Windows refused these: another program holds them, or two actions share them. */ taken: string[]; /** How the hotkeys fare while the game is in front. */ game: GameKeysState }
+
+let taken: string[] = []
+let actions = new Map<string, () => void>()
+const firstOf = onePress()
+/** When the helper last reported a press in the game. */
+let gamePressAt = 0
+const gameKeys = createGameKeys({
+  onPress: (accelerator) => {
+    gamePressAt = Date.now()
+    if (firstOf(accelerator, 'game')) actions.get(accelerator)?.()
+  },
+  onState: () => win?.webContents.send('hotkeys:state', hotkeyState()),
+})
+const hotkeyState = (): HotkeyState => ({ taken, game: gameKeys.state })
+
+/** Windows only lets the program that got the key come to the front, and in the game that is not the app. */
+function bringForward(target: BrowserWindow) {
+  if (Date.now() - gamePressAt < 2000 && !target.isDestroyed()) gameKeys.front(target.getNativeWindowHandle())
+}
+
 /** Registers all hotkeys; returns the accelerators that could not be bound. */
 function registerHotkeys(settings: OverlaySettings): string[] {
   globalShortcut.unregisterAll()
   const failed: string[] = []
+  actions = new Map()
 
   const bind = (accelerator: string | undefined, handler: () => void) => {
     if (!accelerator) return
+    // The first one keeps the keys, as Windows does it.
+    if (!actions.has(accelerator)) actions.set(accelerator, handler)
     try {
-      if (!globalShortcut.register(accelerator, handler)) failed.push(accelerator)
+      if (!globalShortcut.register(accelerator, () => { if (firstOf(accelerator, 'windows')) handler() })) failed.push(accelerator)
     } catch {
       failed.push(accelerator)
     }
@@ -505,7 +531,10 @@ function registerHotkeys(settings: OverlaySettings): string[] {
 
   bind(settings.hotkeys.toggleInteractive, () => {
     setInteractive(!interactive)
-    if (interactive) win?.show()
+    if (interactive && win) {
+      win.show()
+      bringForward(win)
+    }
   })
 
   bind(settings.hotkeys.toggleVisible, () => {
@@ -546,11 +575,9 @@ function registerHotkeys(settings: OverlaySettings): string[] {
   bind(settings.hotkeys.seatbeltSign, () => sendCommand('seatbelt-sign'))
   bind(settings.hotkeys.passengerList, () => sendCommand('passenger-list'))
 
-  if (failed.length) {
-    win?.webContents.send('nav:hint', {
-      message: `Hotkey unavailable (in use or invalid): ${failed.join(', ')}`,
-    })
-  }
+  taken = failed
+  gameKeys.watch([...actions.keys()])
+  win?.webContents.send('hotkeys:state', hotkeyState())
   return failed
 }
 
@@ -580,6 +607,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   closeTitle()
   globalShortcut.unregisterAll()
+  gameKeys.stop()
   clipboardWatcher.stop()
   jumpRecorder.save()
   gameLogWatcher.stop()
@@ -658,6 +686,8 @@ ipcMain.handle('review:can', () => canReview())
 ipcMain.handle('review:step', (_e, step: unknown, of: unknown) => review(step, of))
 
 ipcMain.handle('settings:get', () => loadSettings())
+/** For the page to ask once it listens: the hotkeys are registered before that. */
+ipcMain.handle('hotkeys:state', () => hotkeyState())
 
 /** For the page to ask once it listens: the log may have been read before that. */
 ipcMain.handle('nav:missions', () => gameLogWatcher.missions.list)

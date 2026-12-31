@@ -17,9 +17,11 @@ type Host = {
   win: BrowserWindow
   read: () => PassengerPlaces
   save: (places: PassengerPlaces) => void
+  /** Takes the focus from the game after a hotkey pressed there. */
+  front?: (window: BrowserWindow) => void
 }
 
-export function passengerWindows({ win, read, save }: Host) {
+export function passengerWindows({ win, read, save, front }: Host) {
   let bar: BrowserWindow | null = null, list: BrowserWindow | null = null
   let state: BarState = { tall: false, clickable: false }
   let dragFrom: Rect | null = null
@@ -88,6 +90,7 @@ export function passengerWindows({ win, read, save }: Host) {
       child.on('closed', () => { if (list === child) list = null })
       child.show()
       child.focus()
+      front?.(child)
     }
   })
   win.on('move', place)

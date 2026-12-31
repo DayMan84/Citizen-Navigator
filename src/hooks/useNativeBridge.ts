@@ -1,3 +1,4 @@
+import { followHotkeys } from '@/store/hotkeyStore'
 import { toggleList, toggleSign } from '@/store/passengerStore'
 import { useEffect } from 'react'
 import { crumbKey } from '@/store/caveStore'
@@ -177,6 +178,7 @@ export function useNativeBridge() {
           setHint(useOverlayStore.getState().followPlayer ? 'Following player' : 'Follow off')
         }
       }),
+      followHotkeys(),
       window.scNav.onHint((hint) => {
         setHint(hint.message)
         // Also on the flight card, which is all there is in game mode.
