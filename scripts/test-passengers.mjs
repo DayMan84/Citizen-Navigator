@@ -106,10 +106,14 @@ test('the ship list in the README has the limits the app uses', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
   const list = [...readme.split('<!-- ship list -->')[1].split('<!-- end of ship list -->')[0].matchAll(/(?:\| |· )([^|·]+?) \*\*(\d+)\*\*/g), ...readme.split('| Most passengers |')[1].split('<details>')[0].matchAll(/\| ([^|]*[a-z0-9]) \| (\d+) \|/gi)]
   assert(list.length > 90, String(list.length))
-  const most = m.RANKS.at(-1).most
-  for (const [, name, n] of list) assert.equal(Number(n), Math.min(most, m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name))), name)
+  for (const [, name, n] of list) assert.equal(Number(n), m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name)), name)
+  // A Captain can fill any ship.
+  assert.equal(Math.max(...cabins.map((c) => c.room)), m.RANKS.at(-1).most)
   const room = (id) => m.roomIn(cabins.find((c) => c.id === id))
-  assert.deepEqual(['ARGO_MPUV_Transport', 'RSI_Zeus_CL', 'MISC_Freelancer', 'AEGS_Redeemer', 'DRAK_Ironclad'].map(room), [8, 34, 21, 5, 555])
+  // John's own estimates: 5 to 6, about 15, 15 to 20, hardly over 20, and 30 to 50 with fewer in the Assault.
+  const john = { MISC_Freelancer: [5, 6], RSI_Zeus_CL: [14, 16], ANVL_Asgard: [15, 20], RSI_Constellation_Mk5_Centaurus: [18, 21], DRAK_Ironclad: [30, 50], DRAK_Ironclad_Assault: [20, room('DRAK_Ironclad') - 1] }
+  for (const [id, [least, top]] of Object.entries(john)) assert(room(id) >= least && room(id) <= top, `${id} ${room(id)}`)
+  assert.equal(room('ARGO_MPUV_Transport'), 8)
 })
 test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
   const f = fly()
@@ -209,7 +213,7 @@ test('boards suit the port, the ship and the rank', () => {
   const most = (list) => Math.max(...list.map((o) => o.passengers))
   const city = board('Lorville')
   assert(city.length >= 6)
-  assert(most(city) > 60)
+  assert(most(city) > 45)
   assert(most(board('Lorville', { rank: 0 })) <= 4)
   assert(most(board('Lorville', { room: 3 })) <= 3)
   assert.equal(board('Lorville', { room: 0 }).length, 0)

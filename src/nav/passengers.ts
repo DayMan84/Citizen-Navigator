@@ -10,7 +10,7 @@ export const SIGN_COST = 10
 export const HIGH_G = 7
 export const HIGH_G_S = 2.5
 /** Ours to choose, by how many people fit: nobody expects a fighter to fly like a liner. */
-export const gLimitFor = (room: number) => (room <= 4 ? 8 : room >= 40 ? 6 : HIGH_G)
+export const gLimitFor = (room: number) => (room <= 4 ? 8 : room >= 30 ? 6 : HIGH_G)
 /** Leaving NAV mode brakes a fast ship by itself. Ours to choose: how long after the switch, and what is felt as hard. */
 const DROP_S = 6
 const DROP_G = 3
@@ -331,10 +331,10 @@ export const mostPoints = (o: Pick<Offer, 'points' | 'etaS'>) => Math.round(o.po
 export const RANKS = [
   { name: 'Cadet', from: 0, most: 4 },
   { name: 'Trainee', from: 250, most: 8 },
-  { name: 'Second Officer', from: 1000, most: 16 },
-  { name: 'First Officer', from: 3000, most: 40 },
-  { name: 'Senior First Officer', from: 7500, most: 90 },
-  { name: 'Captain', from: 15_000, most: 200 },
+  { name: 'Second Officer', from: 1000, most: 15 },
+  { name: 'First Officer', from: 3000, most: 25 },
+  { name: 'Senior First Officer', from: 7500, most: 45 },
+  { name: 'Captain', from: 15_000, most: 80 },
 ] as const
 /** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500

@@ -10,7 +10,7 @@ import { currentSystem, resolve } from './telemetry'
 /** Virtual passenger flights, worked out from the map alone. The same place offers everyone the same routes for half an hour. */
 
 /** Room on board (scripts/build-cabins.mjs). */
-export type Cabin = { id: string; name: string; crew: number; seats?: number; scu?: number }
+export type Cabin = { id: string; name: string; /** Passengers. */ room: number; /** How the number was found. */ from: 'seats' | 'floor' | 'crew' | 'estimate' }
 let loading: Promise<Cabin[]> | null = null
 export function loadCabins() {
   loading ??= fetch('/data/cabins.json')
@@ -25,11 +25,9 @@ export function loadCabins() {
     })
   return loading
 }
-/** How much cargo space one passenger and their bags take. Ours to choose. */
-const SCU_EACH = 4
 /** A ship nobody has listed yet can still take a couple of people. */
 const UNKNOWN_ROOM = 2
-export const roomIn = (c: Cabin | undefined) => (c ? (c.seats ?? 0) + c.crew - 1 + Math.ceil((c.scu ?? 0) / SCU_EACH) : UNKNOWN_ROOM)
+export const roomIn = (c: Cabin | undefined) => c?.room ?? UNKNOWN_ROOM
 
 /** Room in a ship, by its code or its name. */
 export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
@@ -219,12 +217,12 @@ export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: 
   const passengers = Math.max(1, Math.round(limit * r.share))
   const at = slot * SLOT_MS
   const metres = distanceMeters(currentGlobalPosition(r.from.place, at), currentGlobalPosition(r.to.place, at))
-  const loadS = 15 + 2 * passengers
+  const loadS = 15 + 3 * passengers
   return {
     id: r.id, from: stopOf(r.from, system), to: stopOf(r.to, system), passengers, metres,
     loadS, unloadS: Math.max(UNLOAD_LEAST_S, Math.round(loadS * 0.6)), party: passengers >= PARTY_LEAST && dice(`${r.id}|party`)() < PARTY_CHANCE, etaS: expectedS(r, drive, at),
     // Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred.
-    points: Math.round((12 + 5 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
+    points: Math.round((8 + 8 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
   }
 }
 
