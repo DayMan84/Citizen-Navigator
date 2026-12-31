@@ -9,7 +9,7 @@ export const MOMENTS = [
 ] as const
 export type Moment = (typeof MOMENTS)[number]
 /** A line to say. It is dropped if others keep it waiting for longer than `forS` seconds. */
-export type Cue = { moment: Moment; tags: string[]; forS: number; /** Said instead by an attendant without a line for it. */ or?: Moment; /** Cuts off whatever is being said. */ urgent?: boolean }
+export type Cue = { moment: Moment; tags: string[]; forS: number; /** Said instead by an attendant without a line for it. */ or?: Moment; /** Cuts off whatever is being said. */ urgent?: boolean; /** What it tells about, by its number on the tour. */ sight?: number }
 
 export type Look = {
   at: number
@@ -90,7 +90,7 @@ export class Attendant {
 
   frame(t: Trip, now: Look, happened: Happening[]): Cue[] {
     const out: Cue[] = []
-    const cue = (moment: Moment, forS: number, more: Pick<Cue, 'or' | 'urgent'> = {}, about: string[] = []) => {
+    const cue = (moment: Moment, forS: number, more: Pick<Cue, 'or' | 'urgent' | 'sight'> = {}, about: string[] = []) => {
       out.push({ moment, tags: [...about, t.shipName, now.system ?? '', ...(now.party ? ['party'] : [])], forS, ...more })
       this.said.set(moment, now.at)
       this.spokeAt = now.at
@@ -137,7 +137,7 @@ export class Attendant {
         if (!('sight' in h)) continue
         const { name: sight, pass } = sights[h.sight], tags = [sight, name]
         if (h.kind === 'ahead') cue('sight-ahead', 20, {}, tags)
-        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 20, { or: 'sight-look' }, tags) : cue('sight-look', 20, {}, tags)
+        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 20, { or: 'sight-look', sight: h.sight }, tags) : cue('sight-look', 20, { sight: h.sight }, tags)
         if (h.kind === 'off') cue(`pass-${h.what}`, 12, {}, tags)
         if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', LONG_S, {}, tags)
       }

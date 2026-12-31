@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
 import { distanceMeters, getBody, getQtMarkers } from '@/data/stanton'
 import { Attendant } from '@/nav/attendant'
-import { hush, isWaiting, speak } from '@/nav/attendantVoice'
+import { hush, isWaiting, sightLine, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { currentSystem, currentWorld } from '@/nav/telemetry'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
@@ -364,7 +364,10 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     lookAtSeat(f, where)
   }
   if (live) {
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, bearings }))
+    const voice = useOverlayStore.getState().passengerVoice
+    // Nobody waits for a voice that was switched off.
+    if (!voice) for (const s of live.sights ?? []) delete s.needS
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, bearings, telling: voice ? sightLine() : null }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {

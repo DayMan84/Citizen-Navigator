@@ -46,7 +46,7 @@ Each folder is one attendant. A flight has one attendant from start to end, pick
 - **A rare line:** end the name with `-rare`, like `disembark-rare.mp3`. It replaces the usual line about 1 time in 20.
 - **A line for a party group:** `chat.party.mp3` is the small talk with a party group aboard, from the third flight in a row.
 - **A line for one ship or system:** add its name after a dot, like `seatbelt-on.600i.mp3` or `approach.pyro.mp3`. It plays there instead of the general one. A line with such a name never plays anywhere else.
-- **A line for one tour or sight:** add its name without spaces, like `sight-port.dunboro.mp3`, `sight-ahead.harperspoint.mp3` or `tour-welcome.rivers.mp3`. A part of the name is enough.
+- **A line for one tour or sight:** add its name without spaces, like `sight-port.dunboro.mp3`, `sight-ahead.harperspoint.mp3` or `tour-welcome.rivers.mp3`. A part of the name is enough. The ship has to stay at a sight until its `sight-port`, `sight-starboard` or `sight-look` line is over, and for at least 30 seconds.
 
 Some lines sound like an intercom and some are clear, as if the attendant stood beside you. That is on purpose, so leave the sound as it is.
 

@@ -91,6 +91,8 @@ export type Way = { m: number; turn: number | null; driftM: number }
 export type Seen = {
   /** Seconds spent there, and how it was ticked off. */
   s: number; done?: 'seen' | 'skipped'
+  /** How many of them it takes to hear the attendant out. */
+  needS?: number
   /** The pilot has been told that it is ahead. */
   ahead?: boolean
   /** Seconds each part was measured, and the sum of how well it was flown in them. */
@@ -200,6 +202,8 @@ export function skipSight(t: Trip) {
   return t.offer.tour!.sights[i]
 }
 
+/** Seconds to stay at a sight: until everyone has looked, and the attendant has told all about it. */
+export const stayS = (s: Pick<Seen, 'needS'>) => Math.max(LOOK_S, s.needS ?? 0)
 /** How well one part of a fly-past was flown on average, or null when it could not be measured for long enough. */
 export function partScore(s: Seen, part: PassPart) {
   const [seconds, sum] = s.got?.[part] ?? [0, 0]
@@ -258,11 +262,13 @@ export type Moment = {
   bearings?: (number | null)[]
   /** Metres above the ground. */
   height?: number
+  /** The sight the attendant is telling about, with the seconds left, or null while that is not known yet. */
+  telling?: { sight: number; leftS: number | null } | null
   /** Nobody gets off until the attendant has opened the doors. */
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'bearings'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'bearings' | 'telling'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
@@ -425,7 +431,9 @@ export function step(t: Trip, m: Moment): Happening[] {
       s.s += m.dt || 0.001
       const off = pass && judge(s, pass, i, m)
       if (off) out.push({ kind: 'off', sight: i, what: off })
-      if (s.s < LOOK_S) continue
+      const told = m.telling?.sight === i ? m.telling : null
+      if (told?.leftS) s.needS = Math.max(s.needS ?? 0, s.s + told.leftS)
+      if (s.s < stayS(s) || told?.leftS === null) continue
       s.done = 'seen'
       const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => partScore(s, p) ?? []) : []
       let change = 0

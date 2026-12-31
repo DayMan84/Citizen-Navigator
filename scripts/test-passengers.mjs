@@ -808,6 +808,22 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
   low.go(31, { near: [0], height: 5, speed: 400, bearings: [90] })
   assert.deepEqual([low.t.score, low.t.failure], [10, undefined])
 })
+test('a sight is only seen once the recording about it is over', () => {
+  const { t, go } = tour()
+  go(36, { landed: true, speed: 0, atOrigin: true }); go(5, {})
+  const play = (seconds, from, near = [0]) => { const out = []; for (let i = 0; i < seconds * 10; i++) out.push(...go(0.1, { near, telling: { sight: 0, leftS: from - i / 10 } })); return out }
+  // Still waiting for its turn, so nobody knows how long it takes.
+  assert.deepEqual(go(35, { near: [0], telling: { sight: 0, leftS: null } }).map((h) => h.kind), ['look'])
+  assert.deepEqual(play(40, 60), [])
+  // Away from the sight the line plays on, but the time left there does not get shorter.
+  play(20, 20, [])
+  assert.deepEqual(go(19, { near: [0] }), [])
+  assert.deepEqual(go(2, { near: [0] }).map((h) => h.kind), ['seen'])
+  // A short line changes nothing, nor does one about another sight.
+  const short = go(31, { near: [1], telling: { sight: 1, leftS: 0 } })
+  assert.deepEqual(short.map((h) => h.kind), ['look', 'seen'])
+  assert.deepEqual(go(31, { near: [2], telling: { sight: 0, leftS: 90 } }).map((h) => h.kind), ['look', 'seen'])
+})
 test('what can not be measured at a sight costs nothing', () => {
   const none = flyPast({ side: 'port' })
   const seen = none.go(31, { near: [0], bearings: [null] }).at(-1)

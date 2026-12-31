@@ -7,7 +7,7 @@ import { Tip } from '@/components/Tip'
 import { formatDistance } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, stayS, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { TOURS, findable, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
 import { resolve } from '@/nav/telemetry'
@@ -402,7 +402,7 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds, or until your attendant has told all about it. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
 
 /** How to get to the next sight, and whether to trust it. */
 function Lead({ trip: { way } }: { trip: Trip }) {
@@ -440,7 +440,7 @@ function Sights({ trip }: { trip: Trip }) {
           return (
             <li key={s.id} className={done ?? (i === next ? 'next' : '')}>
               <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}{i === next && trip.stage === 'flying' && !done && <Lead trip={trip} />}</div>
-              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.ceil(LOOK_S - spent)} s to look` : ''}</span>
+              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.max(1, Math.ceil(stayS(seen) - spent))} s to stay` : ''}</span>
             </li>
           )
         })}

@@ -15,6 +15,8 @@ const PAUSE_MS = 1300
 
 let waiting: { cue: Cue; until: number }[] = []
 let playing: HTMLAudioElement | undefined
+/** What is being said about a sight, and since when. */
+let telling: { sight: number; at: number } | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let used: string[] = []
 let flight = '', who = ''
@@ -39,6 +41,7 @@ function next() {
       sound.volume = VOLUME
       sound.onended = sound.onerror = done
       playing = sound
+      telling = w.cue.sight == null ? undefined : { sight: w.cue.sight, at: now }
       void sound.play().catch(done)
     } catch { playing = undefined /* No sound device. */ }
     return
@@ -66,6 +69,21 @@ export function speak(cues: Cue[], id: string, leadMs?: number) {
 
 /** Whether a line is still to come, and not being said yet. */
 export const isWaiting = (moment: Cue['moment']) => waiting.some((w) => w.cue.moment === moment && w.until >= Date.now())
+
+/** A file that has not said how long it is after this time is not waited for. */
+const LENGTH_MS = 10_000
+/** The line about a sight that is being said or still to come, with the seconds left, or null while those are unknown. */
+export function sightLine(): { sight: number; leftS: number | null } | null {
+  const now = Date.now()
+  if (playing && telling) {
+    const { duration } = playing, passed = now - telling.at
+    // By the clock, so a sound device that hangs can't hold up the tour.
+    if (Number.isFinite(duration)) return { sight: telling.sight, leftS: Math.max(0, duration - passed / 1000) }
+    if (passed < LENGTH_MS) return { sight: telling.sight, leftS: null }
+  }
+  const next = waiting.find((w) => w.cue.sight != null && w.until >= now)
+  return next ? { sight: next.cue.sight!, leftS: null } : null
+}
 
 /** Stops talking at once. */
 export function hush() {
