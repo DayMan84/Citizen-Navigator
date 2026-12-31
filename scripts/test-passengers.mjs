@@ -93,9 +93,8 @@ test('only two and a half seconds over the limit of the ship without the sign co
   assert.equal(f.t.score, 90)
   assert.deepEqual(f.go(3, { g: 6.5, limitG: 6 }), [{ kind: 'fault', what: 'turn', cost: 5, g: 6 }])
   const limit = (name) => m.limitOf(cabins, { key: '', name })
-  // The game's names tell the two kinds of 600i apart.
-  assert.deepEqual(['Origin 600i Explorer', 'Origin 600i Touring', '600i Touring', 'Origin 600i'].map((name) => m.roomOf(cabins, { key: '', name })), [7, 17, 17, 7])
-  assert.deepEqual(['Drake Cutter', 'Origin 600i', 'Drake Cutlass Black', '890 Jump', 'C2 Hercules Starlifter', 'No such ship'].map(limit), [8, 7, 7, 6, 6, undefined])
+  assert.deepEqual(['Origin 600i Explorer', 'Origin 600i Touring', '600i Touring', 'Origin 600i'].map((name) => m.roomOf(cabins, { key: '', name })), [17, 17, 17, 17])
+  assert.deepEqual(['Drake Cutter', 'Origin 600i', 'Drake Cutlass Black', '890 Jump', 'C2 Hercules Starlifter', 'Idris-P', 'No such ship'].map(limit), [8, 7, 7, 6, 7, 6, undefined])
 })
 test('every score has a mood, in John’s bands', () => {
   const mood = (score, extra) => m.moodOf({ score, airOffS: 0, ...extra })
@@ -106,16 +105,16 @@ test('every score has a mood, in John’s bands', () => {
 })
 test('the ship list in the README has the limits the app uses', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
-  const list = [...readme.split('<!-- ship list -->')[1].split('<!-- end of ship list -->')[0].matchAll(/(?:\| |· )([^|·]+?) \*\*(\d+)\*\*/g), ...readme.split('| Most passengers |')[1].split('<details>')[0].matchAll(/\| ([^|]*[a-z0-9]) \| (\d+) \|/gi)]
-  assert(list.length > 90, String(list.length))
-  for (const [, name, n] of list) assert.equal(Number(n), m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name.replace(' (Explorer)', ''))), name)
+  const list = [...readme.split('<!-- ship list -->')[1].split('<!-- end of ship list -->')[0].matchAll(/(?:\| |· )([^|·]+?) \*\*(\d+)\*\*/g), ...readme.split('| Most passengers |')[1].split('<details>')[0].matchAll(/\| ([^|]*[a-z0-9)]) \| (\d+)(?:\\\*)? \|/gi)]
+  assert(list.length > 50, String(list.length))
+  for (const [, name, n] of list) assert.equal(Number(n), m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name.replace(' (both kinds)', ''))), name)
   // A Captain can fill any ship.
   assert.equal(Math.max(...cabins.map((c) => c.room)), m.RANKS.at(-1).most)
   const room = (id) => m.roomIn(cabins.find((c) => c.id === id))
-  // John's own estimates: 5 to 6, about 15, 15 to 20, hardly over 20, and 30 to 50 with fewer in the Assault.
-  const john = { MISC_Freelancer: [5, 6], RSI_Zeus_CL: [14, 16], ANVL_Asgard: [15, 20], RSI_Constellation_Mk5_Centaurus: [18, 21], DRAK_Ironclad: [30, 50], DRAK_Ironclad_Assault: [20, room('DRAK_Ironclad') - 1] }
+  // John's own estimates: 5 to 6, about 15, 15 to 20, 5, and 30 to 50 with fewer in the Assault.
+  const john = { MISC_Freelancer: [5, 6], RSI_Zeus_CL: [14, 16], ANVL_Asgard: [15, 20], RSI_Constellation_Mk5_Centaurus: [5, 5], DRAK_Ironclad: [30, 50], DRAK_Ironclad_Assault: [20, room('DRAK_Ironclad') - 1] }
   for (const [id, [least, top]] of Object.entries(john)) assert(room(id) >= least && room(id) <= top, `${id} ${room(id)}`)
-  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump'), room('ORIG_600i_Touring'), room('ORIG_600i')], [8, 56, 17, 7])
+  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump'), room('ORIG_600i_Touring'), room('ORIG_600i')], [8, 56, 17, 17])
 })
 test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
   const f = fly()
@@ -208,14 +207,16 @@ const port = (name) => m.getPorts().find((p) => p.place.name === name) ?? assert
 const board = (name, extra) => m.offersAt(port(name), { room: 200, rank: 5, system: 'stanton', now: T, drive, goals: { route: [] }, ...extra })
 test('bigger ships have more room, and fighters have none', () => {
   assert.equal(room('AEGS_Gladius'), 0)
-  assert(room('AEGS_Avenger_Titan') < room('DRAK_Cutlass_Black') && room('DRAK_Cutlass_Black') < room('RSI_Constellation_Taurus') && room('RSI_Constellation_Taurus') < room('CRUS_Starlifter_C2'))
+  // Never the crew's seats, so a two-seat fighter and a hold without seats take nobody either.
+  assert.deepEqual(['ANVL_Hornet_F7CM', 'AEGS_Avenger_Titan'].map(room), [0, 0])
+  assert(room('ANVL_C8_Pisces') < room('DRAK_Cutlass_Black') && room('DRAK_Cutlass_Black') < room('RSI_Constellation_Taurus') && room('RSI_Constellation_Taurus') < room('ORIG_600i'))
   assert.equal(room('Something New'), 2)
 })
 test('boards suit the port, the ship and the rank', () => {
   const most = (list) => Math.max(...list.map((o) => o.passengers))
   const city = board('Lorville')
   assert(city.length >= 6)
-  assert(most(city) > 45)
+  assert(most(city) > 30)
   assert(most(board('Lorville', { rank: 0 })) <= 4)
   assert(most(board('Lorville', { room: 3 })) <= 3)
   assert.equal(board('Lorville', { room: 0 }).length, 0)
@@ -463,7 +464,7 @@ test('taking another ship asks once, and moves the passengers only where both sh
   const state = () => m.usePassengers.getState()
   frames(4, CUT, orison)
   await m.loadCabins()
-  const o = board('Orison', { room: 14, rank: 2 }).find((x) => x.passengers > 3 && x.passengers < 15 && x.to.name !== 'Lorville')
+  const o = board('Orison', { room: 5, rank: 2 }).find((x) => x.passengers > 3 && x.to.name !== 'Lorville')
   m.accept(o, at)
   // On foot, far from the port, everyone still comes aboard.
   frames(o.loadS + 4, null, null)

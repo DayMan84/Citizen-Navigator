@@ -1,7 +1,7 @@
 /**
  * Builds public/data/cabins.json: how many passengers fit in each ship, and the list of them in the README. Run
- * `npm run data:cabins` after a new game version. The sizes come from the Star Citizen Wiki's public API, as the game's
- * telemetry gives none. People get floor to stand and walk on, however high the hold is, and are not stacked like cargo.
+ * `npm run data:cabins` after a new game version. The names and sizes come from the Star Citizen Wiki's public API. The
+ * seats are written down here: the game's data names few of them, and none of the couches in a lounge.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,51 +15,40 @@ async function get(url, tries = 4) {
   return get(url, tries - 1)
 }
 
-/** Square metres for one person with a seat and bags, and for the way to the door. They give the numbers John named. */
-const M2_EACH = 4.25, WAY_M2 = 5, WAY_SHARE = 0.2
-/** Armour, weapons and machines take up part of the hold. */
-const WORKING = 0.75
-
 /**
- * Real seats, which the service leaves out: troop and passenger bays from the ships' own descriptions and, from John,
- * the lounge of the 600i Touring and the bar of the 890 Jump. Only the largest room counts: the same people use the bar, the atrium and the dining room.
+ * Seats for passengers, as John wants them counted: real seats, those in a lounge too, and never the crew's, a bed or the
+ * floor of the hold. Seats in different rooms do not add up, as the same people use them. From the ships' own
+ * descriptions, the Wiki's pages and the seats in the game's data (the Phoenix and the Prowlers), and from John: the
+ * Centaurus, the 600i Touring and the bar of the 890 Jump.
  */
-const SEATS = { AEGS_Vanguard_Hoplite: 8, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ORIG_600i_Touring: 17, ORIG_890Jump: 56 }
+const SEATS = {
+  AEGS_Vanguard_Hoplite: 8, ANVL_C8_Pisces: 2, ANVL_C8X_Pisces: 2, ANVL_Liberator: 16, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8,
+  CRUS_Starlifter_M2: 12, DRAK_Command_Module: 10, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ESPR_Prowler_Utility: 3,
+  MISC_Starlancer_TAC: 8, ORIG_600i_Touring: 17, ORIG_890Jump: 56, RSI_Constellation_Mk5_Centaurus: 5, RSI_Constellation_Phoenix: 6,
+}
 /**
- * Our estimates, where the hold says little: big ships with other uses for their floor, yachts and medical ships with
- * rooms outside the hold, and warships. The 600i has no lounge: two scanning seats, and five people in the hold. The
- * Phoenix has three passenger seats, from John, and room for about five on its lounge benches. John named the range for the Ironclads.
+ * Our estimates, for ships with a lounge or a mess whose seats nobody has counted. John gave a number or a range for the
+ * Freelancer, Zeus, Asgard and Ironclads, and says the two kinds of 600i are much alike. The
+ * other Constellations follow the Centaurus.
  */
 const ESTIMATES = {
-  AEGS_Hammerhead: 10, AEGS_Idris: 80, AEGS_Javelin: 80, AEGS_Reclaimer: 15, AEGS_Redeemer: 4, AEGS_Retaliator: 4, AEGS_Tiburon: 10,
-  ANVL_Carrack: 40, ANVL_Hornet_F7C_Mk2: 0, ANVL_Liberator: 20, ANVL_Terrapin: 1, ARGO_RAFT: 2,
-  CRUS_Starlifter_A2: 25, CRUS_Starlifter_C2: 60, CRUS_Starlifter_M2: 45,
-  DRAK_Caterpillar: 30, DRAK_Cutlass_Red: 3, DRAK_Herald: 1, DRAK_Ironclad: 40, DRAK_Ironclad_Assault: 30,
-  MISC_Starfarer: 14, MISC_Starlancer_Max: 30,
-  ORIG_400i: 8, ORIG_600i: 7,
-  RSI_Apollo: 8, RSI_Constellation_Phoenix: 8, RSI_Galaxy: 10, RSI_Galaxy_TEMP_Cargo: 45, RSI_Galaxy_TEMP_Medical: 14,
-  RSI_Hermes: 35, RSI_Polaris: 45, RSI_Zeus_ES: 10, VNCL_Mauler: 20,
+  AEGS_Hammerhead: 8, AEGS_Idris: 24, AEGS_Javelin: 40, AEGS_Reclaimer: 6, AEGS_Redeemer: 2, AEGS_Retaliator: 2, AEGS_Tiburon: 8,
+  ANVL_Asgard: 16, ANVL_Carrack: 6, ANVL_Paladin: 2, ARGO_MOLE: 2, ARGO_MOTH: 2, ARGO_RAFT: 2, ARGO_SRV: 2,
+  CRUS_Spirit_C1: 2, CRUS_Star_Runner: 6, CRUS_Starlifter_A2: 4, CRUS_Starlifter_C2: 6,
+  DRAK_Caterpillar: 4, DRAK_Corsair: 4, DRAK_Cutlass_Black: 4, DRAK_Cutlass_Blue: 2, DRAK_Cutlass_Red: 2, DRAK_Ironclad: 40, DRAK_Ironclad_Assault: 30,
+  GAMA_Railen: 4, GAMA_Tyilui: 4, MISC_Freelancer: 6, MISC_Hull_C: 4, MISC_Starfarer: 6, MISC_Starlancer_Max: 8,
+  ORIG_400i: 6, ORIG_600i: 17, RSI_Apollo: 4,
+  RSI_Constellation_Andromeda: 5, RSI_Constellation_Aquila: 5, RSI_Constellation_Taurus: 5,
+  RSI_Galaxy: 6, RSI_Hermes: 4, RSI_Perseus: 6, RSI_Polaris: 12, RSI_Zeus_CL: 15, RSI_Zeus_ES: 10, VNCL_Mauler: 8,
 }
 /** Special editions carry the class name of their ship with something added. */
 const lookUp = (table, id) => table[Object.keys(table).filter((k) => id === k || id.startsWith(`${k}_`)).sort((a, b) => b.length - a.length)[0]]
-/** Listed as carrying their cargo outside, though their own descriptions speak of a hold or a cargo bay. */
-const CLOSED = /^(ANVL_Asgard|ESPR_Prowler_Utility|RSI_Constellation_Mk5_Centaurus)/
 /** Three entries for one ship, all with the same name. */
 const NAMES = { RSI_Galaxy_TEMP_Cargo: 'Galaxy (cargo module)', RSI_Galaxy_TEMP_Medical: 'Galaxy (medical module)' }
 
-function roomFor(v) {
-  const seats = SEATS[v.class_name], guess = lookUp(ESTIMATES, v.class_name)
-  if (seats) return { room: seats, from: 'seats' }
-  if (guess != null) return { room: guess, from: 'estimate' }
-  // Racks on the outside of the hull hold boxes, never people.
-  const floor = (v.cargo_grids ?? []).filter((g) => !g.external || CLOSED.test(v.class_name)).reduce((sum, g) => sum + g.width * g.length, 0)
-  const role = v.role?.en_EN ?? v.role ?? '', career = v.career?.en_EN ?? v.career ?? ''
-  const dropship = /dropship/i.test(role)
-  const walk = dropship ? 0 : Math.min(WAY_M2, floor * WAY_SHARE)
-  const hold = Math.max(floor ? 1 : 0, Math.floor(((floor - walk) / M2_EACH) * (!dropship && /^(combat|industrial)/i.test(career) ? WORKING : 1)))
-  // One or two can sit up front. The higher crew number counts beds as seats, the lower one sometimes seats that are not there.
-  const spare = Math.max(0, Math.min(2, Math.min(v.crew?.min ?? 1, v.crew?.max ?? 1) - 1))
-  return hold >= spare && hold ? { room: hold, from: 'floor' } : { room: spare, from: 'crew' }
+function roomFor({ class_name: id }) {
+  const seats = lookUp(SEATS, id), guess = lookUp(ESTIMATES, id)
+  return seats ? { room: seats, from: 'seats' } : guess ? { room: guess, from: 'estimate' } : { room: 0 }
 }
 
 const list = []
@@ -68,7 +57,7 @@ for (let page = 1, last = 1; page <= last; page++) {
   list.push(...json.data)
   last = json.meta?.last_page ?? 1
 }
-const cabins = list.filter((v) => v.is_spaceship).map((v) => ({ id: v.class_name, name: NAMES[v.class_name] ?? v.name, ...roomFor(v) })).sort((a, b) => a.id.localeCompare(b.id))
+const cabins = list.filter((v) => v.is_spaceship).map((v) => ({ id: v.class_name, name: NAMES[v.class_name] ?? v.name, size: v.size_class, ...roomFor(v) })).sort((a, b) => a.id.localeCompare(b.id))
 const file = path.resolve(import.meta.dirname, '../public/data/cabins.json')
 fs.writeFileSync(file, JSON.stringify({ source: 'Star Citizen Wiki API (api.star-citizen.wiki)', cabins }).replaceAll('},{', '},\n{') + '\n')
 console.log(`${cabins.length} ships, ${cabins.filter((c) => c.room).length} with room for passengers, ${cabins.filter((c) => c.from === 'estimate').length} of them estimated`)

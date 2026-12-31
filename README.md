@@ -440,7 +440,7 @@ Carry virtual passengers between ports and work your way up from Cadet to Captai
 
 In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
-Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
 
 Every flight starts with a score of 100:
 
@@ -453,7 +453,7 @@ Every flight starts with a score of 100:
 | Moving everyone to another ship | 5 |
 | Arriving late | 1 for each percent past the on-time window, up to 20 |
 
-The limit is 8 g in ships with room for up to 4 passengers, and 6 g in ships with room for 30 or more. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
+The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from the Reclaimer to the Idris. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
 
 Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
 
@@ -778,29 +778,29 @@ Your position, markers, notes and progress in [expeditions](#expeditions) stay o
 
 This is about the virtual [passenger flights](#passenger-flights). Three things count, and the lowest one decides:
 
-- **Your ship:** passengers get floor to sit and walk on, and are not stacked like cargo. Passenger and troop bays count their real seats. So do the lounge of the 600i Touring and the 890 Jump, but there only those of its bar, the largest room, because the same people also use the other rooms. Other ships count the floor of the hold, at a little over 4 m² a person after leaving a way to the door, and less in warships and industrial ships. In small ships someone may take the spare crew seat.
-- **Your rank:** Cadet 4, Trainee 8, Second Officer 15, First Officer 25, Senior First Officer 45 and Captain 80, which fills every ship.
+- **Your ship:** one passenger for each real seat, in a troop bay, on a jump seat or in the lounge. The crew's seats, beds and the floor of the hold don't count. When a ship has several rooms with seats, only the largest counts, because the same people use them all.
+- **Your rank:** Cadet 4, Trainee 6, Second Officer 10, First Officer 20, Senior First Officer 40 and Captain 56, which fills every ship.
 - **Outposts:** flights to or from one take 6 people at most.
 
 Some common ships:
 
 | Ship | Most passengers |
 | --- | --- |
-| Cutter | 1 |
-| Avenger Titan | 2 |
-| Nomad | 3 |
-| Freelancer | 6 |
-| 600i (Explorer) | 7 |
-| Cutlass Black | 7 |
+| C8 Pisces | 2 |
+| Corsair | 4\* |
+| Cutlass Black | 4\* |
+| Constellation Mk IV Taurus | 5\* |
+| Constellation Mk V Centaurus | 5 |
+| Carrack | 6\* |
+| C2 Hercules Starlifter | 6\* |
+| Freelancer | 6\* |
 | MPUV Personnel | 8 |
-| Corsair | 12 |
-| Zeus Mk II CL | 15 |
-| 600i Touring | 17 |
-| Constellation Mk IV Taurus | 21 |
-| Carrack | 40 |
-| Ironclad | 40 |
+| M2 Hercules Starlifter | 12 |
+| Zeus Mk II CL | 15\* |
+| 600i (both kinds) | 17\* |
+| Valkyrie | 20 |
+| Ironclad | 40\* |
 | 890 Jump | 56 |
-| C2 Hercules Starlifter | 60 |
 
 <details>
 <summary><b>All ships with room for passengers</b></summary>
@@ -809,24 +809,21 @@ Some common ships:
 
 | Maker | Ships and the most passengers they carry |
 | --- | --- |
-| Aegis | Avenger Titan **2** · Avenger Titan Renegade **2** · Hammerhead **10**\* · Idris-M **80**\* · Idris-P **80**\* · Javelin **80**\* · Reclaimer **15**\* · Redeemer **4**\* · Retaliator **4**\* · Tiburon **10**\* · Vanguard Harbinger **1** · Vanguard Hoplite **8** · Vanguard Sentinel **1** · Vanguard Warden **1** |
-| Anvil | Asgard **16** · C8 Pisces **1** · C8X Pisces Expedition **1** · Carrack **40**\* · F7C-M Hornet Heartseeker Mk I **1** · F7C-M Hornet Heartseeker Mk II **1** · F7C-M Super Hornet Mk I **1** · F7C-M Super Hornet Mk II **1** · Gladiator **1** · Hurricane **1** · Liberator **20**\* · Paladin **2** · Terrapin **1**\* · Terrapin Medic **1**\* · Valkyrie **20** |
-| Argo | MOLE **1** · MOTH **1** · MPUV Personnel **8** · RAFT **2**\* · SRV **3** |
-| Banu | Defender **1** |
-| Consolidated Outland | Mustang Alpha **1** · Nomad **3** |
-| Crusader | A1 Spirit **1** · A2 Hercules Starlifter **25**\* · C1 Spirit **10** · C2 Hercules Starlifter **60**\* · M2 Hercules Starlifter **45**\* · Mercury Star Runner **13** |
-| Drake | Caterpillar **30**\* · Clipper **2** · Command Module **1** · Corsair **12** · Cutlass Black **7** · Cutlass Blue **2** · Cutlass Red **3**\* · Cutlass Steel **18** · Cutter **1** · Cutter Rambler **1** · Cutter Scout **1** · Herald **1**\* · Ironclad **40**\* · Ironclad Assault **30**\* · Vulture **1** |
-| Esperia | Prowler **16** · Prowler Utility **4** |
-| Gatac | Railen **2** · Syulen **1** · Tyilui **2** |
-| Grey's Market | Shiv **3** |
-| MISC | Fortune **1** · Freelancer **6** · Freelancer DUR **3** · Freelancer MAX **13** · Freelancer MIS **2** · Hull B **1** · Hull C **2** · Reliant Kore **1** · Reliant Mako **1** · Reliant Sen **1** · Reliant Tana **1** · Starfarer **14**\* · Starfarer Gemini **14**\* · Starlancer MAX **30**\* · Starlancer TAC **7** |
-| Origin | 85X Limited **1** · 100i **1** · 125a **1** · 135c **1** · 300i **2** · 315p **3** · 325a **1** · 350r **1** · 400i **8**\* · 600i **7**\* · 600i Touring **17** · 890 Jump **56** |
-| RSI | Apollo Medivac **8**\* · Apollo Triage **8**\* · Constellation Mk IV Andromeda **10** · Constellation Mk IV Aquila **10** · Constellation Mk IV Phoenix **8**\* · Constellation Mk IV Taurus **21** · Constellation Mk V Centaurus **20** · Galaxy **10**\* · Galaxy (cargo module) **45**\* · Galaxy (medical module) **14**\* · Hermes **35**\* · Perseus **12** · Polaris **45**\* · Scorpius **1** · Scorpius Antares **1** · Zeus Mk II CL **15** · Zeus Mk II ES **10**\* |
-| Vanduul | Mauler Destroyer **20**\* |
+| Aegis | Hammerhead **8**\* · Idris-M **24**\* · Idris-P **24**\* · Javelin **40**\* · Reclaimer **6**\* · Redeemer **2**\* · Retaliator **2**\* · Tiburon **8**\* · Vanguard Hoplite **8** |
+| Anvil | Asgard **16**\* · C8 Pisces **2** · C8X Pisces Expedition **2** · Carrack **6**\* · Liberator **16** · Paladin **2**\* · Valkyrie **20** |
+| Argo | MOLE **2**\* · MOTH **2**\* · MPUV Personnel **8** · RAFT **2**\* · SRV **2**\* |
+| Crusader | A2 Hercules Starlifter **4**\* · C1 Spirit **2**\* · C2 Hercules Starlifter **6**\* · M2 Hercules Starlifter **12** · Mercury Star Runner **6**\* |
+| Drake | Caterpillar **4**\* · Command Module **10** · Corsair **4**\* · Cutlass Black **4**\* · Cutlass Blue **2**\* · Cutlass Red **2**\* · Cutlass Steel **18** · Ironclad **40**\* · Ironclad Assault **30**\* |
+| Esperia | Prowler **16** · Prowler Utility **3** |
+| Gatac | Railen **4**\* · Tyilui **4**\* |
+| MISC | Freelancer **6**\* · Freelancer DUR **6**\* · Freelancer MAX **6**\* · Freelancer MIS **6**\* · Hull C **4**\* · Starfarer **6**\* · Starfarer Gemini **6**\* · Starlancer MAX **8**\* · Starlancer TAC **8** |
+| Origin | 400i **6**\* · 600i **17**\* · 600i Touring **17** · 890 Jump **56** |
+| RSI | Apollo Medivac **4**\* · Apollo Triage **4**\* · Constellation Mk IV Andromeda **5**\* · Constellation Mk IV Aquila **5**\* · Constellation Mk IV Phoenix **6** · Constellation Mk IV Taurus **5**\* · Constellation Mk V Centaurus **5** · Galaxy **6**\* · Galaxy (cargo module) **6**\* · Galaxy (medical module) **6**\* · Hermes **4**\* · Perseus **6**\* · Polaris **12**\* · Zeus Mk II CL **15**\* · Zeus Mk II ES **10**\* |
+| Vanduul | Mauler Destroyer **8**\* |
 
 <!-- end of ship list -->
 
-Numbers with a \* are our own estimates, because the hold says little about the space for people in those ships. Ships that are not in the list carry nobody. Special editions carry as many as the normal ship. The floor sizes come from the Star Citizen Wiki. Does a number look wrong? [Tell us](https://github.com/DayMan84/Citizen-Navigator/issues).
+Numbers with a \* are our own estimates, because we found no count of the seats. Ships that are not in the list carry nobody. Special editions carry as many as the normal ship. The other numbers come from the ships' descriptions, the Star Citizen Wiki and players. Have you counted the seats in your ship? [Tell us](https://github.com/DayMan84/Citizen-Navigator/issues).
 
 </details>
 

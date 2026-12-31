@@ -10,7 +10,7 @@ import { currentSystem, resolve } from './telemetry'
 /** Virtual passenger flights, worked out from the map alone. The same place offers everyone the same routes for half an hour. */
 
 /** Room on board (scripts/build-cabins.mjs). */
-export type Cabin = { id: string; name: string; /** Passengers. */ room: number; /** How the number was found. */ from: 'seats' | 'floor' | 'crew' | 'estimate' }
+export type Cabin = { id: string; name: string; /** From 1 for a runabout to 6 for a capital ship. */ size?: number; /** Seats for passengers. */ room: number; from?: 'seats' | 'estimate' }
 let loading: Promise<Cabin[]> | null = null
 export function loadCabins() {
   loading ??= fetch('/data/cabins.json')
@@ -35,7 +35,7 @@ export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => 
 /** The g its passengers put up with. Nothing for a ship nobody has listed. */
 export function limitOf(cabins: Cabin[] | null, ship: { key: string; name: string }) {
   const c = cabins && (findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
-  return c ? gLimitFor(roomIn(c)) : undefined
+  return c ? gLimitFor(c.size) : undefined
 }
 
 export type PortKind = 'city' | 'station' | 'stop' | 'outpost'

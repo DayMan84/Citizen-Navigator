@@ -9,8 +9,8 @@ export const SIGN_COST = 10
 /** For most ships. The game's reading has no direction: up, down and braking all count as the same positive number. */
 export const HIGH_G = 7
 export const HIGH_G_S = 2.5
-/** Ours to choose, by how many people fit: nobody expects a fighter to fly like a liner. */
-export const gLimitFor = (room: number) => (room <= 4 ? 8 : room >= 30 ? 6 : HIGH_G)
+/** Ours to choose, by the size class of the ship: nobody expects a fighter to fly like a liner. */
+export const gLimitFor = (size = 4) => (size <= 2 ? 8 : size >= 6 ? 6 : HIGH_G)
 /** Leaving NAV mode brakes a fast ship by itself. Ours to choose: how long after the switch, and what is felt as hard. */
 const DROP_S = 6
 const DROP_G = 3
@@ -330,11 +330,11 @@ export const mostPoints = (o: Pick<Offer, 'points' | 'etaS'>) => Math.round(o.po
 /** John's ranks. How many points each takes, and how many passengers it may carry, are ours. */
 export const RANKS = [
   { name: 'Cadet', from: 0, most: 4 },
-  { name: 'Trainee', from: 250, most: 8 },
-  { name: 'Second Officer', from: 1000, most: 15 },
-  { name: 'First Officer', from: 3000, most: 25 },
-  { name: 'Senior First Officer', from: 7500, most: 45 },
-  { name: 'Captain', from: 15_000, most: 80 },
+  { name: 'Trainee', from: 250, most: 6 },
+  { name: 'Second Officer', from: 1000, most: 10 },
+  { name: 'First Officer', from: 3000, most: 20 },
+  { name: 'Senior First Officer', from: 7500, most: 40 },
+  { name: 'Captain', from: 15_000, most: 56 },
 ] as const
 /** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500

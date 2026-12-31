@@ -395,7 +395,7 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
   const note = !live && !here ? 'Connect game telemetry to see the flights where you are.'
     : !here ? 'Land at a station, city, rest stop or outpost to see its flights.'
       : !ship ? 'Take the pilot seat of your ship once, so passengers know what they will fly in.'
-        : room === 0 ? `There is no room for passengers in your ${ship.name}. Fly something with a cabin or a cargo hold.`
+        : room === 0 ? `There is no room for passengers in your ${ship.name}. Fly something with seats for them.`
           : room == null ? 'Loading…'
             : !offers.length ? 'No flights here right now. The board changes every half hour.' : null
   return (
