@@ -485,6 +485,8 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 <img src="docs/images/saved-flights.jpg" width="560" alt="A list of flights in the journal, with Replay and Recap beside each">
 
 - **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay** in the journal’s settings. Flights need the game's telemetry.
+- **Where you were:** the game gives an exact position only through `/showlocation`. For the rest, the replay works out a likely path from the places you stood at, your jumps, and your speed, heading and altitude. It is marked **Worked out afterwards**, with how far out it may be.
+- **Waiting:** long waits on a pad are skipped while a flight plays. Move the time by hand to see them.
 - **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
 - **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
 - **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles, as in the picture below.

@@ -154,9 +154,9 @@ function Ship({ stage }: { stage: React.MutableRefObject<Stage> }) {
       const power = 0.5 + 0.5 * smooth(speed, 0, 400)
       burn.current.scale.set(power, power, power * (still ? 1 : 1 + 0.12 * Math.sin(ms * 0.045) + 0.07 * Math.sin(ms * 0.071)))
     }
-    // How far out the position may be. Smaller than the ship it says nothing.
+    // How far out the position may be. Smaller than the ship it says nothing, and from inside it is only a line across the picture.
     if (ring.current) {
-      const show = !unknown && pose.certainty !== 'measured' && pose.drift > length * 0.6 && pose.drift < 50_000 && shot.kind !== 'cockpit'
+      const show = !unknown && pose.certainty !== 'measured' && pose.drift > length * 0.6 && pose.drift < 50_000 && pose.drift < camera.position.length() * 900 && shot.kind !== 'cockpit'
       ring.current.visible = show
       ring.current.scale.setScalar(pose.drift / 1000)
       ring.current.quaternion.setFromUnitVectors(UP, facing(pose.up))

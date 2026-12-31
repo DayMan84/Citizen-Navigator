@@ -6,13 +6,15 @@ import { useSystemStore } from '@/store/systemStore'
 import { NO_AIM, type Aim, type CameraKind } from './cameras'
 import { DEMO_ID, demoFlight } from './demo'
 import { filmAt, recapOf, type Film } from './recap'
-import { legAt, spanAt, trackOf, type Track } from './track'
+import { legAt, spanAt, trackOf, waitAt, type Track } from './track'
 
 export const RATES = [0.25, 0.5, 1, 2, 4, 8, 16, 60]
 /** A silence longer than this is skipped while playing. */
 const SKIP_MS = 4000
 /** What was last known stays up this long first. */
 const LINGER_MS = 1800
+/** Waits on a pad are cut short: this much is shown at the start and at the end. */
+const WAIT_SHOWN_MS = 4000
 
 type Shown = { track: Track; film: Film }
 type State = {
@@ -32,7 +34,7 @@ type State = {
 export const useReplay = create<State>(() => ({ wanted: null, shown: null, problem: '', mode: 'flight', playing: true, rate: 1, camera: 'chase', readouts: true, moved: 0 }))
 
 /** The moment on screen. It changes with every frame, so it is kept outside React. */
-export const clock = { t: 0, film: 0, aim: { ...NO_AIM } as Aim, /** Time on screen, for turns that go on while the flight stands still. */ ms: 0 }
+export const clock = { t: 0, /** Where the player last moved to by hand. */ set: 0, film: 0, aim: { ...NO_AIM } as Aim, /** Time on screen, for turns that go on while the flight stands still. */ ms: 0 }
 
 type NavBefore = Pick<ReturnType<typeof useNavStore.getState>, 'selectedBodyId' | 'destination' | 'waypoints' | 'qtPlan' | 'chosen'>
 let before: { system: ReturnType<typeof useSystemStore.getState>['systemId']; nav: NavBefore } | null = null
@@ -47,7 +49,7 @@ export function openReplay(flight: SavedFlight | typeof DEMO_ID, mode: 'flight' 
     before ??= { system: systemId, nav: { selectedBodyId, destination, waypoints, qtPlan, chosen } }
     setSystem(system)
   }
-  Object.assign(clock, { t: 0, film: 0, ms: 0, aim: { ...NO_AIM } })
+  Object.assign(clock, { t: 0, set: 0, film: 0, ms: 0, aim: { ...NO_AIM } })
   useReplay.setState({ wanted: flight, shown: null, problem: '', mode, playing: true, rate: 1, camera: 'chase' })
   prepare()
 }
@@ -83,7 +85,7 @@ export function seek(ms: number) {
   const { shown, mode, moved } = useReplay.getState()
   if (!shown) return
   if (mode === 'recap') { clock.film = Math.min(shown.film.length, Math.max(0, ms)); clock.t = filmAt(shown.film, clock.film).t }
-  else clock.t = Math.min(shown.track.duration, Math.max(0, ms))
+  else clock.t = clock.set = Math.min(shown.track.duration, Math.max(0, ms))
   useReplay.setState({ moved: moved + 1 })
 }
 
@@ -123,6 +125,9 @@ export function tick(dt: number) {
   clock.t = Math.min(track.duration, clock.t + dt * rate)
   const span = spanAt(track, clock.t)
   if (span?.kind === 'unknown' && span.to - span.from > SKIP_MS && clock.t - span.from > LINGER_MS * Math.min(rate, 1) && !legAt(track, clock.t)) clock.t = span.to
+  const wait = waitAt(track, clock.t)
+  // Someone who moved into a wait by hand sees it from there.
+  if (wait && clock.t - Math.max(wait.from, clock.set) > WAIT_SHOWN_MS && clock.t < wait.to - WAIT_SHOWN_MS) clock.t = wait.to - (wait.to >= track.duration ? 0 : WAIT_SHOWN_MS)
   if (clock.t >= track.duration) useReplay.setState({ playing: false })
 }
 

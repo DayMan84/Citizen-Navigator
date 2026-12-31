@@ -12,6 +12,7 @@ export const SURE: Record<Certainty, { colour: string; label: string }> = {
   tracking: { colour: '#6cdaff', label: 'ESTIMATED' },
   estimated: { colour: '#ffc370', label: 'ESTIMATED, LESS SURE' },
   quantum: { colour: '#bc9bff', label: 'ESTIMATED IN QUANTUM' },
+  pieced: { colour: '#e59a86', label: 'WORKED OUT AFTERWARDS' },
   unknown: { colour: '#96a6b2', label: 'POSITION UNKNOWN' },
 }
 
@@ -175,7 +176,7 @@ export function drawPicture(c: Ctx, w: number, h: number, p: Picture) {
   // How sure the position is stays on the picture, also in a film that someone else sees.
   const base = h - bar - 2.4 * u, left = 2.6 * u
   const sure = SURE[p.certainty]
-  const how = p.certainty === 'tracking' || p.certainty === 'estimated' || p.certainty === 'quantum' ? (p.drift > 0 ? `may be out by ${near(p.drift)}` : 'position worked out from the instruments')
+  const how = p.certainty === 'tracking' || p.certainty === 'estimated' || p.certainty === 'quantum' || p.certainty === 'pieced' ? (p.drift > 0 ? `may be out by ${near(p.drift)}` : 'position worked out from the instruments')
     : p.certainty === 'measured' ? 'position given by the game' : 'the last known place is shown'
   c.shadowColor = 'rgba(0,8,16,.95)'
   c.shadowBlur = 0.7 * u

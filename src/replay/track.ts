@@ -1,6 +1,7 @@
 import type { MapPlace } from '@/data/stanton'
 import { containerForPoint, directionToGlobal, globalToLocalKm } from '@/nav/frames'
-import { routeAt, routeOf, spotGlobal, type FlightEvent, type RoutePoint, type SavedFlight, type Sample, type Vec } from '@/nav/flight'
+import { pathOf } from './path'
+import { routeAt, spotGlobal, type FlightEvent, type RoutePoint, type SavedFlight, type Sample, type Vec } from '@/nav/flight'
 
 /**
  * A saved flight made ready to be played. Everything here is worked out from the flight for a moment `t`, in
@@ -8,7 +9,7 @@ import { routeAt, routeOf, spotGlobal, type FlightEvent, type RoutePoint, type S
  */
 
 /** How sure the app is of a position. `unknown` means the flight says nothing about that time. */
-export type Certainty = 'measured' | 'tracking' | 'estimated' | 'quantum' | 'unknown'
+export type Certainty = 'measured' | 'tracking' | 'estimated' | 'quantum' | 'pieced' | 'unknown'
 export type Span = { from: number; to: number; kind: Certainty }
 export type Mark = { t: number; type: FlightEvent['type'] | 'damage'; label: string; detail?: string }
 /** A stretch in which nothing was recorded, as when the game or the app was closed. Not the same as an unknown position: the instruments may still run then. */
@@ -25,6 +26,8 @@ export type Track = {
   marks: Mark[]
   legs: Leg[]
   pauses: Pause[]
+  /** Stretches in which the ship only stood there. */
+  waits: Pause[]
   speed: Series
   altitude: Series
 }
@@ -115,7 +118,7 @@ function spansOf(route: RoutePoint[], duration: number): Span[] {
   route.forEach((p, i) => {
     if (i && p.joined) {
       const sure = p.confidence ?? route[i - 1].confidence
-      put(end, p.t, sure === 'QUANTUM' ? 'quantum' : sure === 'ESTIMATED' ? 'estimated' : 'tracking')
+      put(end, p.t, sure === 'QUANTUM' ? 'quantum' : sure === 'PIECED' ? 'pieced' : sure === 'ESTIMATED' ? 'estimated' : 'tracking')
     } else put(end, p.t, 'unknown')
     end = p.t
   })
@@ -143,6 +146,27 @@ function pausesOf(f: SavedFlight, duration: number): Pause[] {
   return out.filter((p) => p.to > p.from).sort((a, b) => a.from - b.from)
 }
 
+/** Landed, on foot or hanging still, with nothing happening. */
+function waitsOf(f: SavedFlight, legs: Leg[], pauses: Pause[], duration: number): Pause[] {
+  const stops = [...legs.flatMap((l) => [l.from, l.to]), ...pauses.flatMap((p) => [p.from, p.to]), ...marksOf(f).map((m) => m.t), duration].sort((a, b) => a - b)
+  const out: Pause[] = []
+  let from: number | null = null
+  const end = (to: number) => {
+    if (from == null) return
+    for (const stop of stops) if (stop > from && stop <= to) { out.push({ from, to: stop }); from = stop }
+    if (to > from) out.push({ from, to })
+    from = null
+  }
+  for (const s of f.samples) {
+    if ((s.landed || (s.speed ?? 0) < 0.5) && !legs.some((l) => s.t >= l.from && s.t < l.to)) from ??= s.t
+    else end(s.t)
+  }
+  end(duration)
+  return out.filter((w) => w.to - w.from > WAIT_MS && !pauses.some((p) => p.from < w.to && p.to > w.from))
+}
+/** Standing still longer than this is a wait. */
+const WAIT_MS = 15_000
+
 function legsOf(f: SavedFlight, duration: number): Leg[] {
   const out: Leg[] = []
   let open: Leg | null = null
@@ -169,12 +193,14 @@ function seriesOf(f: SavedFlight, key: 'speed' | 'altitude', legs: Leg[]): Serie
 
 export function trackOf(flight: SavedFlight): Track {
   const duration = Math.max(1, flight.endedAt - flight.startedAt, flight.samples.at(-1)?.t ?? 0, flight.fixes.at(-1)?.t ?? 0)
-  const route = routeOf(flight)
+  const route = pathOf(flight)
   const legs = legsOf(flight, duration)
-  return { flight, route, duration, spans: spansOf(route, duration), marks: marksOf(flight), legs, pauses: pausesOf(flight, duration), speed: seriesOf(flight, 'speed', legs), altitude: seriesOf(flight, 'altitude', legs) }
+  const pauses = pausesOf(flight, duration)
+  return { flight, route, duration, spans: spansOf(route, duration), marks: marksOf(flight), legs, pauses, waits: waitsOf(flight, legs, pauses, duration), speed: seriesOf(flight, 'speed', legs), altitude: seriesOf(flight, 'altitude', legs) }
 }
 
 export const legAt = (track: Track, t: number) => track.legs.find((l) => t >= l.from && t < l.to) ?? null
+export const waitAt = (track: Track, t: number) => track.waits.find((w) => t >= w.from && t < w.to) ?? null
 export const pauseAt = (track: Track, t: number) => track.pauses.find((p) => t >= p.from && t < p.to) ?? null
 export const spanAt = (track: Track, t: number) => track.spans.find((s) => t >= s.from && t < s.to) ?? track.spans.at(-1) ?? null
 
@@ -300,9 +326,11 @@ export function poseAt(track: Track, time: number): Pose | null {
     // The ground is down near a world. Out in space the star's own axis takes over.
     const near = 1 - smooth(r / radius, 1.6, 4)
     up = unit(add([0, 0, 1 - near], unit(out), near))
-    groundKm = groundAt(track, t, body, r)
-    const radar = readingAt(flight, t, 'radar')
-    height = radar ?? (r < radius * 1.3 ? Math.max(0, (r - radius) * 1000) : null)
+    // Far out the radar measures the deck of a station and not the ground.
+    if (r < radius * 1.3) {
+      groundKm = groundAt(track, t, body, r)
+      height = readingAt(flight, t, 'radar') ?? Math.max(0, (r - radius) * 1000)
+    }
   }
   const heading = body ? readingAt(flight, t, 'heading') : null
   const leg = legAt(track, t)
@@ -311,6 +339,13 @@ export function poseAt(track: Track, time: number): Pose | null {
     const pitch = pitchAt(flight, t)
     forward = unit(add(add([0, 0, 0], compass(up, heading), Math.cos(pitch)), up, Math.sin(pitch)))
   } else forward = courseAt(track, t, body && height != null ? body : null, 400) ?? lastCourse(track, t)
+  // In space no way is up, so the roof only has to be square to the nose. Flying along the axis, it would be seen from above.
+  if (height == null) {
+    const flat = (v: Vec) => add(v, forward, -dot(v, forward))
+    const steep = smooth(Math.abs(dot(up, forward)), 0.85, 0.98)
+    const other = flat(Math.abs(forward[0]) < 0.7 ? [1, 0, 0] : [0, 1, 0])
+    up = unit(add(add([0, 0, 0], flat(up), 1 - steep), unit(other), steep))
+  }
   return { t, at, global, certainty, drift: here.drift, body, up, forward, bank: bankAt(flight, t), height, groundKm }
 }
 
