@@ -334,7 +334,7 @@ export const RANKS = [
   { name: 'Second Officer', from: 1000, most: 15 },
   { name: 'First Officer', from: 3000, most: 25 },
   { name: 'Senior First Officer', from: 7500, most: 45 },
-  { name: 'Captain', from: 15_000, most: 120 },
+  { name: 'Captain', from: 15_000, most: 80 },
 ] as const
 /** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500

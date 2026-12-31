@@ -113,7 +113,7 @@ test('the ship list in the README has the limits the app uses', () => {
   // John's own estimates: 5 to 6, about 15, 15 to 20, hardly over 20, and 30 to 50 with fewer in the Assault.
   const john = { MISC_Freelancer: [5, 6], RSI_Zeus_CL: [14, 16], ANVL_Asgard: [15, 20], RSI_Constellation_Mk5_Centaurus: [18, 21], DRAK_Ironclad: [30, 50], DRAK_Ironclad_Assault: [20, room('DRAK_Ironclad') - 1] }
   for (const [id, [least, top]] of Object.entries(john)) assert(room(id) >= least && room(id) <= top, `${id} ${room(id)}`)
-  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump')], [8, 120])
+  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump')], [8, 56])
 })
 test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
   const f = fly()

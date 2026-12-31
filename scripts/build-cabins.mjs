@@ -21,10 +21,10 @@ const M2_EACH = 4.25, WAY_M2 = 5, WAY_SHARE = 0.2
 const WORKING = 0.75
 
 /**
- * Real seats, which the service leaves out: troop and passenger bays from the ships' own descriptions, and the bar (56),
- * atrium (44) and dining room (20) of the 890 Jump, from John. Hot tubs, beds and crew stations are no seats for a flight.
+ * Real seats, which the service leaves out: troop and passenger bays from the ships' own descriptions, and the bar of the
+ * 890 Jump, from John. Only the largest room counts: the same people use the bar, the atrium and the dining room.
  */
-const SEATS = { AEGS_Vanguard_Hoplite: 8, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ORIG_890Jump: 120 }
+const SEATS = { AEGS_Vanguard_Hoplite: 8, ANVL_Valkyrie: 20, ARGO_MPUV_Transport: 8, DRAK_Cutlass_Steel: 18, ESPR_Prowler: 16, ORIG_890Jump: 56 }
 /**
  * Our estimates, where the hold says little: big ships with other uses for their floor, yachts and medical ships with
  * rooms outside the hold, and warships. John named the range for the Ironclads.
