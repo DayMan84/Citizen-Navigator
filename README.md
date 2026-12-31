@@ -312,7 +312,6 @@ The diamond at the right shows whether you are above or below the glide slope, a
 - **Fly it:** press **Fly** and go to game mode. The card leads you to the first gate, and then down to touchdown. Over the pad it changes to a view from above.
 - **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
 - **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
-- **Share one with everyone:** press **Share** on an approach. It is checked first, and then every player can fly it and vote on whether it works for their ship size.
 
 ![Setting up an approach with its heading, glide slope, length, hover height and speed](docs/images/approach-setup.jpg)
 
