@@ -33,6 +33,7 @@ export const useAboard = () => {
 export function status(t: Trip): { text: string; colour: string } {
   if (t.failure === 'expired' || t.failure === 'lost') return { text: 'Lost', colour: MOOD_COLOURS.Lost }
   if (t.stage === 'boarding') return { text: `Boarding ${clock(Math.max(0, t.offer.loadS - t.doneS))}`, colour: '#8aeaff' }
+  if (t.stage === 'unloading' && t.doorsShut) return { text: 'Doors opening', colour: '#8aeaff' }
   if (t.stage === 'unloading') return { text: `Leaving ${clock(Math.max(0, t.offer.unloadS - t.doneS))}`, colour: '#8aeaff' }
   const mood = moodOf(t)
   return { text: mood, colour: MOOD_COLOURS[mood] }
@@ -362,7 +363,7 @@ function Flight({ trip }: { trip: Trip }) {
     <section className="pax-flight">
       {other && <Transfer trip={trip} />}
       <h3>{offer.from.name} to {offer.to.name}</h3>
-      <p>{people(offer.passengers)} in your {trip.shipName}</p>
+      <p>{people(offer.passengers)}{offer.party && ', a party group,'} in your {trip.shipName}</p>
       <dl>
         <div><dt>{trip.stage === 'boarding' || trip.stage === 'unloading' ? 'Now' : 'Mood'}</dt><dd style={{ color: now.colour }}>{now.text}</dd></div>
         <div><dt>Score</dt><dd>{Math.ceil(trip.score)}</dd></div>
@@ -409,7 +410,7 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
                 <div>
                   <strong>{o.to.name}</strong>
                   <span>{o.match && <em>{WHY[o.match]}</em>}{PORT_NAMES[o.kind]} · {formatDistance(o.metres)}</span>
-                  <span>{people(o.passengers)} · boarding {clock(o.loadS)} · up to {mostPoints(o)} points</span>
+                  <span>{people(o.passengers)}{o.party && ', a party group'} · boarding {clock(o.loadS)} · up to {mostPoints(o)} points</span>
                   <span>Expected flight time {clock(o.etaS!)}, arriving about {oclock(Date.now() + (o.loadS + o.etaS!) * 1000)}</span>
                 </div>
                 <button type="button" className="ovl-chip" aria-label={`Accept the flight to ${o.to.name}`} onClick={() => accept(o)}>Accept</button>

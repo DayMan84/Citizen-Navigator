@@ -54,6 +54,8 @@ export function speak(cues: Cue[], id: string, leadMs?: number) {
     who = [...crew.keys()][Math.floor(Math.random() * crew.size)]
   }
   const files = [...crew.get(who)!.keys()]
+  // What was being said on the way no longer matters, and people wait for the doors.
+  if (cues.some((c) => c.moment === 'disembark')) hush()
   for (const cue of cues) {
     if (!pickLine(files, cue, used)) continue
     if (cue.urgent) hush()
@@ -61,6 +63,9 @@ export function speak(cues: Cue[], id: string, leadMs?: number) {
   }
   if (waiting.length) soon(leadMs)
 }
+
+/** Whether a line is still to come, and not being said yet. */
+export const isWaiting = (moment: Cue['moment']) => waiting.some((w) => w.cue.moment === moment && w.until >= Date.now())
 
 /** Stops talking at once. */
 export function hush() {

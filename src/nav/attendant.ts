@@ -24,6 +24,10 @@ export type Look = {
   system?: string
   /** Metres to the destination, or null while unknown. */
   toGo: number | null
+  /** Close to a place a quantum drive can be set to, where jumps end by themselves. Null while unknown. */
+  atMarker?: () => boolean | null
+  /** A party group, on a pilot who has flown a few flights in a row. */
+  party?: boolean
 }
 
 /** A jump that ends with more than this share of it left was cut short. */
@@ -35,8 +39,15 @@ const NEAR_M = 5e7
 const FIX_MS = 15_000
 /** A game that reports the end of a jump for less than this has not ended it. */
 const SETTLE_MS = 1000
-/** Touching down faster than this is a hard landing. A guess, in m/s. */
-export const HARD_MS = 8
+/** A jump has to last this long before it is announced, and to have this many seconds left. The line takes longer than a hop. */
+const HOP_MS = 2500
+const HOP_LEFT_S = 15
+/** Shorter jumps are not worth an interdiction, and the last distance they report says little. */
+const CUT_AFTER_MS = 5000
+/** Seconds a jump must have left for small talk, so it is over before the ship arrives. */
+const CHAT_LEFT_S = 40
+/** Touching down faster than this is a hard landing: the average speed just before, in m/s. A guess. 8 at the peak was too strict. */
+export const HARD_MS = 12
 const TOUCH_MS = 500
 /** The same announcement is not made twice within this time. */
 const AGAIN_MS = 120_000
@@ -52,7 +63,7 @@ export class Attendant {
   private said = new Map<Moment, number>()
   private spokeAt = 0
   private last?: Look
-  private jump: { total: number; left: number } | null = null
+  private jump: { at: number; total: number; left: number; told: boolean } | null = null
   private ended: { at: number; cut: boolean } | null = null
   private crossed: { at: number; speed?: number } | null = null
   private speeds: { at: number; speed: number }[] = []
@@ -73,7 +84,7 @@ export class Attendant {
   frame(t: Trip, now: Look, happened: Happening[]): Cue[] {
     const out: Cue[] = []
     const cue = (moment: Moment, forS: number, more: Pick<Cue, 'or' | 'urgent'> = {}) => {
-      out.push({ moment, tags: [t.shipName, now.system ?? ''], forS, ...more })
+      out.push({ moment, tags: [t.shipName, now.system ?? '', ...(now.party ? ['party'] : [])], forS, ...more })
       this.said.set(moment, now.at)
       this.spokeAt = now.at
     }
@@ -104,9 +115,12 @@ export class Attendant {
       if (h.kind === 'fault' && h.what === 'landing') cue('landing-no-sign', 30)
       if (h.kind === 'airOff') cue('air-off', 15, { urgent: true })
       if (h.kind === 'airOn') cue('air-on', 15)
-      if (h.kind === 'takeoff' && this.chatS == null) this.chatS = this.random() < CHAT_CHANCE ? (0.3 + 0.3 * this.random()) * (t.offer.etaS ?? 600) : Infinity
+      if (h.kind === 'takeoff' && this.chatS == null) this.chatS = now.party || this.random() < CHAT_CHANCE ? (0.3 + 0.3 * this.random()) * (t.offer.etaS ?? 600) : Infinity
       // The game's speed is already zero in the frame that says the ship is down.
-      if (h.kind === 'landed' && Math.max(0, ...this.speeds.filter((s) => now.at - s.at <= TOUCH_MS).map((s) => s.speed)) > HARD_MS) cue('hard-landing', 30)
+      if (h.kind === 'landed') {
+        const speeds = this.speeds.filter((s) => now.at - s.at <= TOUCH_MS).map((s) => s.speed)
+        if (speeds.length && speeds.reduce((a, b) => a + b) / speeds.length > HARD_MS) cue('hard-landing', 30)
+      }
     }
     if (t.stage === 'unloading' && !this.said.has('disembark')) cue('disembark', 60)
     if (happened.some((h) => h.kind === 'arrived' && h.change > 0)) cue('early', 60)
@@ -127,10 +141,12 @@ export class Attendant {
 
     if (now.travelling) {
       this.ended = null
-      if (!this.jump) {
-        this.jump = { total: 0, left: 0 }
-        if (recently('interdiction')) cue('quantum-again', 15, { or: 'quantum' })
-        else if (!recently('quantum')) cue('quantum', 15)
+      this.jump ??= { at: now.at, total: 0, left: 0, told: false }
+      if (!this.jump.told && now.at - this.jump.at >= HOP_MS) {
+        this.jump.told = true
+        if ((now.eta ?? Infinity) < HOP_LEFT_S) { /* Over before the line is. */ }
+        else if (recently('interdiction')) cue('quantum-again', 5, { or: 'quantum' })
+        else if (!recently('quantum')) cue('quantum', 5)
       }
       if (now.left != null && now.left >= 0) {
         // A new leg has further to go than the end of the one before.
@@ -141,9 +157,13 @@ export class Attendant {
         if (before > half && now.left <= half && (now.eta ?? Infinity) > 20 && !this.said.has('halfway-upset') && !['Happy', 'Uncomfortable'].includes(moodOf(t))) cue('halfway-upset', 10)
       }
     } else if (this.jump) {
-      this.ended ??= { at: now.at, cut: this.jump.left > Math.max(CUT_M, this.jump.total * CUT_SHARE) }
+      this.ended ??= { at: now.at, cut: now.at - this.jump.at >= CUT_AFTER_MS && this.jump.left > Math.max(CUT_M, this.jump.total * CUT_SHARE) }
       const since = now.at - this.ended.at
+      // Near a marker the jump has simply arrived, whatever distance the game gave last.
+      const marker = this.ended.cut && since >= SETTLE_MS ? now.atMarker?.() ?? null : null
+      if (marker) this.ended.cut = false
       if (since >= SETTLE_MS && this.ended.cut) {
+        if (marker == null && since < CUT_AFTER_MS) return out
         cue('interdiction', 10, { urgent: true })
         this.jump = this.ended = null
       } else if (since >= SETTLE_MS && (now.toGo != null || since > FIX_MS)) {
@@ -152,7 +172,7 @@ export class Attendant {
       }
     }
 
-    if (this.chatS != null && (t.flownS ?? 0) >= this.chatS && !out.length && now.at - this.spokeAt > QUIET_MS && !t.airOff && !recently('interdiction') && !this.said.has('approach') && !(now.toGo != null && now.toGo < NEAR_M)) {
+    if (this.chatS != null && (t.flownS ?? 0) >= this.chatS && !out.length && now.at - this.spokeAt > QUIET_MS && !t.airOff && !(now.travelling && (now.eta ?? Infinity) < CHAT_LEFT_S) && !this.ended && !recently('interdiction') && !this.said.has('approach') && !(now.toGo != null && now.toGo < NEAR_M)) {
       this.chatS = Infinity
       cue('chat', 5)
     }

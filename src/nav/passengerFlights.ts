@@ -137,6 +137,11 @@ const PULL: Record<PortKind, number> = { city: 12, station: 6, stop: 2, outpost:
 /** From an outpost people go to town, and rarely on to another outpost. */
 const PULL_FROM_OUTPOST: Record<PortKind, number> = { city: 12, station: 8, stop: 2, outpost: 0.1 }
 const FAR_M = 10e9
+/** How many flights carry a party group, and how many people make one. */
+const PARTY_CHANCE = 0.25
+const PARTY_LEAST = 4
+/** Getting off takes at least as long as the attendant's goodbye. */
+const UNLOAD_LEAST_S = 30
 const OUTPOST_MOST = 6
 
 export type Route = { id: string; from: Port; to: Port; /** Share of the seats asked for. */ share: number }
@@ -207,7 +212,7 @@ export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: 
   const loadS = 15 + 2 * passengers
   return {
     id: r.id, from: stopOf(r.from, system), to: stopOf(r.to, system), passengers, metres,
-    loadS, unloadS: Math.round(loadS * 0.6), etaS: expectedS(r, drive, at),
+    loadS, unloadS: Math.max(UNLOAD_LEAST_S, Math.round(loadS * 0.6)), party: passengers >= PARTY_LEAST && dice(`${r.id}|party`)() < PARTY_CHANCE, etaS: expectedS(r, drive, at),
     // Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred.
     points: Math.round((12 + 5 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
   }

@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 import type { Frame } from '../../electron/services/telemetry'
-import { distanceMeters, getBody } from '@/data/stanton'
+import { distanceMeters, getBody, getQtMarkers } from '@/data/stanton'
 import { Attendant } from '@/nav/attendant'
-import { hush, speak } from '@/nav/attendantVoice'
+import { hush, isWaiting, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { currentSystem } from '@/nav/telemetry'
 import { etaIn, isAt, isBeside, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { RANKS, afterFailure, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
@@ -68,6 +68,8 @@ export const usePassengers = create<State>(() => ({ ...load(), here: null, warni
 const { getState: get, setState: set } = usePassengers
 
 const attendant = new Attendant()
+/** Quantum travel ends within this distance of the surface or station it goes to. */
+const MARKER_M = 1e7
 /** Switching the voice off also ends the line being said. */
 useOverlayStore.subscribe((s) => { if (!s.passengerVoice || !s.passengers) hush() })
 
@@ -286,12 +288,14 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     lookAtSeat(f, where)
   }
   if (live) {
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination }))
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark') }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {
       at: f.at, piloting: flying && key === t.ship, sign: get().sign, travelling: f.qt?.state === 4, left: f.qt?.remaining, eta: f.qt?.eta,
       speed: f.flight?.speed, system: currentSystem(f), toGo: place && where.pos ? distanceMeters(where.pos, currentGlobalPosition(place, f.at)) : null,
+      atMarker: () => where.pos && getQtMarkers().some((p) => distanceMeters(where.pos!, currentGlobalPosition(p, f.at)) < MARKER_M + (p.radiusKm ?? 0) * 1000),
+      party: t.offer.party && chainOf(get().results, t.startedAt) >= PARTY_FROM,
     }, happened)
     if (happened.some((h) => h.kind === 'lost' || h.kind === 'expired' || h.kind === 'complaints')) hush()
     if (useOverlayStore.getState().passengerVoice) speak(lines, t.offer.id, !useOverlayStore.getState().passengerSound ? undefined : happened.some((h) => h.kind === 'boarded') ? 4600 : lines.some((c) => c.moment.startsWith('seatbelt')) ? 3000 : undefined)
@@ -305,7 +309,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   last = f
 }
 /** What of a flight can be seen, so nothing is drawn again without a reason. */
-const shown = (t: Trip) => [t.stage, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure].join()
+const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure].join()
 
 /** Boards change every half hour. */
 export const nextBoardMs = (now: number) => SLOT_MS - (now % SLOT_MS)

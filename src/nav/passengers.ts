@@ -54,6 +54,8 @@ export type Offer = {
   id: string; from: Stop; to: Stop; passengers: number
   /** Seconds to get everyone on, and off again. */
   loadS: number; unloadS: number
+  /** They travel together and are in the mood for it. */
+  party?: boolean
   /** Rank points for a score of 100. Arriving early can pay more. */
   points: number
   metres: number
@@ -78,6 +80,8 @@ export type Trip = {
   signFaults: number; turns: number; airlessS: number
   /** How many of `signFaults` were landings. Flights saved by an older version do not have it. */
   signLandings?: number
+  /** At the destination, with the doors still shut. */
+  doorsShut?: boolean
   /** Seconds since the last take-off or landing. */
   sinceMoveS: number
   gS: number; calmS: number; gCounted: boolean
@@ -129,9 +133,11 @@ export type Moment = {
   /** The player is a person in the world, not in a menu. */
   present: boolean
   atOrigin: boolean; atDestination: boolean
+  /** Nobody gets off until the attendant has opened the doors. */
+  doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
@@ -272,7 +278,8 @@ export function step(t: Trip, m: Moment): Happening[] {
       out.push({ kind: 'arrived', change: t.earlyBonus || -(t.lateCost ?? 0) })
     }
   } else if (t.stage === 'unloading' && t.parked) {
-    t.doneS += m.dt
+    t.doorsShut = m.doorsShut
+    if (!m.doorsShut) t.doneS += m.dt
     if (t.doneS >= t.offer.unloadS) out.push({ kind: 'over' })
   }
   return out
@@ -347,6 +354,21 @@ export function ratingOf(results: Result[]) {
   const last = results.slice(-RATED)
   return last.length ? last.reduce((sum, r) => sum + (r.failure ? 0 : Math.min(100, r.score)), 0) / last.length : null
 }
+
+/** Flights delivered in a row right before this moment, without a long break. */
+export function chainOf(results: Pick<Result, 'at' | 'failure'>[], startedAt: number) {
+  let n = 0, next = startedAt
+  for (const r of [...results].reverse()) {
+    // The gap up to the flight before includes that flight.
+    if (r.failure || next - r.at > (n ? CHAIN_FLIGHT_MS : CHAIN_BREAK_MS)) break
+    next = r.at
+    n++
+  }
+  return n
+}
+const CHAIN_BREAK_MS = 30 * 60_000, CHAIN_FLIGHT_MS = 90 * 60_000
+/** A party group is this deep into the beer from the third flight in a row. */
+export const PARTY_FROM = 2
 
 export type Letter = { failure: Failure; at: number; to: string; passengers: number; before: number; after: number; complaints: string[] }
 export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCost, flownS, offer, transfers }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'> & Partial<Pick<Trip, 'lateCost' | 'flownS' | 'offer' | 'transfers'>>) {

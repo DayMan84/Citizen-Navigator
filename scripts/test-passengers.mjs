@@ -504,7 +504,7 @@ function cabin({ random = () => 0.99, shipName = 'Drake Cutlass Black' } = {}) {
       at += 100
       const now = { sign: false, piloting: true, landed: false, speed: 100, ...moment, ...look }
       const h = m.step(t, { dt: 0.1, g: 1, air: true, present: true, atOrigin: false, atDestination: false, ...now })
-      said.push(...a.frame(t, { at, travelling: false, system: 'stanton', toGo: 1e10, ...now, ...(typeof look.left === 'function' && { left: look.left(i / (seconds * 10)) }) }, h))
+      said.push(...a.frame(t, { at, travelling: false, system: 'stanton', toGo: 1e10, atMarker: () => false, ...now, ...(typeof look.left === 'function' && { left: look.left(i / (seconds * 10)) }) }, h))
       if (h.some((x) => x.kind === 'over')) said.push(...a.over(t, !!t.failure))
     }
     return said.slice(from).map((c) => c.moment)
@@ -552,7 +552,7 @@ test('a jump point is announced at the exit, when the speed reading comes loose'
   assert(c.said.at(-1).tags.includes('pyro'))
 })
 test('only a fast touchdown is a hard landing', () => {
-  for (const [speed, line] of [[3, []], [12, ['hard-landing']]]) {
+  for (const [speed, line] of [[3, []], [10, []], [15, ['hard-landing']]]) {
     const c = cabin()
     c.board(); c.go(5); c.go(2, { speed, sign: true })
     assert.deepEqual(c.go(1, { ...c.down, sign: true }), line)
@@ -619,4 +619,44 @@ test('a rare line replaces the usual one 1 time in 20', () => {
     used.push(file)
   }
   assert.equal(rare, 100)
+})
+test('a hop too short for the line is not announced, and no jump that ends at a marker is an interdiction', () => {
+  const c = cabin()
+  c.board(); c.go(5)
+  assert.deepEqual(c.go(60, { ...jump(1e10, 3e9), eta: 40 }), ['quantum'])
+  // The distance left was for the whole route, but the ship is at its marker.
+  assert.deepEqual(c.go(130, { atMarker: () => true }), [])
+  assert.deepEqual(c.go(1.8, { ...jump(1e9, 4e8), eta: 1 }), [])
+  assert.deepEqual(c.go(10, { toGo: 1e6 }), ['approach'])
+  c.go(130, { toGo: 1e10 })
+  assert.deepEqual(c.go(8, { ...jump(1e9, 1e5), eta: 5 }), [])
+})
+test('a party group gets its own small talk from the third flight in a row', () => {
+  const at = (min, failure) => ({ at: T + min * 60_000, failure })
+  assert.equal(m.chainOf([at(0), at(20), at(45)], T + 50 * 60_000), 3)
+  assert.equal(m.chainOf([at(0), at(20, 'cancelled'), at(45)], T + 50 * 60_000), 1)
+  assert.equal(m.chainOf([at(0), at(20)], T + 60 * 60_000), 0)
+  assert.equal(m.chainOf([at(0), at(120)], T + 125 * 60_000), 1)
+  const c = cabin()
+  c.board()
+  assert.deepEqual(c.go(400, { sign: true, party: true }), ['chat'])
+  const files = ['chat-1.mp3', 'chat.party.mp3']
+  assert.equal(m.pickLine(files, c.said.at(-1), []), 'chat.party.mp3')
+  assert.equal(m.pickLine(files, { moment: 'chat', tags: ['Drake Cutlass Black', 'stanton'] }, ['chat-1.mp3']), 'chat-1.mp3')
+  // Not in the last seconds of a jump.
+  const d = cabin()
+  d.board(); d.go(170, { sign: true, party: true })
+  assert.deepEqual(d.go(30, { ...jump(1e10, 1e5), eta: 30, sign: true, party: true }), ['quantum'])
+})
+test('nobody gets off before the doors are open, and only then does the time run', () => {
+  const f = fly()
+  f.board(); f.go(60, { sign: true })
+  const end = { landed: true, speed: 0, sign: true, atDestination: true }
+  f.go(20, { ...end, doorsShut: true })
+  assert.deepEqual([f.t.stage, f.t.doneS, f.t.doorsShut], ['unloading', 0, true])
+  f.go(20, end)
+  assert.equal(f.t.stage, 'unloading')
+  assert(!f.kinds().includes('over'))
+  f.go(2, end)
+  assert.equal(f.kinds().at(-1), 'over')
 })
