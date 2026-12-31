@@ -12,7 +12,7 @@ Each folder is one attendant. A flight has one attendant from start to end, pick
 | `seatbelt-again` | The sign goes on in flight |
 | `takeoff-no-sign` | Take-off without the sign |
 | `landing-no-sign` | Landing without the sign |
-| `hard-turn` | Over 4 g for more than 5 seconds without the sign |
+| `hard-turn` | Over about 7 g for 2.5 seconds, or a hard drop from NAV to SCM, without the sign |
 | `quantum` | Quantum travel starts, unless it is a short hop |
 | `quantum-again` | It starts within two minutes of an interdiction. Without it, `quantum` plays |
 | `halfway-upset` | Halfway through a jump, with passengers who are agitated or worse |

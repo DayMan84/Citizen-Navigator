@@ -6,8 +6,16 @@ import type { Frame } from '../../electron/services/telemetry'
  */
 
 export const SIGN_COST = 10
-export const HIGH_G = 4
-export const HIGH_G_S = 5
+/** For most ships. The game's reading has no direction: up, down and braking all count as the same positive number. */
+export const HIGH_G = 7
+export const HIGH_G_S = 2.5
+/** Ours to choose, by how many people fit: nobody expects a fighter to fly like a liner. */
+export const gLimitFor = (room: number) => (room <= 4 ? 8 : room >= 40 ? 6 : HIGH_G)
+/** Leaving NAV mode brakes a fast ship by itself. Ours to choose: how long after the switch, and what is felt as hard. */
+const DROP_S = 6
+const DROP_G = 3
+const DROP_MS = 30
+const NAV = 1
 export const HIGH_G_COST = 5
 /** Without life support for this long, nobody on board is left alive. */
 export const AIR_LEFT_S = 300
@@ -106,13 +114,17 @@ export type Trip = {
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
+  /** The master mode last seen, and while the ship may brake from leaving NAV, the seconds since and the speed before. */
+  master?: number; navSpeed?: number; drop?: { s: number; speed: number } | null
   startedAt: number
 }
 
 export type Happening =
   | { kind: 'boarded' | 'takeoff' | 'landed' | 'airOff' | 'airOn' | 'expired' | 'complaints' | 'lost' }
+  /** The ship braked hard on leaving NAV mode, without the sign. It costs nothing by itself. */
+  | { kind: 'drop' }
   | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
-  | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number }
+  | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number; /** The limit that was passed. */ g?: number }
   /** The flight is over: delivered, or failed and due a letter. */
   | { kind: 'over'; failure?: Failure }
 
@@ -129,6 +141,10 @@ export type Moment = {
   /** At the controls of the ship the passengers are in. */
   piloting: boolean
   landed?: boolean; speed?: number; g?: number; air?: boolean
+  /** 1 is NAV. Ready is false while the ship is still changing over. */
+  master?: number; modeReady?: boolean
+  /** What this ship's passengers put up with, for the usual limit. */
+  limitG?: number
   died?: boolean; revived?: boolean
   /** The player is a person in the world, not in a menu. */
   present: boolean
@@ -137,12 +153,12 @@ export type Moment = {
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
     ...extra, dt: dt > 0 && dt <= GAP_S ? dt : 0, piloting, present: f.actor, died: f.died, revived: f.revived,
-    ...(piloting ? { landed: f.flight?.landed, speed: f.flight?.speed, g: f.flight?.g, air: f.lifeSupport } : {}),
+    ...(piloting ? { landed: f.flight?.landed, speed: f.flight?.speed, g: f.flight?.g, air: f.lifeSupport, master: f.master, modeReady: f.modeReady } : {}),
   }
 }
 /** Everyone moves to another ship, which stands beside the first. Before take-off the new ship brings its own flight time. */
@@ -152,7 +168,7 @@ export function transfer(t: Trip, ship: string, shipName: string, etaS?: number)
   t.board = t.spot ?? { port: t.offer.from }
   // Like being late, it never fails a flight by itself.
   t.score -= Math.min(TRANSFER_COST, Math.max(0, t.score - FAIL_BELOW))
-  Object.assign(t, { ship, shipName, stage: 'boarding', doneS: 0, parked: true, astray: false, left: false, lastSpeed: undefined, spot: t.board, transfers: (t.transfers ?? 0) + 1, upsetS: UPSET_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0 } satisfies Partial<Trip>)
+  Object.assign(t, { ship, shipName, stage: 'boarding', doneS: 0, parked: true, astray: false, left: false, lastSpeed: undefined, spot: t.board, master: undefined, drop: null, transfers: (t.transfers ?? 0) + 1, upsetS: UPSET_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0 } satisfies Partial<Trip>)
 }
 export const shipKey = (f: Pick<Frame, 'ship' | 'shipClass'>) => f.shipClass || f.ship || ''
 
@@ -199,7 +215,7 @@ export function step(t: Trip, m: Moment): Happening[] {
       t.signFaults++
       if (what === 'landing' && t.signLandings != null) t.signLandings++
     }
-    out.push({ kind: 'fault', what, cost })
+    out.push({ kind: 'fault', what, cost, ...(what === 'turn' && { g: m.limitG ?? HIGH_G }) })
   }
   const aboard = t.stage === 'ready' || t.stage === 'flying'
   if (aboard && wasParked !== t.parked) {
@@ -223,17 +239,33 @@ export function step(t: Trip, m: Moment): Happening[] {
   }
 
   if (t.stage === 'flying' && !t.parked) {
-    if (m.piloting && Math.abs(m.g ?? 0) > HIGH_G) {
+    if (m.piloting && Math.abs(m.g ?? 0) > (m.limitG ?? HIGH_G)) {
       t.calmS = 0
       // The sign goes on for a turn, not after it: only the seconds without it count.
       t.gS = m.sign ? 0 : t.gS + m.dt
-      if (t.gS > HIGH_G_S && !t.gCounted && !t.failure) {
+      if (t.gS >= HIGH_G_S && !t.gCounted && !t.failure) {
         t.gCounted = true
         fault('turn', HIGH_G_COST)
       }
     } else if ((t.calmS += m.dt) >= CALM_S) {
       t.gS = 0
       t.gCounted = false
+    }
+  }
+
+  if (m.piloting && m.master != null) {
+    if (t.master === NAV && m.master !== NAV) t.drop = { s: 0, speed: t.navSpeed ?? m.speed ?? 0 }
+    else if (m.master === NAV) t.drop = null
+    t.master = m.master
+    t.navSpeed = m.speed
+  }
+  if (t.drop) {
+    // The clock starts once the ship has changed over.
+    if (m.modeReady !== false) t.drop.s += m.dt
+    if (t.stage !== 'flying' || t.parked || t.failure || t.drop.s > DROP_S) t.drop = null
+    else if (m.piloting && !m.sign && Math.abs(m.g ?? 0) > DROP_G && t.drop.speed - (m.speed ?? Infinity) > DROP_MS) {
+      t.drop = null
+      out.push({ kind: 'drop' })
     }
   }
 

@@ -448,12 +448,14 @@ Every flight starts with a score of 100:
 | --- | --- |
 | Taking off without the seatbelt sign | 10 |
 | Landing without the seatbelt sign | 10 |
-| More than 4 g for over 5 seconds without the sign | 5 each time |
+| Over 7 g for 2.5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
 | Moving everyone to another ship | 5 |
 | Arriving late | 1 for each percent past the on-time window, up to 20 |
 
-Every flight has an expected flight time, which fits the distance and your ship. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
+The limit is 8 g in ships with room for up to 4 passengers, and 6 g in ships with room for 40 or more. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
+
+Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
 
 The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
 

@@ -2,7 +2,7 @@ import type { Frame } from '../../electron/services/telemetry'
 import { findShip } from '@/data/ships'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
-import { RANKS, type Offer, type Spot, type Stop } from './passengers'
+import { RANKS, gLimitFor, type Offer, type Spot, type Stop } from './passengers'
 import { firstObstruction } from './qtRoute'
 import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
@@ -33,6 +33,12 @@ export const roomIn = (c: Cabin | undefined) => (c ? (c.seats ?? 0) + c.crew - 1
 
 /** Room in a ship, by its code or its name. */
 export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
+
+/** The g its passengers put up with. Nothing for a ship nobody has listed. */
+export function limitOf(cabins: Cabin[] | null, ship: { key: string; name: string }) {
+  const c = cabins && (findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
+  return c ? gLimitFor(roomIn(c)) : undefined
+}
 
 export type PortKind = 'city' | 'station' | 'stop' | 'outpost'
 export const PORT_NAMES: Record<PortKind, string> = { city: 'Landing zone', station: 'Station', stop: 'Rest stop', outpost: 'Outpost' }
@@ -182,6 +188,9 @@ const LEAVE_S: Record<PortKind, number> = { city: 180, station: 60, stop: 60, ou
 const LAND_S: Record<PortKind, number> = { city: 240, station: 120, stop: 120, outpost: 180 }
 /** What a typical ship averages by hand, in metres a second. */
 const TYPICAL_CRUISE = 660
+/** John's: a minute to speed up and slow down without throwing anyone about, or two on a long flight. Where long begins is ours. */
+const LONG_S = 600
+export const gentleS = (s: number) => (s < LONG_S ? 60 : 120)
 /** How long a flight should take from take-off to landing, to the next ten seconds. */
 export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
   const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
@@ -192,7 +201,8 @@ export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: numbe
   if (body) jump += jumpS(2 * (body.radiusKm ?? 0) * 1000, drive)
   if (drive.fullM) jump += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
   const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
-  return Math.ceil((ends + Math.min(jump, byHand)) / 10) * 10
+  const plain = ends + Math.min(jump, byHand)
+  return Math.ceil((plain + gentleS(plain)) / 10) * 10
 }
 
 /** The flight time of a flight already taken, in another ship. */

@@ -51,6 +51,7 @@ export const HARD_MS = 12
 const TOUCH_MS = 500
 /** The same announcement is not made twice within this time. */
 const AGAIN_MS = 120_000
+const JUST_MS = 15_000
 /** Small talk only comes when nothing was said for this long. */
 const QUIET_MS = 30_000
 const CHAT_CHANCE = 0.6
@@ -111,6 +112,8 @@ export class Attendant {
 
     for (const h of happened) {
       if (h.kind === 'fault' && h.what === 'turn' && !recently('hard-turn')) cue('hard-turn', 10)
+      // Each drop out of NAV is remarked on, unless the line has only just been said.
+      if (h.kind === 'drop' && now.at - (this.said.get('hard-turn') ?? -Infinity) > JUST_MS) cue('hard-turn', 10)
       if (h.kind === 'fault' && h.what === 'takeoff') cue('takeoff-no-sign', 20)
       if (h.kind === 'fault' && h.what === 'landing') cue('landing-no-sign', 30)
       if (h.kind === 'airOff') cue('air-off', 15, { urgent: true })

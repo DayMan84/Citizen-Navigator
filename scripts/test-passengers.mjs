@@ -16,7 +16,7 @@ const { outputFiles } = await build({
 const saved = new Map()
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
 let system = 'stanton'
-globalThis.fetch = async () => ({ ok: true, json: async () => read(`systems/${system}.json`) })
+globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).includes('cabins') ? 'cabins.json' : `systems/${system}.json`) })
 const titles = []
 globalThis.window = { localStorage, scNav: { showTitle: (t) => titles.push(t) } }
 const mod = { exports: {} }
@@ -78,17 +78,22 @@ test('leaving before everyone is aboard takes nobody anywhere', () => {
   f.go(10, { landed: true, speed: 0, atOrigin: true }); f.go(60, {}); f.land(true)
   assert.deepEqual([f.t.stage, f.t.score, f.all.length], ['boarding', 100, 0])
 })
-test('only more than five seconds over 4 g without the sign counts, once a turn', () => {
+test('only two and a half seconds over the limit of the ship without the sign count, once a turn', () => {
   const f = fly()
   f.board(); f.go(30, { sign: true })
-  f.go(4.8, { g: 5 }); f.go(3, {})
+  f.go(2.3, { g: 7.5 }); f.go(3, {})
   assert.equal(f.t.score, 100)
-  f.go(20, { g: -4.5 })
+  f.go(20, { g: 7.5 })
   assert.equal(f.t.score, 95)
-  f.go(3, {}); f.go(6, { g: 6 })
+  f.go(3, {}); f.go(3, { g: 9 })
   assert.equal(f.t.score, 90)
-  f.go(3, {}); f.go(30, { g: 6, sign: true }); f.go(30, { g: 4 })
+  f.go(3, {}); f.go(30, { g: 9, sign: true }); f.go(30, { g: 6.9 })
   assert.equal(f.t.score, 90)
+  f.go(3, {}); f.go(30, { g: 7.5, limitG: 8 })
+  assert.equal(f.t.score, 90)
+  assert.deepEqual(f.go(3, { g: 6.5, limitG: 6 }), [{ kind: 'fault', what: 'turn', cost: 5, g: 6 }])
+  const limit = (name) => m.limitOf(cabins, { key: '', name })
+  assert.deepEqual(['Drake Cutter', 'Origin 600i', 'Drake Cutlass Black', '890 Jump', 'C2 Hercules Starlifter', 'No such ship'].map(limit), [8, 7, 7, 6, 6, undefined])
 })
 test('every score has a mood, in John’s bands', () => {
   const mood = (score, extra) => m.moodOf({ score, airOffS: 0, ...extra })
@@ -128,10 +133,10 @@ test('a ship that never reported life support, or is powered down on the ground,
 test('a score under 10 fails the flight at once, and corporate writes after the landing', () => {
   const f = fly()
   f.board(); f.go(30, {})
-  for (let i = 0; i < 16; i++) { f.go(6, { g: 6 }); f.go(3, {}) }
+  for (let i = 0; i < 16; i++) { f.go(6, { g: 8 }); f.go(3, {}) }
   assert.equal(f.t.failure, undefined)
   assert.equal(f.t.score, 10)
-  f.go(6, { g: 6 })
+  f.go(6, { g: 8 })
   assert.equal(f.t.failure, 'complaints')
   assert(!f.kinds().includes('over'))
   f.go(1, { landed: true, speed: 0 })
@@ -343,6 +348,7 @@ test('the expected time fits the distance and the ship', () => {
   for (const o of slow) assert(o.etaS % 10 === 0 && o.etaS >= 120 && o.etaS < 3600, `${o.to.name} ${o.etaS}`)
   const far = [...slow].sort((a, b) => b.metres - a.metres)[0]
   assert.notEqual(far.etaS, quick.find((o) => o.id === far.id).etaS)
+  assert.deepEqual([300, 599, 600, 1500].map(m.gentleS), [60, 60, 120, 120])
   if (process.env.SHOW) for (const ship of ['Avenger Titan', 'Cutlass Black', 'C2 Hercules Starlifter', '890 Jump']) console.log(ship, all(ship).map((o) => `${o.from.name}>${o.to.name} ${(o.metres / 1e9).toFixed(1)}Gm ${(o.etaS / 60).toFixed(1)}m`).join(' | '))
 })
 test('a whole flight, from the board to the rank points, and a crash after it', () => {
@@ -587,13 +593,33 @@ test('every recording has a moment, and one for a ship or system only plays ther
   assert.equal(pick('chat', [], chats.filter((f) => f !== 'chat-5.mp3')), 'chat-5.mp3')
   assert.equal(pick('chat', [], chats), chats[0])
 })
+test('a hard drop from NAV to SCM without the sign gets the line at once, and costs nothing by itself', () => {
+  const NAV = { master: 1, modeReady: true }, SCM = { master: 2, modeReady: true }, turning = { master: 2, modeReady: false }
+  const c = cabin()
+  c.board(); c.go(60, { sign: true }, NAV); c.go(60, { speed: 568 }, NAV)
+  const score = c.t.score
+  assert.deepEqual(c.go(1, { speed: 568 }, turning), [])
+  assert.deepEqual(c.go(0.2, { speed: 450 }, { ...SCM, g: 23.5 }), ['hard-turn'])
+  assert.deepEqual(c.go(10, { speed: 344 }, { ...SCM, g: 5 }), [])
+  assert.equal(c.t.score, score)
+  // With the sign on, while slow, or long after the switch, it is no surprise.
+  c.go(60, { speed: 568 }, NAV)
+  assert.deepEqual(c.go(8, { speed: 300, sign: true }, { ...SCM, g: 12 }).filter((x) => x === 'hard-turn'), [])
+  c.go(60, { speed: 20 }, NAV)
+  assert.deepEqual(c.go(8, { speed: 5 }, { ...SCM, g: 4 }), [])
+  c.go(60, { speed: 568 }, NAV); c.go(8, { speed: 568 }, SCM)
+  assert.deepEqual(c.go(2, { speed: 300 }, { ...SCM, g: 6 }), [])
+  // Each drop counts, even a minute after the last.
+  c.go(40, { speed: 568 }, NAV)
+  assert.deepEqual(c.go(1, { speed: 300 }, { ...SCM, g: 6 }), ['hard-turn'])
+})
 test('the attendant notices what the pilot forgets, and when the cabin has no air', () => {
   const c = cabin()
   assert.deepEqual(c.board(), ['welcome', 'boarded'])
   assert.deepEqual(c.go(12), ['takeoff-no-sign'])
   assert.deepEqual(c.go(3, { sign: true }), ['seatbelt-again'])
   assert.deepEqual(c.go(3), ['seatbelt-off'])
-  assert.deepEqual(c.go(7, {}, { g: 6 }), ['hard-turn'])
+  assert.deepEqual(c.go(7, {}, { g: 8 }), ['hard-turn'])
   assert.deepEqual(c.go(8, {}, { air: false }), ['air-off'])
   assert.deepEqual(c.go(2), ['air-on'])
   c.go(20, { speed: 2 })

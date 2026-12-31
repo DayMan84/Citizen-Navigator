@@ -23,7 +23,7 @@
 - **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
 - **Passenger mood and arrival time:** a face beside the icons on the flight card shows how your passengers feel. Every flight has an expected flight time: arrive early for extra points, or lose some when you are late.
 - **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
-- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard landings and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
+- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard turns, a sudden drop from NAV to SCM, hard landings and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
 - **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
