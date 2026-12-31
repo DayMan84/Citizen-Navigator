@@ -2,7 +2,7 @@ import type { Frame } from '../../electron/services/telemetry'
 import { findShip } from '@/data/ships'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
-import { RANKS, type Offer, type Spot, type Stop } from './passengers'
+import { RANKS, gLimitFor, type Offer, type Spot, type Stop } from './passengers'
 import { firstObstruction } from './qtRoute'
 import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
@@ -10,7 +10,7 @@ import { currentSystem, resolve } from './telemetry'
 /** Virtual passenger flights, worked out from the map alone. The same place offers everyone the same routes for half an hour. */
 
 /** Room on board (scripts/build-cabins.mjs). */
-export type Cabin = { id: string; name: string; crew: number; seats?: number; scu?: number }
+export type Cabin = { id: string; name: string; /** From 1 for a runabout to 6 for a capital ship. */ size?: number; /** Seats for passengers. */ room: number; from?: 'seats' | 'estimate'; /** A luxury, touring or exploration ship, which can fly tours. */ touring?: boolean }
 let loading: Promise<Cabin[]> | null = null
 export function loadCabins() {
   loading ??= fetch('/data/cabins.json')
@@ -25,14 +25,18 @@ export function loadCabins() {
     })
   return loading
 }
-/** How much cargo space one passenger and their bags take. Ours to choose. */
-const SCU_EACH = 4
 /** A ship nobody has listed yet can still take a couple of people. */
 const UNKNOWN_ROOM = 2
-export const roomIn = (c: Cabin | undefined) => (c ? (c.seats ?? 0) + c.crew - 1 + Math.ceil((c.scu ?? 0) / SCU_EACH) : UNKNOWN_ROOM)
+export const roomIn = (c: Cabin | undefined) => c?.room ?? UNKNOWN_ROOM
 
 /** Room in a ship, by its code or its name. */
 export const roomOf = (cabins: Cabin[], ship: { key: string; name: string }) => roomIn(findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
+
+/** The g its passengers put up with. Nothing for a ship nobody has listed. */
+export function limitOf(cabins: Cabin[] | null, ship: { key: string; name: string }) {
+  const c = cabins && (findShip(cabins, ship.key) ?? findShip(cabins, ship.name))
+  return c ? gLimitFor(c.size) : undefined
+}
 
 export type PortKind = 'city' | 'station' | 'stop' | 'outpost'
 export const PORT_NAMES: Record<PortKind, string> = { city: 'Landing zone', station: 'Station', stop: 'Rest stop', outpost: 'Outpost' }
@@ -118,7 +122,7 @@ export function isAt(stop: Stop, f: Frame | undefined, where: Where) {
 }
 
 /** Repeatable random numbers from 0 to 1 for a text. */
-function dice(text: string) {
+export function dice(text: string) {
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
   return () => {
@@ -137,7 +141,12 @@ const PULL: Record<PortKind, number> = { city: 12, station: 6, stop: 2, outpost:
 /** From an outpost people go to town, and rarely on to another outpost. */
 const PULL_FROM_OUTPOST: Record<PortKind, number> = { city: 12, station: 8, stop: 2, outpost: 0.1 }
 const FAR_M = 10e9
-const OUTPOST_MOST = 6
+/** How many flights carry a party group, and how many people make one. */
+const PARTY_CHANCE = 0.25
+const PARTY_LEAST = 4
+/** Getting off takes at least as long as the attendant's goodbye. */
+const UNLOAD_LEAST_S = 30
+export const OUTPOST_MOST = 6
 
 export type Route = { id: string; from: Port; to: Port; /** Share of the seats asked for. */ share: number }
 
@@ -171,23 +180,31 @@ export function routesFrom(port: Port, slot: number, shown: Shown = () => true):
 
 export const seatsFor = (room: number, rank: number) => Math.min(room, RANKS[rank].most)
 
-const stopOf = (p: Port, system: string): Stop => ({ id: p.place.id, name: p.place.name.replace(/^R&R /, ''), system })
+export const stopOf = (p: Port, system: string): Stop => ({ id: p.place.id, name: p.place.name.replace(/^R&R /, ''), system })
 /** Seconds from take-off to the jump, and from the end of the jump to standing still, for a typical ship. Ours to choose. */
-const LEAVE_S: Record<PortKind, number> = { city: 180, station: 60, stop: 60, outpost: 120 }
-const LAND_S: Record<PortKind, number> = { city: 240, station: 120, stop: 120, outpost: 180 }
+export const LEAVE_S: Record<PortKind, number> = { city: 180, station: 60, stop: 60, outpost: 120 }
+export const LAND_S: Record<PortKind, number> = { city: 240, station: 120, stop: 120, outpost: 180 }
 /** What a typical ship averages by hand, in metres a second. */
-const TYPICAL_CRUISE = 660
-/** How long a flight should take from take-off to landing, to the next ten seconds. */
-export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
-  const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
-  const metres = distanceMeters(a, b), byHand = metres / drive.cruise
-  let jump = jumpS(metres, drive)
+export const TYPICAL_CRUISE = 660
+/** John's: a minute to speed up and slow down without throwing anyone about, or two on a long flight. Where long begins is ours. */
+const LONG_S = 600
+export const gentleS = (s: number) => (s < LONG_S ? 60 : 120)
+/** Seconds from one place to the next, by quantum or by hand. `handM` is what is left to fly after the jump. */
+export function hopS(a: [number, number, number], b: [number, number, number], drive: Drive, handM = 0, stopsS = 0) {
+  const metres = distanceMeters(a, b)
+  let jump = jumpS(metres, drive) + handM / drive.cruise + stopsS
   // With a world in the way it takes another jump, around it.
   const body = firstObstruction(a, b)
   if (body) jump += jumpS(2 * (body.radiusKm ?? 0) * 1000, drive)
-  if (drive.fullM) jump += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
+  return Math.min(jump, metres / drive.cruise)
+}
+/** How long a flight should take from take-off to landing, to the next ten seconds. */
+export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
+  const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
+  const fuelStops = drive.fullM ? Math.floor(distanceMeters(a, b) / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss) : 0
   const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
-  return Math.ceil((ends + Math.min(jump, byHand)) / 10) * 10
+  const plain = ends + hopS(a, b, drive, 0, fuelStops)
+  return Math.ceil((plain + gentleS(plain)) / 10) * 10
 }
 
 /** The flight time of a flight already taken, in another ship. */
@@ -195,6 +212,11 @@ export function etaIn(o: Offer, drive: Drive, at: number) {
   const [from, to] = [o.from, o.to].map((s) => getPorts().find((p) => p.place.id === s.id))
   return from && to ? expectedS({ from, to }, drive, at) : undefined
 }
+
+export const loadS = (passengers: number) => 15 + 3 * passengers
+export const unloadS = (passengers: number) => Math.max(UNLOAD_LEAST_S, Math.round(loadS(passengers) * 0.6))
+/** Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred. */
+export const pointsFor = (passengers: number, metres: number) => (8 + 8 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))
 
 /** A flight for this ship and pilot. Null when there is no room for anyone. */
 export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: number; rank: number; system: string; slot: number; drive: Drive }): Offer | null {
@@ -204,12 +226,10 @@ export function offerFor(r: Route, { room, rank, system, slot, drive }: { room: 
   const passengers = Math.max(1, Math.round(limit * r.share))
   const at = slot * SLOT_MS
   const metres = distanceMeters(currentGlobalPosition(r.from.place, at), currentGlobalPosition(r.to.place, at))
-  const loadS = 15 + 2 * passengers
   return {
     id: r.id, from: stopOf(r.from, system), to: stopOf(r.to, system), passengers, metres,
-    loadS, unloadS: Math.round(loadS * 0.6), etaS: expectedS(r, drive, at),
-    // Ours to choose. A Cadet needs about ten good flights for the next rank, and Captain takes a few hundred.
-    points: Math.round((12 + 5 * Math.sqrt(passengers)) * (1 + 0.8 * Math.min(1, Math.sqrt(metres / 60e9)))),
+    loadS: loadS(passengers), unloadS: unloadS(passengers), party: passengers >= PARTY_LEAST && dice(`${r.id}|party`)() < PARTY_CHANCE, etaS: expectedS(r, drive, at),
+    points: Math.round(pointsFor(passengers, metres)),
   }
 }
 

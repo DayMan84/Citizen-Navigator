@@ -128,6 +128,12 @@ contextBridge.exposeInMainWorld('scNav', {
     ipcRenderer.on('nav:log-event', handler)
     return () => ipcRenderer.removeListener('nav:log-event', handler)
   },
+  hotkeyState: (): Promise<import('./main').HotkeyState> => ipcRenderer.invoke('hotkeys:state'),
+  onHotkeyState: (cb: (state: import('./main').HotkeyState) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, state: import('./main').HotkeyState) => cb(state)
+    ipcRenderer.on('hotkeys:state', handler)
+    return () => ipcRenderer.removeListener('hotkeys:state', handler)
+  },
   missions: (): Promise<import('./services/missionLog').LogMission[]> => ipcRenderer.invoke('nav:missions'),
   onHint: (cb: (hint: { message: string; warn?: boolean }) => void) => {
     const handler = (_: Electron.IpcRendererEvent, hint: { message: string; warn?: boolean }) => cb(hint)

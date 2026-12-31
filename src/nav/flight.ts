@@ -256,7 +256,7 @@ export function summarize(f: SavedFlight): FlightSummary {
 }
 
 /** A point of the route. `fix` was measured. `estimate` was worked out, and may be out by `drift` metres. */
-export type RoutePoint = { t: number; spot: Spot; by: 'fix' | 'estimate'; drift: number; confidence?: Estimate['confidence']; /** Joined to the point before, with nothing missing in between. */ joined: boolean }
+export type RoutePoint = { t: number; spot: Spot; by: 'fix' | 'estimate'; drift: number; /** `PIECED`: worked out after the flight, by `src/replay/path.ts`. */ confidence?: Estimate['confidence'] | 'PIECED'; /** Joined to the point before, with nothing missing in between. */ joined: boolean }
 
 /** Moving, a longer silence than this breaks the line. */
 const JOIN_MS = 3000

@@ -47,6 +47,9 @@ export type ScNavApi = {
   ) => Promise<OverlaySettings & { hotkeyErrors?: string[] }>
   setBoundsPreset: (preset: BoundsPreset) => Promise<WindowRect | null>
   getBounds: () => Promise<WindowRect | null>
+  /** Hotkeys that can't be used, and whether they work while the game is in front. */
+  hotkeyState?: () => Promise<import('../electron/main').HotkeyState>
+  onHotkeyState?: (cb: (state: import('../electron/main').HotkeyState) => void) => () => void
   onCommand: (cb: (command: OverlayCommand) => void) => () => void
   setInteractive: (value: boolean) => Promise<boolean>
   setCardPlacing: (value: boolean) => Promise<void>

@@ -55,6 +55,18 @@ export function pointAhead(globalM: Vec3, body: MapPlace, heading: number, atMs 
   return localKmToGlobal(at.map((v, i) => v + step * (Math.sin(a) * east[i] + Math.cos(a) * north[i])) as Vec3, body, atMs)
 }
 
+/** Compass bearing in degrees from one point near `body` to another. Null when one is right above the other, or at the poles. */
+export function bearingTo(fromM: Vec3, toM: Vec3, body: MapPlace, atMs = Date.now()): number | null {
+  const at = globalToLocalKm(fromM, body, atMs), to = globalToLocalKm(toM, body, atMs)
+  const r = Math.hypot(...at), flat = Math.hypot(at[0], at[1])
+  if (flat < r * 1e-6) return null
+  const d = to.map((v, i) => v - at[i])
+  const east = (-at[1] * d[0] + at[0] * d[1]) / flat
+  const north = (-at[2] * at[0] * d[0] - at[2] * at[1] * d[1]) / (flat * r) + (flat / r) * d[2]
+  if (Math.hypot(east, north) < 1e-3) return null
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360
+}
+
 /** Body-local km → current global meters (applies body spin). */
 export function localKmToGlobal(localKm: Vec3, body: MapPlace, atMs = Date.now()): Vec3 {
   const rad = (rotationStateDeg(body, atMs) * Math.PI) / 180

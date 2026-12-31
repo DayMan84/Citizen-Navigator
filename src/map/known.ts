@@ -4,6 +4,7 @@ import { isOrbitalAroundContainer } from '@/map/localView'
 import { discovered, inTheOpen } from '@/nav/journal'
 import { useJournal } from '@/store/journalStore'
 import { useNavStore } from '@/store/navStore'
+import { usePassengers } from '@/store/passengerStore'
 import { usePlaces } from '@/store/placeStore'
 import { useSystemStore } from '@/store/systemStore'
 
@@ -28,12 +29,14 @@ export function useShown(): (p: MapPlace) => boolean {
   const destination = useNavStore((s) => s.destination)
   const waypoints = useNavStore((s) => s.waypoints)
   const mine = usePlaces((s) => s.mine)
+  // Taking a tour gives away where its sights are.
+  const tour = usePassengers((s) => s.trip?.offer.tour)
   return useMemo(() => {
     if (!hiding) return () => true
-    const own = new Set([selected, destination?.id, ...waypoints.map((w) => w.id), ...mine.map((p) => `player:${p.id}`)].filter((id): id is string => !!id))
+    const own = new Set([selected, destination?.id, ...waypoints.map((w) => w.id), ...mine.map((p) => `player:${p.id}`), ...(tour?.sights.map((s) => s.id) ?? [])].filter((id): id is string => !!id))
     return (p) => inTheOpen(p, inSpace(p), { journal, system, own })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hiding, system, journal, marks, count, selected, destination, waypoints, mine])
+  }, [hiding, system, journal, marks, count, selected, destination, waypoints, mine, tour])
 }
 
 /** Whether the player discovered a place. Null where that says nothing: without the fog, and for what always shows. */

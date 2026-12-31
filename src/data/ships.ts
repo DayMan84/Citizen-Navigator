@@ -32,7 +32,8 @@ const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** The ship telemetry names, by its game code or its name with or without the maker in front. */
 export function findShip<S extends { id: string; name: string }>(ships: S[], name: string | undefined) {
-  const n = plain(name ?? '')
+  // The lists know the 600i Explorer as the plain 600i.
+  const n = plain(name ?? '').replace(/600iexplorer$/, '600i')
   if (n.length < 3) return
   return ships.find((s) => plain(s.id) === n || plain(s.name) === n) ??
     // The longest match, so an Avenger Titan Renegade is not taken for an Avenger Titan.

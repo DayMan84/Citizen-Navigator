@@ -56,6 +56,8 @@ const HOP_RE = /routing from\s+(\S+)\s+to\s+(\S+)/i
 const START_RE = /Projected Start Location is\s+(\S+)\s+for route/i
 /** FinalStop=-1 means the local route was cleared / empty. */
 const CLEAR_RE = /FinalStop=-1\b/
+/** The ship a navigation line is about. Ships loading in nearby write the same lines, some before they have a name. */
+const NAV_SHIP_RE = /\|\s*([^|]+?)\s*\|CSCItemNavigation::/
 
 function cleanPlaceToken(raw: string) {
   // Keep the first identifier token; Game.log sometimes glues mojibake onto names (e.g. Magda�).
@@ -81,6 +83,8 @@ export class GameLogWatcher {
   private buffer = ''
   private lastRouteKey = ''
   private hadRoute = false
+  /** The ship the player last chose a destination in. */
+  private routeShip = ''
   private deaths = new DeathLog()
   readonly missions = new MissionLog()
   /** hops = named "to" bodies along the calculate-route burst (never the projected start). */
@@ -99,6 +103,7 @@ export class GameLogWatcher {
     this.buffer = ''
     this.lastRouteKey = ''
     this.hadRoute = false
+    this.routeShip = ''
     this.pending = null
     this.deaths = new DeathLog()
     this.missions.clear()
@@ -312,7 +317,9 @@ export class GameLogWatcher {
     }
 
     // Only clear when we previously synced a route — "No Route loaded" is too noisy.
+    const ship = NAV_SHIP_RE.exec(line)?.[1]
     if (CLEAR_RE.test(line) && this.hadRoute) {
+      if (ship === 'NULL ENTITY' || (ship && this.routeShip && ship !== this.routeShip)) return
       this.hadRoute = false
       this.lastRouteKey = ''
       this.pending = null
@@ -322,6 +329,7 @@ export class GameLogWatcher {
 
     const selected = SELECTED_RE.exec(line)
     if (selected?.[1]) {
+      this.routeShip = ship ?? ''
       this.ensurePending(selected[1], at, line)
       return
     }

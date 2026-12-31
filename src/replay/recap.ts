@@ -2,7 +2,7 @@ import { systemName } from '@/data/systems'
 import { titleFor, TITLE_MS, type ArrivalTitle } from '@/nav/arrival'
 import type { Frame } from '../../electron/services/telemetry'
 import type { CameraKind } from './cameras'
-import { distanceFlown, legAt, poseAt, readingAt, shipAt, type Track } from './track'
+import { distanceFlown, legAt, poseAt, readingAt, shipAt, spanAt, type Track } from './track'
 
 /** One take of a film: a stretch of the flight, at a speed, through one camera. */
 export type Scene = {
@@ -73,7 +73,7 @@ export function recapOf(track: Track): Film {
   }
   let fast: { t: number; v: number } | null = null, low: { t: number; v: number } | null = null
   for (const s of flight.samples) {
-    if (s.landed || s.speed == null || legAt(track, s.t) || !s.est) continue
+    if (s.landed || s.speed == null || legAt(track, s.t) || spanAt(track, s.t)?.kind === 'unknown') continue
     if (s.speed > 60 && s.speed > (fast?.v ?? 0)) fast = { t: s.t, v: s.speed }
     if (s.speed > 60 && s.radar != null && s.radar < Math.min(400, low?.v ?? Infinity)) low = { t: s.t, v: s.radar }
   }

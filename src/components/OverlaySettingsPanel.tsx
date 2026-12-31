@@ -13,6 +13,7 @@ import { panelPath } from '@/nav/cardFold'
 import { DISC } from '@/nav/globeView'
 import { bandArc, bandPath, onBand, ringPose, shares } from '@/nav/ringFold'
 import { useTrail } from '@/store/trailStore'
+import { hotkeyTrouble, useHotkeys } from '@/store/hotkeyStore'
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { TelemetryPanel } from './Telemetry'
 import { NAV_STATUS_TIP, NavFeedback } from '@/components/NavFeedback'
@@ -628,6 +629,8 @@ export function OverlaySettingsPanel({ section, onSection }: {
   const [sizeId, setSizeId] = useState('medium')
   const [hotkeys, setHotkeys] = useState<Record<HotkeyId, string> | null>(null)
   const [hotkeyMsg, setHotkeyMsg] = useState<string | null>(null)
+  const hotkeyState = useHotkeys()
+  const trouble = hotkeyTrouble(hotkeyState)
   const native = typeof window !== 'undefined' && Boolean(window.scNav)
   const pinned = useWindowStore((w) => w.pinned)
 
@@ -1211,17 +1214,19 @@ export function OverlaySettingsPanel({ section, onSection }: {
     ),
     hotkeys: (
       <>
+        {trouble.map((line) => <p key={line} className="ovl-hotkey-trouble" role="alert">{line}</p>)}
         <div className="set-columns">
           {[HOTKEY_GROUPS.slice(0, 3), HOTKEY_GROUPS.slice(3)].map((groups, i) => (
             <div className="set-col" key={i}>
               {groups.map(([title, ids]) => (
-                <PanelSection key={title} title={title}>
+                <PanelSection key={title} title={title} alert={hotkeys && ids.some((id) => hotkeyState.taken.includes(hotkeys[id])) && 'Some keys may not work'}>
                   {hotkeys ? ids.map((id) => (
                   <label key={id} className="ovl-hotkey">
                     <span>{HOTKEY_LABELS[id]}</span>
                     <input
                       readOnly
                       id={id}
+                      aria-invalid={hotkeyState.taken.includes(hotkeys[id]) || undefined}
                       value={prettyAccel(hotkeys[id] ?? '')}
                       placeholder="press keys"
                       onKeyDown={(e) => {

@@ -23,9 +23,10 @@
 - **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
 - **Passenger mood and arrival time:** a face beside the icons on the flight card shows how your passengers feel. Every flight has an expected flight time: arrive early for extra points, or lose some when you are late.
 - **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
-- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard landings and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
+- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard turns, a sudden drop from NAV to SCM, hard landings, the sights of a tour and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
 - **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
 - **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
+- **Scenic tours:** a **Tours** tab in the passenger flights while you fly a luxury, touring or exploration ship with seats. Take guests on a round trip past rivers, canyons, wrecks and other sights of Stanton and Pyro. Each sight asks for a height, a speed and a side of the ship, and flying it well raises your score. Tours pay 3 to 4.5 times as much as standard flights. There is no time limit, and the app leads you to the next sight.
 - **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name.
 - **Several windows at once:** each icon of that bar switches its window on or off and stays lit while it is open. Drag a window by its title, resize it at any edge or corner, and close it with the × at its top right. A click brings it to the front, and the app remembers its place and size.
@@ -48,6 +49,11 @@
 
 **Fixed**
 
+- **Flight replay stood still:** without `/showlocation` a flight holds almost no positions, so the ship and camera did not move. The replay now works out a likely path from your stops, jumps, speed, heading and altitude, and marks it **Worked out afterwards**. This also works for flights you already saved.
+- **Waiting in a replay:** long waits on a pad are skipped while it plays, and in space the camera stays behind the ship.
+- **Shortcuts in the game:** they now work while Star Citizen is in front. The game switches off the shortcuts of other programs while you play, so the app now checks its own keys itself during that time.
+- **Shortcuts that may not work** are named when the app starts and marked under **Settings → Hotkeys**. The app also says so when Star Citizen runs as administrator, which hides your keys from it.
+- **Your route stays on the map** when another ship loads in nearby. The app took that for your own route being cleared, mostly on arrival at a busy port.
 - The map no longer turns black without internet after you choose a moon. Only the name on the map is missing then.
 
 **Good to know**

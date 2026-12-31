@@ -2454,6 +2454,18 @@ body,
   box-shadow: var(--glow);
 }
 
+.ovl-hotkey input[aria-invalid] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.ovl-hotkey-trouble {
+  margin: 0 0 10px;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 /* ─── Loading splash ─── */
 .loading-splash {
   position: absolute;

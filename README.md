@@ -6,7 +6,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 ![The Stanton system on the map](docs/images/map-overview.png)
 
-[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [Help](#help)
+[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [FAQ](#faq) · [Help](#help)
 
 ## What it does
 
@@ -440,7 +440,7 @@ Carry virtual passengers between ports and work your way up from Cadet to Captai
 
 In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
-Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
 
 Every flight starts with a score of 100:
 
@@ -448,12 +448,14 @@ Every flight starts with a score of 100:
 | --- | --- |
 | Taking off without the seatbelt sign | 10 |
 | Landing without the seatbelt sign | 10 |
-| More than 4 g for over 5 seconds without the sign | 5 each time |
+| Over 7 g for 2.5 seconds without the sign | 5 each time |
 | Life support off in flight | about 12 a minute |
 | Moving everyone to another ship | 5 |
 | Arriving late | 1 for each percent past the on-time window, up to 20 |
 
-Every flight has an expected flight time, which fits the distance and your ship. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
+The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from the Reclaimer to the Idris. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
+
+Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
 
 The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
 
@@ -464,9 +466,13 @@ The score decides the mood on your flight card, which also has a face for it bes
 
 A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
+**Scenic tours.** In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to five sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route if you have none. A tour pays 3 to 4.5 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
+
+Each sight also asks for a height above ground, a speed and a side of the ship, such as 250 m, 80 m/s and starboard. How well you keep to them while everyone looks changes your score, by up to 20 points either way over the whole tour. Height and speed come straight from the game. The side needs your exact position, so send `/showlocation` a few kilometers before the sight. What the app can't measure costs nothing. In space only the speed counts, and over Crusader the speed and the side.
+
 You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
 
-A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** in the same settings.
+A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. About one in four flights with four or more people carries a party group, and from your third flight in a row the drinks may run low. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** in the same settings.
 
 If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
 
@@ -485,6 +491,8 @@ To record a flight, press **Save this flight so far** under **Settings → Telem
 <img src="docs/images/saved-flights.jpg" width="560" alt="A list of flights in the journal, with Replay and Recap beside each">
 
 - **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay** in the journal’s settings. Flights need the game's telemetry.
+- **Where you were:** the game gives an exact position only through `/showlocation`. For the rest, the replay works out a likely path from the places you stood at, your jumps, and your speed, heading and altitude. It is marked **Worked out afterwards**, with how far out it may be.
+- **Waiting:** long waits on a pad are skipped while a flight plays. Move the time by hand to see them.
 - **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
 - **Time:** drag along the timeline or a graph, press `Space` to pause, use the arrow keys for 5 seconds (1 with `Shift`), and pick a speed from ¼× to 60×. For a closer look at a crash, set **Timeline** to 30 seconds.
 - **Recap:** the app picks the takeoff, landings, quantum travel, arrivals, damage and top speed, and cuts them into a short film with titles, as in the picture below.
@@ -629,7 +637,7 @@ To check at any time, or to turn this off, open **Settings → App → App updat
 | `Ctrl+Alt+S` | Switch the seatbelt sign for passengers |
 | `Ctrl+Alt+F` | Open or close the list of passenger flights |
 
-Change them under **Settings → Hotkeys**.
+Change them under **Settings → Hotkeys**. While Star Citizen is in front, the app checks only whether these keys are down. It keeps no record of what you type and changes nothing in the game.
 
 ## How your position is calculated
 
@@ -768,6 +776,65 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
+## FAQ
+
+### How many passengers can my ship carry?
+
+This is about the virtual [passenger flights](#passenger-flights). Three things count, and the lowest one decides:
+
+- **Your ship:** one passenger for each real seat, in a troop bay, on a jump seat or in the lounge. The crew's seats, beds and the floor of the hold don't count. When a ship has several rooms with seats, only the largest counts, because the same people use them all. Small ships with a cabin to walk into, like most starter ships, take 1 passenger.
+- **Your rank:** Cadet 4, Trainee 6, Second Officer 10, First Officer 20, Senior First Officer 40 and Captain 56, which fills every ship.
+- **Outposts:** flights to or from one take 6 people at most.
+
+Some common ships:
+
+| Ship | Most passengers |
+| --- | --- |
+| Avenger Titan | 1\* |
+| Cutter | 1\* |
+| C8 Pisces | 2 |
+| Corsair | 4\* |
+| Cutlass Black | 4\* |
+| Constellation Mk IV Taurus | 5\* |
+| Constellation Mk V Centaurus | 5 |
+| Carrack | 6\* |
+| C2 Hercules Starlifter | 6\* |
+| Freelancer | 6\* |
+| MPUV Personnel | 8 |
+| M2 Hercules Starlifter | 12 |
+| Zeus Mk II CL | 15\* |
+| 600i (both kinds) | 17\* |
+| Valkyrie | 20 |
+| Ironclad | 40\* |
+| 890 Jump | 56 |
+
+<details>
+<summary><b>All ships with room for passengers</b></summary>
+
+<!-- ship list -->
+
+| Maker | Ships and the most passengers they carry |
+| --- | --- |
+| Aegis | Avenger Stalker **1**\* · Avenger Titan **1**\* · Avenger Titan Renegade **1**\* · Avenger Warlock **1**\* · Hammerhead **8**\* · Idris-M **24**\* · Idris-P **24**\* · Javelin **40**\* · Reclaimer **6**\* · Redeemer **2**\* · Retaliator **2**\* · Tiburon **8**\* · Vanguard Harbinger **1**\* · Vanguard Hoplite **8** · Vanguard Sentinel **1**\* · Vanguard Warden **1**\* |
+| Anvil | Asgard **16**\* · C8 Pisces **2** · C8X Pisces Expedition **2** · Carrack **6**\* · Liberator **16** · Paladin **2**\* · Terrapin **1**\* · Terrapin Medic **1**\* · Valkyrie **20** |
+| Argo | MOLE **2**\* · MOTH **2**\* · MPUV Personnel **8** · RAFT **2**\* · SRV **2**\* |
+| Consolidated Outland | Mustang Beta **1**\* · Nomad **1**\* |
+| Crusader | A1 Spirit **1**\* · A2 Hercules Starlifter **4**\* · C1 Spirit **2**\* · C2 Hercules Starlifter **6**\* · Intrepid **1**\* · M2 Hercules Starlifter **12** · Mercury Star Runner **6**\* |
+| Drake | Caterpillar **4**\* · Clipper **1**\* · Command Module **10** · Corsair **4**\* · Cutlass Black **4**\* · Cutlass Blue **2**\* · Cutlass Red **2**\* · Cutlass Steel **18** · Cutter **1**\* · Cutter Rambler **1**\* · Cutter Scout **1**\* · Herald **1**\* · Ironclad **40**\* · Ironclad Assault **24** · Vulture **1**\* |
+| Esperia | Prowler **16** · Prowler Utility **3** |
+| Gatac | Hyun **1**\* · Railen **4**\* · Syulen **1**\* · Tyilui **4**\* |
+| Grey's Market | Shiv **1**\* |
+| MISC | Fortune **1**\* · Freelancer **6**\* · Freelancer DUR **6**\* · Freelancer MAX **6**\* · Freelancer MIS **6**\* · Hull A **1**\* · Hull B **1**\* · Hull C **4**\* · Prospector **1**\* · Reliant Kore **1**\* · Reliant Mako **1**\* · Reliant Sen **1**\* · Reliant Tana **1**\* · Starfarer **6**\* · Starfarer Gemini **6**\* · Starlancer MAX **8**\* · Starlancer TAC **8** |
+| Origin | 100i **1**\* · 125a **1**\* · 135c **1**\* · 300i **1**\* · 315p **1**\* · 325a **1**\* · 350r **1**\* · 400i **6**\* · 600i **17**\* · 600i Touring **17** · 890 Jump **56** |
+| RSI | Apollo Medivac **4**\* · Apollo Triage **4**\* · Aurora Mk I CL **1**\* · Aurora Mk I ES **1**\* · Aurora Mk I LN **1**\* · Aurora Mk I LX **1**\* · Aurora Mk I MR **1**\* · Aurora Mk I SE **1**\* · Aurora Mk II **1**\* · Constellation Mk IV Andromeda **5**\* · Constellation Mk IV Aquila **5**\* · Constellation Mk IV Phoenix **6** · Constellation Mk IV Taurus **5**\* · Constellation Mk V Centaurus **5** · Galaxy **6**\* · Galaxy (cargo module) **6**\* · Galaxy (medical module) **6**\* · Hermes **4**\* · Perseus **6**\* · Polaris **12**\* · Zeus Mk II CL **15**\* · Zeus Mk II ES **10**\* |
+| Vanduul | Mauler Destroyer **8**\* |
+
+<!-- end of ship list -->
+
+Numbers with a \* are our own estimates, because we found no count of the seats. Ships that are not in the list carry nobody. Special editions carry as many as the normal ship. The other numbers come from the ships' descriptions, the Star Citizen Wiki and players. Have you counted the seats in your ship? [Tell us](https://github.com/DayMan84/Citizen-Navigator/issues).
+
+</details>
+
 ## Help
 
 | Problem | Try this |
@@ -777,6 +844,7 @@ Your position, markers, notes and progress in [expeditions](#expeditions) stay o
 | You are not on the map | Send `/showlocation` again, and check that the right star system is open |
 | You can't click the flight card | That is how game mode works. Press `Ctrl+Shift+N` to go back to the map |
 | A shortcut does nothing | Another program may use it. Change it under **Settings → Hotkeys** |
+| No shortcut works in the game | If the RSI Launcher runs as administrator, start Citizen-Navigator as administrator too, or start the launcher without it |
 | The map is slow | Turn off **Volumetric clouds** and **Surface relief** under **Settings → Map** |
 | There are no zone icons | They need game telemetry. Connect it under **Settings → Telemetry** |
 | An update won't install | Windows may not let the app change its folder. Move the folder to Documents, or download the new version yourself |

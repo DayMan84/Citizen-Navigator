@@ -112,13 +112,13 @@ export function ReplayControls({ track, film, busy, notice, onNotice, onExport, 
   )
 }
 
-const KEY: [Certainty, string][] = [['measured', 'Measured'], ['tracking', 'Estimated'], ['estimated', 'Estimated, less sure'], ['quantum', 'Estimated in quantum'], ['unknown', 'Position unknown']]
+const KEY: [Certainty, string][] = [['measured', 'Measured'], ['tracking', 'Estimated'], ['estimated', 'Estimated, less sure'], ['quantum', 'Estimated in quantum'], ['pieced', 'Worked out afterwards'], ['unknown', 'Position unknown']]
 function Key({ track }: { track: Track }) {
   const kinds = useMemo(() => new Set<Certainty>([...track.spans.map((s) => s.kind), ...(track.flight.fixes.length ? ['measured' as const] : [])]), [track])
   // Inside a pause the hatching already says it.
   const lost = useMemo(() => track.spans.some((s) => s.kind === 'unknown' && !within(track, s)), [track])
   return (
-    <span className="replay-key" title="Only a position from /showlocation is measured. Everything between is worked out from the instruments. The game sends no pitch or roll, so the ship’s tilt comes from its path.">
+    <span className="replay-key" title="Only a position from /showlocation is measured. Everything between is worked out from the instruments. “Worked out afterwards” is a likely path from the places, jumps, speed and heading in the recording. The game sends no pitch or roll, so the ship’s tilt comes from its path.">
       {KEY.filter(([k]) => (k === 'unknown' ? lost : kinds.has(k))).map(([k, name]) => <span key={k}><i className={`k-${k}`} style={{ color: SURE[k].colour }} />{name}</span>)}
       {track.pauses.length > 0 && <span><i className="k-pause" />Recording paused</span>}
     </span>
@@ -184,7 +184,7 @@ function Strip({ track, film, from, to, at }: { track: Track; film: Film | null;
         <rect width="1000" height="34" fill="transparent" />
         {film ? film.scenes.map((s, i) => <rect key={i} x={x(film.starts[i]) + 1} width={Math.max(1, x(film.starts[i] + sceneMs(s)) - x(film.starts[i]) - 2)} y="17" height="8" fill={s.title ? '#3dd6ff' : '#4d7f99'} />)
           : track.spans.filter((s) => s.to > from && s.from < to && !(s.kind === 'unknown' && within(track, s))).map((s) => (
-            <line key={s.from} x1={x(Math.max(from, s.from))} x2={x(Math.min(to, s.to))} y1="21" y2="21" stroke={SURE[s.kind].colour} strokeWidth={s.kind === 'unknown' ? 1 : 6} strokeDasharray={s.kind === 'unknown' ? '1 5' : s.kind === 'estimated' ? '4 4' : '9 3'} vectorEffect="non-scaling-stroke" />
+            <line key={s.from} x1={x(Math.max(from, s.from))} x2={x(Math.min(to, s.to))} y1="21" y2="21" stroke={SURE[s.kind].colour} strokeWidth={s.kind === 'unknown' ? 1 : 6} strokeDasharray={s.kind === 'unknown' ? '1 5' : s.kind === 'estimated' ? '4 4' : s.kind === 'pieced' ? '2 3' : '9 3'} vectorEffect="non-scaling-stroke" />
           ))}
       </svg>
       {!film && track.flight.fixes.filter((f) => seen(f.t)).slice(0, 400).map((f) => <i key={f.t} className="replay-fix" style={{ left: `${x(f.t) / 10}%` }} title={`Measured at ${time(f.t)}`} />)}

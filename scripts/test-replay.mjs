@@ -5,9 +5,10 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import * as THREE from 'three'
+import { pretendFlight } from './pretend-flight.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const names = ['data/stanton', 'nav/flight', 'nav/frames', 'replay/track', 'replay/cameras', 'replay/facets', 'replay/recap', 'replay/webm', 'replay/demo', 'replay/ships']
+const names = ['data/stanton', 'nav/flight', 'nav/frames', 'nav/flightLab', 'replay/track', 'replay/cameras', 'replay/facets', 'replay/recap', 'replay/webm', 'replay/demo', 'replay/ships']
 const { outputFiles } = await build({
   stdin: { contents: names.map((n) => `export * from './src/${n}'`).join('\n') + `\nexport { titleStep } from './src/replay/picture'`, resolveDir: root },
   packages: 'external', bundle: true, platform: 'node', format: 'cjs', write: false,
@@ -182,4 +183,60 @@ test('a pause is where nothing was recorded, and quantum travel is none', () => 
   // A silence without a note, one in the middle of a jump, and the end.
   assert.deepEqual(of({ samples: [...every(0, 20_000, 1000, { speed: 90 }), ...every(30_000, 50_000, 1000, { speed: 90 })], events: [{ t: 10_000, type: 'jump-start', to: null }, { t: 40_000, type: 'jump-end' }] }), [{ from: 20_000, to: 30_000 }, { from: 50_000, to: 60_000 }])
   assert.deepEqual(of({ fixes: [0, 60_000].map((t) => ({ ...flight.fixes[0], t })) }), [{ from: 0, to: 60_000 }])
+})
+
+/** Metres between the replay and where the pretend ship really was, every ten seconds. */
+function offBy(data, flown) {
+  const tr = m.trackOf(flown), out = []
+  for (let i = 0; i < data.length; i += 40) {
+    const t = data[i].frame.at - flown.startedAt
+    if (m.pauseAt(tr, t) || m.legAt(tr, t)) continue
+    const p = m.poseAt(tr, t)
+    out.push({ t, off: p ? apart(p.global, data[i].truth) : Infinity, certainty: p?.certainty, drift: p?.drift })
+  }
+  return { tr, out }
+}
+test('a flight without /showlocation moves from the first station to the last', () => {
+  const data = pretendFlight(m, { short: true }), flown = m.labFlight(data, 'stanton')
+  assert(flown.fixes.length === 0 && flown.samples.filter((s) => s.est?.confidence === 'TRACKING').length === 0, 'the recorder itself knew nearly nothing')
+  const before = structuredClone(flown), { tr, out } = offBy(data, flown)
+  assert.deepEqual(flown, before, 'the flight itself is not changed')
+  assert(!out.some((p) => p.certainty === 'unknown'))
+  assert(out.every((p) => p.off < 15_000), JSON.stringify(out.find((p) => p.off >= 15_000)))
+  assert(out.every((p) => p.certainty === 'pieced' && p.drift > 0), 'and it says that it was worked out')
+  // On the way to the landing the ship goes about as fast as its speed says.
+  const a = m.poseAt(tr, 590_000), b = m.poseAt(tr, 592_000), speed = m.readingAt(flown, 591_000, 'speed')
+  assert(speed > 100 && Math.abs(apart(a.global, b.global) / 2 - speed) < speed * 0.35, `${apart(a.global, b.global) / 2} m/s for ${speed}`)
+  // A jump of under two seconds is a jump like any other.
+  const hop = tr.legs.at(-1)
+  for (let t = hop.from; t <= hop.to; t += 50) { const p = m.poseAt(tr, t); assert(!p.body || apart(p.global, p.body.position) > p.body.radiusKm * 1000, 'no jump goes through a moon') }
+  assert(hop.to - hop.from < 2000 && m.poseAt(tr, (hop.from + hop.to) / 2).certainty === 'quantum')
+})
+test('a session of hours stays near the truth, with and without /showlocation', () => {
+  for (const fixes of [[], [30, 200, 330, 900, 5000, 6100]]) {
+    const data = pretendFlight(m, { fixes }), flown = m.labFlight(data, 'stanton'), { tr, out } = offBy(data, flown)
+    assert(!out.some((p) => p.certainty === 'unknown'))
+    assert(out.reduce((sum, p) => sum + p.off, 0) / out.length < 3000)
+    let end = 0
+    for (const s of tr.spans) { assert.equal(s.from, end); end = s.to }
+    for (const f of flown.fixes) assert(apart(m.poseAt(tr, f.t).global, data.find((d) => d.frame.at === flown.startedAt + f.t).truth) < 1, 'a measured position is never moved')
+    for (let i = 1; i < tr.route.length; i++) assert(tr.route[i].t > tr.route[i - 1].t)
+    for (let t = 500; t < tr.duration; t += 500) if (!m.legAt(tr, t) && !m.legAt(tr, t - 500)) assert(apart(m.poseAt(tr, t).global, m.poseAt(tr, t - 500).global) < 3000, `it hops at ${t}`)
+    assert(m.recapOf(tr).scenes.length > 4)
+  }
+})
+test('long waits on a pad are known, and end where something happens', () => {
+  const tr = m.trackOf(m.labFlight(pretendFlight(m, { short: true }), 'stanton'))
+  assert.equal(tr.waits[0].from, 0)
+  assert(tr.waits.some((w) => w.to === 210_000), 'the last one before takeoff')
+  assert.equal(tr.waits.at(-1).to, tr.duration)
+  assert(!tr.waits.some((w) => tr.legs.some((l) => l.from < w.to && l.to > w.from)))
+})
+test('in space the ship is seen from behind, whichever way it flies', () => {
+  const flown = m.labFlight(pretendFlight(m, { short: true }), 'stanton'), tr = m.trackOf(flown)
+  for (const t of [240_000, 400_000, 600_000, 670_000]) {
+    const p = m.poseAt(tr, t), shot = m.shotOf(tr, p, 'chase', 30, m.NO_AIM, 0)
+    assert(Math.abs(m.dot(p.up, p.forward)) < 0.01, `${t}`)
+    assert(m.dot(m.unit(shot.eye), p.forward) < -0.8, `${t}: the camera is behind`)
+  }
 })
