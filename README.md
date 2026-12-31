@@ -821,7 +821,7 @@ Some common ships:
 | Grey's Market | Shiv **3** |
 | MISC | Fortune **1** · Freelancer **6** · Freelancer DUR **3** · Freelancer MAX **13** · Freelancer MIS **2** · Hull B **1** · Hull C **2** · Reliant Kore **1** · Reliant Mako **1** · Reliant Sen **1** · Reliant Tana **1** · Starfarer **14**\* · Starfarer Gemini **14**\* · Starlancer MAX **30**\* · Starlancer TAC **7** |
 | Origin | 85X Limited **1** · 100i **1** · 125a **1** · 135c **1** · 300i **2** · 315p **3** · 325a **1** · 350r **1** · 400i **8**\* · 600i **7**\* · 600i Touring **17** · 890 Jump **56** |
-| RSI | Apollo Medivac **8**\* · Apollo Triage **8**\* · Constellation Mk IV Andromeda **10** · Constellation Mk IV Aquila **10** · Constellation Mk IV Phoenix **16**\* · Constellation Mk IV Taurus **21** · Constellation Mk V Centaurus **20** · Galaxy **10**\* · Galaxy (cargo module) **45**\* · Galaxy (medical module) **14**\* · Hermes **35**\* · Perseus **12** · Polaris **45**\* · Scorpius **1** · Scorpius Antares **1** · Zeus Mk II CL **15** · Zeus Mk II ES **10**\* |
+| RSI | Apollo Medivac **8**\* · Apollo Triage **8**\* · Constellation Mk IV Andromeda **10** · Constellation Mk IV Aquila **10** · Constellation Mk IV Phoenix **8**\* · Constellation Mk IV Taurus **21** · Constellation Mk V Centaurus **20** · Galaxy **10**\* · Galaxy (cargo module) **45**\* · Galaxy (medical module) **14**\* · Hermes **35**\* · Perseus **12** · Polaris **45**\* · Scorpius **1** · Scorpius Antares **1** · Zeus Mk II CL **15** · Zeus Mk II ES **10**\* |
 | Vanduul | Mauler Destroyer **20**\* |
 
 <!-- end of ship list -->
