@@ -778,7 +778,7 @@ Your position, markers, notes and progress in [expeditions](#expeditions) stay o
 
 This is about the virtual [passenger flights](#passenger-flights). Three things count, and the lowest one decides:
 
-- **Your ship:** passengers get floor to sit and walk on, and are not stacked like cargo. Passenger and troop bays count their real seats. So does the 890 Jump, but only those of its bar, the largest room, because the same people also use the other rooms. Other ships count the floor of the hold, at a little over 4 m² a person after leaving a way to the door, and less in warships and industrial ships. In small ships someone may take the spare crew seat.
+- **Your ship:** passengers get floor to sit and walk on, and are not stacked like cargo. Passenger and troop bays count their real seats. So do the lounge of the 600i Touring and the 890 Jump, but there only those of its bar, the largest room, because the same people also use the other rooms. Other ships count the floor of the hold, at a little over 4 m² a person after leaving a way to the door, and less in warships and industrial ships. In small ships someone may take the spare crew seat.
 - **Your rank:** Cadet 4, Trainee 8, Second Officer 15, First Officer 25, Senior First Officer 45 and Captain 80, which fills every ship.
 - **Outposts:** flights to or from one take 6 people at most.
 
@@ -790,11 +790,12 @@ Some common ships:
 | Avenger Titan | 2 |
 | Nomad | 3 |
 | Freelancer | 6 |
+| 600i (Explorer) | 7 |
 | Cutlass Black | 7 |
 | MPUV Personnel | 8 |
 | Corsair | 12 |
 | Zeus Mk II CL | 15 |
-| 600i | 20 |
+| 600i Touring | 17 |
 | Constellation Mk IV Taurus | 21 |
 | Carrack | 40 |
 | Ironclad | 40 |
@@ -819,7 +820,7 @@ Some common ships:
 | Gatac | Railen **2** · Syulen **1** · Tyilui **2** |
 | Grey's Market | Shiv **3** |
 | MISC | Fortune **1** · Freelancer **6** · Freelancer DUR **3** · Freelancer MAX **13** · Freelancer MIS **2** · Hull B **1** · Hull C **2** · Reliant Kore **1** · Reliant Mako **1** · Reliant Sen **1** · Reliant Tana **1** · Starfarer **14**\* · Starfarer Gemini **14**\* · Starlancer MAX **30**\* · Starlancer TAC **7** |
-| Origin | 85X Limited **1** · 100i **1** · 125a **1** · 135c **1** · 300i **2** · 315p **3** · 325a **1** · 350r **1** · 400i **8**\* · 600i **20**\* · 600i Touring **24**\* · 890 Jump **56** |
+| Origin | 85X Limited **1** · 100i **1** · 125a **1** · 135c **1** · 300i **2** · 315p **3** · 325a **1** · 350r **1** · 400i **8**\* · 600i **7**\* · 600i Touring **17** · 890 Jump **56** |
 | RSI | Apollo Medivac **8**\* · Apollo Triage **8**\* · Constellation Mk IV Andromeda **10** · Constellation Mk IV Aquila **10** · Constellation Mk IV Phoenix **16**\* · Constellation Mk IV Taurus **21** · Constellation Mk V Centaurus **20** · Galaxy **10**\* · Galaxy (cargo module) **45**\* · Galaxy (medical module) **14**\* · Hermes **35**\* · Perseus **12** · Polaris **45**\* · Scorpius **1** · Scorpius Antares **1** · Zeus Mk II CL **15** · Zeus Mk II ES **10**\* |
 | Vanduul | Mauler Destroyer **20**\* |
 

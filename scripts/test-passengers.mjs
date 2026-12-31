@@ -93,6 +93,8 @@ test('only two and a half seconds over the limit of the ship without the sign co
   assert.equal(f.t.score, 90)
   assert.deepEqual(f.go(3, { g: 6.5, limitG: 6 }), [{ kind: 'fault', what: 'turn', cost: 5, g: 6 }])
   const limit = (name) => m.limitOf(cabins, { key: '', name })
+  // The game's names tell the two kinds of 600i apart.
+  assert.deepEqual(['Origin 600i Explorer', 'Origin 600i Touring', '600i Touring', 'Origin 600i'].map((name) => m.roomOf(cabins, { key: '', name })), [7, 17, 17, 7])
   assert.deepEqual(['Drake Cutter', 'Origin 600i', 'Drake Cutlass Black', '890 Jump', 'C2 Hercules Starlifter', 'No such ship'].map(limit), [8, 7, 7, 6, 6, undefined])
 })
 test('every score has a mood, in John’s bands', () => {
@@ -106,14 +108,14 @@ test('the ship list in the README has the limits the app uses', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
   const list = [...readme.split('<!-- ship list -->')[1].split('<!-- end of ship list -->')[0].matchAll(/(?:\| |· )([^|·]+?) \*\*(\d+)\*\*/g), ...readme.split('| Most passengers |')[1].split('<details>')[0].matchAll(/\| ([^|]*[a-z0-9]) \| (\d+) \|/gi)]
   assert(list.length > 90, String(list.length))
-  for (const [, name, n] of list) assert.equal(Number(n), m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name)), name)
+  for (const [, name, n] of list) assert.equal(Number(n), m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name.replace(' (Explorer)', ''))), name)
   // A Captain can fill any ship.
   assert.equal(Math.max(...cabins.map((c) => c.room)), m.RANKS.at(-1).most)
   const room = (id) => m.roomIn(cabins.find((c) => c.id === id))
   // John's own estimates: 5 to 6, about 15, 15 to 20, hardly over 20, and 30 to 50 with fewer in the Assault.
   const john = { MISC_Freelancer: [5, 6], RSI_Zeus_CL: [14, 16], ANVL_Asgard: [15, 20], RSI_Constellation_Mk5_Centaurus: [18, 21], DRAK_Ironclad: [30, 50], DRAK_Ironclad_Assault: [20, room('DRAK_Ironclad') - 1] }
   for (const [id, [least, top]] of Object.entries(john)) assert(room(id) >= least && room(id) <= top, `${id} ${room(id)}`)
-  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump')], [8, 56])
+  assert.deepEqual([room('ARGO_MPUV_Transport'), room('ORIG_890Jump'), room('ORIG_600i_Touring'), room('ORIG_600i')], [8, 56, 17, 7])
 })
 test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
   const f = fly()
