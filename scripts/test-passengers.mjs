@@ -609,3 +609,14 @@ test('early and late are announced, and so are complaints', () => {
   d.t.score = 5
   assert.deepEqual(d.go(1), ['complaints'])
 })
+test('a rare line replaces the usual one 1 time in 20', () => {
+  const files = ['disembark.mp3', 'disembark-rare.mp3'], cue = { moment: 'disembark', tags: [] }
+  const used = []
+  let rare = 0
+  for (let i = 0; i < 2000; i++) {
+    const file = m.pickLine(files, cue, used, () => (i % 100) / 100)
+    if (file === 'disembark-rare.mp3') rare++
+    used.push(file)
+  }
+  assert.equal(rare, 100)
+})

@@ -169,16 +169,20 @@ export class Attendant {
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
-/** `approach.pyro-2` is the second line for the approach in Pyro. */
+/** How often a line marked as rare is said in place of the usual ones. */
+export const RARE_CHANCE = 0.05
+/** `approach.pyro-2` is the second line for the approach in Pyro, and `disembark-rare` one that is seldom said. */
 export function lineOf(file: string) {
-  const [, moment, tag] = /([a-z-]+?)(?:\.([a-z0-9]+))?(?:-\d+)?\.mp3$/.exec(file.split('/').at(-1)!) ?? []
-  return moment ? { moment, tag } : null
+  const [, moment, tag, rare] = /([a-z-]+?)(?:\.([a-z0-9]+))?(-rare)?(?:-\d+)?\.mp3$/.exec(file.split('/').at(-1)!) ?? []
+  return moment ? { moment, tag, rare: Boolean(rare) } : null
 }
 /** The recording for a cue out of one attendant's files. `used` lists the ones played, latest last. */
 export function pickLine(files: string[], cue: Pick<Cue, 'moment' | 'tags' | 'or'>, used: string[], random = Math.random): string | undefined {
   const fits = files.map((file) => ({ file, ...lineOf(file) })).filter((l) => l.moment === cue.moment)
   const special = fits.filter((l) => l.tag && cue.tags.some((t) => plain(t).includes(l.tag!)))
-  const choice = (special.length ? special : fits.filter((l) => !l.tag)).map((l) => l.file)
+  const all = special.length ? special : fits.filter((l) => !l.tag)
+  const usual = all.filter((l) => !l.rare), rare = all.filter((l) => l.rare)
+  const choice = (rare.length && (!usual.length || random() < RARE_CHANCE) ? rare : usual).map((l) => l.file)
   const fresh = choice.filter((f) => !used.includes(f))
   if (!choice.length && cue.or) return pickLine(files, { moment: cue.or, tags: cue.tags }, used, random)
   if (fresh.length) return fresh[Math.floor(random() * fresh.length)]
