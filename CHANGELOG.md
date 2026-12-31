@@ -1,5 +1,26 @@
 # Changes
 
+## 0.7.1 (2026-12-31)
+
+**New**
+
+- **Missions work now:** ask players on your shard for escort pilots and gunners, or fly for someone who asked. The shared service has been updated for it.
+- **Reports for your shard only:** PvP and griefing reports now only reach players on the same shard. Confirm yours under **Filters** or **Missions**. The app offers the one your game log names.
+- **Shared landing approaches:** press **Share** on one of your approaches to send it in. It is checked first, and then every player can fly it and vote on it.
+
+**Changed**
+
+- **No names in reports:** you can no longer say who attacked you, and the app no longer sends the name your game log gives. The service does not pass on names from older versions either.
+- **Players who killed you:** the name from the game log stays on your own computer. The app only uses it to warn you when that player turns up in your log again.
+
+**Good to know**
+
+- Without a confirmed shard you get no reports from other players, and yours wait on your computer. The game moves you between shards, so confirm again after each change.
+- Version 0.6.0 and older don’t know about shards, so they only get reports from each other. Please update.
+- **Passenger flights** are the main new feature of 0.7. The [notes of 0.7.0](https://github.com/DayMan84/Citizen-Navigator/releases/tag/v0.7.0) describe them and everything else that is new.
+- Missions and shared approaches have not been tried in the game yet.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
+
 ## 0.7.0 (2026-12-31)
 
 **Passenger flights, the main new feature**
