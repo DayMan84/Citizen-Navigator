@@ -1,8 +1,20 @@
 # Changes
 
-## Not released yet
+## 0.7.0 (2026-12-31)
 
-**New**
+**Passenger flights, the main new feature**
+
+- **Passenger flights:** switch on **Passenger mode** under **Settings → Navigation**, land at a port and choose a flight from the list on the map. Virtual passengers board your ship, and how you fly decides their mood, your score and your rank, from Cadet to Captain.
+- **Scenic tours:** a **Tours** tab in the passenger flights while you fly a luxury, touring or exploration ship with seats. Take guests on a round trip past rivers, canyons, wrecks and other sights of Stanton and Pyro. Each sight asks for a height, a speed and a side of the ship, and flying it well raises your score. Tours pay 3 to 4.5 times as much as standard flights. There is no time limit, and the app leads you to the next sight.
+- **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
+- **Passenger mood and arrival time:** a face beside the icons on the flight card shows how your passengers feel. Every flight has an expected flight time: arrive early for extra points, or lose some when you are late.
+- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard turns, a sudden drop from NAV to SCM, hard landings, the sights of a tour and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
+- **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
+- **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
+- **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
+- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
+
+**Also new**
 
 - **Trace your own screenshots in survey mode:** import a picture, match three or more landmarks with the map, and the app lays it over the ground and says how exact that is. Pictures stay on your PC.
 - **Trace coastlines, lakes, mountains and biome areas** as outlines, which become part of your map.
@@ -13,21 +25,12 @@
 - **Expeditions:** a new tab to write adventures with stages, clues, photos, choices and endings, and hand them out as files. Players open one stage after the other, and hidden places stay hidden until they get there. **The Lost Surveyor** on Daymar is an example to try.
 - **Goals:** the journal's own lists of objectives have this name now, so they are not mixed up with expeditions.
 - **Photo planner:** plan pictures by golden hour, blue hour, sunsets behind a mountain, and planets and moons in the sky. It finds places to stand, and saves plans with a direction and an arrival time. Right-click the ground and choose **Plan a photo here**. It says which data is missing for each world.
-- **Missions:** a new tab to ask players on your shard for escort pilots and gunners, with the length, the number of players and the expected pay in aUEC. You can start before every place is taken. Sharing your handle is optional: it shows once the mission starts and is deleted when it closes. After the mission, those who flew say whether they were paid and rate the mission giver. Only they see their own answer.
-- **Reports for your shard only:** PvP and griefing reports now only reach players on the same shard. Confirm yours under **Filters** or **Missions**. The app offers the one your game log names.
+- **Missions, not active yet:** a new window to ask players on your shard for escort pilots and gunners, with the length, the number of players and the expected pay in aUEC. You can start before every place is taken. Sharing your handle is optional: it shows once the mission starts and is deleted when it closes. After the mission, those who flew say whether they were paid and rate the mission giver. Only they see their own answer. It starts working once the shared service is updated, and says so when you confirm your shard until then.
+- **Reports for your shard only, not active yet:** PvP and griefing reports will only reach players on the same shard once the shared service is updated. Until then they reach everyone who uses the app, as before. You don’t need a new version of the app for the change.
 - **Themes:** the overlay in the game takes the colours and panel shapes of your ship's maker. There are 17 manufacturers and 21 ships with a look of their own. Choose **Match my ship**, one fixed theme or the standard look under **Settings → Overlay → Theme**.
 - **Separate pieces:** a third overlay style that splits the flight card into its map and three panels, so you can spread them over the free parts of a dash. Drag and resize each one, or turn it off.
 - **Ship setups:** give a ship its own place, style and theme. The overlay moves there by itself when you take the seat, and back when you change ships or get up.
 - **Force feedback test:** under **Settings → Telemetry → Recordings & history**, to find out whether the game's force feedback can tell pitch and roll. The app shows neither.
-- **Passenger flights:** switch on **Passenger mode** under **Settings → Navigation**, land at a port and choose a flight from the list on the map. Virtual passengers board your ship, and how you fly decides their mood, your score and your rank, from Cadet to Captain.
-- **Seatbelt sign:** press `Ctrl+Alt+S` before take-off, landing and hard turns. The sign, the mood and the score stay in sight for the whole flight.
-- **Passenger mood and arrival time:** a face beside the icons on the flight card shows how your passengers feel. Every flight has an expected flight time: arrive early for extra points, or lose some when you are late.
-- **Flight history:** the **History** tab of the passenger flights lists your last 20, with the route, ship, score, arrival, points and what went wrong.
-- **Flight attendant:** a voice in the cabin welcomes your passengers and comments on the flight, from the seatbelt sign to quantum travel, interdictions, hard turns, a sudden drop from NAV to SCM, hard landings, the sights of a tour and the way out. Switch it off with **Flight attendant** under **Settings → Navigation**.
-- **Changing ships:** take the seat of another ship during a passenger flight, and the app asks whether to transfer the passengers. Boarding and leaving go on while you are out of your seat.
-- **Flight list over the game:** the flight card has a large seatbelt sign and a button that opens the passenger flights in their own window. The rectangle and the ring have them built in, and with separate pieces they are a block of their own. `Ctrl+Alt+F` does the same.
-- **Scenic tours:** a **Tours** tab in the passenger flights while you fly a luxury, touring or exploration ship with seats. Take guests on a round trip past rivers, canyons, wrecks and other sights of Stanton and Pyro. Each sight asks for a height, a speed and a side of the ship, and flying it well raises your score. Tours pay 3 to 4.5 times as much as standard flights. There is no time limit, and the app leads you to the next sight.
-- **Passenger traffic on the map:** a green glow shows where most virtual flights start and which way they go. A button in the tools at the left of the map switches it on and off.
 - **Icon bar beside the map:** bookmarks, routes, operations, missions, expeditions, the journal and caves now open from icons at the right of the map. Point at an icon to see its name.
 - **Several windows at once:** each icon of that bar switches its window on or off and stays lit while it is open. Drag a window by its title, resize it at any edge or corner, and close it with the × at its top right. A click brings it to the front, and the app remembers its place and size.
 - **Bookmarks and Routes** are windows like the others now.
@@ -58,13 +61,12 @@
 
 **Good to know**
 
-- Without a confirmed shard you get no reports from other players, and yours wait on your computer. The game moves you between shards, so confirm again after each change.
-- Older versions of the app don’t know about shards. They only get reports from each other.
-- Missions have not been tried in the game yet.
-- The cave maps have not been tried in the game yet.
-- Passenger flights have only been tried with made-up flights, not in the game yet. They pay rank points, never UEC.
-- The starting arrangements of the separate pieces are estimates, so expect to move them. They have not been tried in the game yet.
-- With telemetry on, the overlay now matches your ship from the start. Choose **Standard** to keep the old look.
+- **Passenger flights are off at first.** Switch on **Passenger mode** under **Settings → Navigation**. They need the game’s telemetry, and pay rank points, never UEC.
+- **Tried in the game:** the first passenger flights were flown in Star Citizen. Scenic tours and most other new features have only been tried with simulated flights and made-up data, so expect rough edges. Please [report problems](https://github.com/DayMan84/Citizen-Navigator/issues).
+- **Missions and reports by shard wait for the shared service.** Everything else works without it. When it is updated, you confirm your shard once for each change of server. Without that you get no reports from other players, and yours wait on your computer. Version 0.6.0 and older then only get reports from each other.
+- With telemetry on, the overlay now matches your ship from the start. Choose **Standard** under **Settings → Overlay → Theme** to keep the old look.
+- The starting arrangements of the separate pieces are estimates, so expect to move them.
+- The exe is not code signed, so Windows SmartScreen may warn about it.
 
 ## 0.6.0 (2026-12-29)
 

@@ -6,10 +6,21 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 ![The Stanton system on the map](docs/images/map-overview.png)
 
-[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [FAQ](#faq) · [Help](#help)
+## New in 0.7.0: passenger flights
+
+![Passenger flights leaving from Port Tressler, beside microTech](docs/images/passengers.jpg)
+
+**Turn your ship into an airliner.** Pick up virtual passengers at a port, switch on the seatbelt sign and fly them where they want to go. A flight attendant speaks to them along the way, their mood shows on your flight card, and good flights take you from Cadet to Captain. In a luxury, touring or exploration ship you can also take guests on **scenic tours** past the rivers, canyons and wrecks of Stanton and Pyro.
+
+[How passenger flights work](#passenger-flights) · [Everything new in this version](CHANGELOG.md)
+
+---
+
+[Get started](#get-started) · [Passenger flights](#passenger-flights) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [FAQ](#faq) · [Help](#help)
 
 ## What it does
 
+- **Gives you passengers to fly:** virtual [passenger flights](#passenger-flights) and [scenic tours](#scenic-tours) with moods, scores, pilot ranks and a flight attendant.
 - **Finds places** and [guides you there](#destinations-and-routes), with distance, bearing, arrival time and quantum jumps.
 - **Shows your position** on the map, with latitude, longitude, height and local time, and follows you between star systems.
 - **Stays out of the way.** [Game mode](#the-flight-card) shrinks the map to a flight card, and your clicks go to the game. The card can take the [colors of your ship](#separate-pieces-themes-and-ship-setups).
@@ -20,8 +31,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
 - **Finds you escorts and gunners** through [missions](#missions) for players on your shard.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
-- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been a [field guide](#field-guide) of what you found there, and [notes](#notes-and-mission-notes) on places and missions.
-- **Gives you passengers to fly:** virtual [passenger flights](#passenger-flights) with moods, scores and pilot ranks.
+- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been, a [field guide](#field-guide) of what you found there, and [notes](#notes-and-mission-notes) on places and missions.
 - **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
 
@@ -29,7 +39,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 You need Windows 10 or 11 (64-bit), and Star Citizen set to **borderless** or **windowed** mode.
 
-1. Download the latest `Citizen-Navigator-…-win-x64.zip` from the [Releases page](https://github.com/DayMan84/Citizen-Navigator/releases). Some features on this page are [not in it yet](#features).
+1. Download the latest `Citizen-Navigator-…-win-x64.zip` from the [Releases page](https://github.com/DayMan84/Citizen-Navigator/releases).
 2. Right-click the zip, choose **Extract All**, and open the extracted folder.
 3. Run **Citizen-Navigator.exe**. Keep it in its folder, because it needs the files beside it.
 
@@ -56,21 +66,84 @@ The app then reconnects by itself each time it starts.
 
 ## Features
 
-[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Missions](#missions) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+[Passenger flights](#passenger-flights) · [The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Missions](#missions) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
-> **This page describes the next version.** The current download is 0.6.0, which doesn't have these yet:
->
-> - The icons and movable windows beside the map. In 0.6.0 they are tabs at the bottom.
-> - Overlay themes, separate pieces and ship setups.
-> - Missions, and reports for your shard only. These also wait for an update of the shared service.
-> - Expeditions, the field guide, note groups, mission notes and passenger flights.
-> - The photo planner, cave maps, and tracing in survey mode.
->
-> The [list of changes](CHANGELOG.md) has the details.
+**Expect rough edges.** The first passenger flights were flown in the game. Scenic tours, and most of what came with 0.4.0 to 0.7.0, have only been tested with simulated flights and made-up data. Live sessions have not been tried between two PCs.
 
-**Not tried in the game yet:** these new features, and most of what came with 0.4.0 to 0.6.0, have only been tested with simulated flights and made-up data, so expect rough edges. Live sessions have not been tried between two PCs.
+**Waiting for the shared service:** [missions](#missions), and keeping reports to your own shard, start working once the service behind the app is updated. Until then, reports go to everyone who uses the app. You won’t need a new download for it.
+
+## Passenger flights
+
+Carry virtual passengers between ports and work your way up from Cadet to Captain. A flight attendant looks after them, and how you fly decides how they feel, your score and your rank. The app makes the passengers up, so they are never other players. You need the game's telemetry.
+
+### Fly your first passengers
+
+1. Switch on **Passenger mode** under **Settings → Navigation → Passenger flights**.
+2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or the passenger icon at the right of the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
+3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
+4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
+
+### During the flight
+
+<img src="docs/images/card-passengers.jpg" width="560" alt="The flight card with the seatbelt sign, the passengers' mood, the score and the time left">
+
+In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
+
+You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
+
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
+
+### Score, mood and rank
+
+Every flight starts with a score of 100:
+
+| What happens | Cost |
+| --- | --- |
+| Taking off without the seatbelt sign | 10 |
+| Landing without the seatbelt sign | 10 |
+| Over 7 g for 2.5 seconds without the sign | 5 each time |
+| Life support off in flight | about 12 a minute |
+| Moving everyone to another ship | 5 |
+| Arriving late | 1 for each percent past the on-time window, up to 20 |
+
+The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from the Reclaimer to the Idris. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
+
+Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
+
+The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
+
+- the score falls below 10,
+- life support stays off for five minutes, which no passenger survives,
+- you die and lose the ship in flight, or
+- you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
+
+A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+
+### Flight attendant
+
+A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. About one in four flights with four or more people carries a party group, and from your third flight in a row the drinks may run low. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** under **Settings → Navigation**.
+
+### Scenic tours
+
+![A tour of the rivers of microTech under way, with the next sight and the height, speed and side it asks for](docs/images/tours.jpg)
+
+In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to five sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route if you have none. A tour pays 3 to 4.5 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
+
+Each sight also asks for a height above ground, a speed and a side of the ship, such as 250 m, 80 m/s and starboard. How well you keep to them while everyone looks changes your score, by up to 20 points either way over the whole tour. Height and speed come straight from the game. The side needs your exact position, so send `/showlocation` a few kilometers before the sight. What the app can't measure costs nothing. In space only the speed counts, and over Crusader the speed and the side.
+
+### Changing ships
+
+If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
+
+### History and the map
+
+![The Stanton system with a green glow where most virtual flights start](docs/images/passenger-traffic.jpg)
+
+The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
+
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or under **Settings → Navigation**.
 
 ## The map and routes
 
@@ -282,7 +355,9 @@ A typed name can be misspelled or unfair, so the app marks it **unconfirmed** an
 
 **What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
 
-**Reports are shared with players on your shard.** Confirm your shard under **Filters → PvP and griefing** first. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from.
+**Who sees your reports:** for now, everyone who uses the app. Once the [shared service is updated](#features), only players on your shard will.
+
+After that update you confirm your shard under **Filters → PvP and griefing**. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you then get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from.
 
 Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
 
@@ -308,6 +383,8 @@ Patches show where people have looked as much as where the ore is, so a world wi
 ## Missions
 
 ![The Missions window with a mission of your own and two from other players](docs/images/missions.jpg)
+
+> Missions start working once the [shared service is updated](#features). Until then the window tells you so once you confirm your shard.
 
 Ask other players on your shard for escort pilots and gunners, or fly for someone who asked. Open **Missions** and confirm your shard.
 
@@ -424,61 +501,6 @@ The journal records where you have been. **Journal → Field guide** is for what
 - **Backup** saves one file with all entries and photos. Restoring adds to your guide and keeps the newer version of an entry that is in both.
 
 The field guide stays on your computer and is never sent.
-
-### Passenger flights
-
-![The passenger flights that leave from Everus Harbor, beside the pilot's rank and rating](docs/images/passengers.jpg)
-
-Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
-
-1. Switch on **Passenger mode** under **Settings → Navigation**.
-2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or the passenger icon at the right of the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
-3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
-4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
-
-<img src="docs/images/card-passengers.jpg" width="560" alt="The flight card with the seatbelt sign, the passengers' mood, the score and the time left">
-
-In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
-
-Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
-
-Every flight starts with a score of 100:
-
-| What happens | Cost |
-| --- | --- |
-| Taking off without the seatbelt sign | 10 |
-| Landing without the seatbelt sign | 10 |
-| Over 7 g for 2.5 seconds without the sign | 5 each time |
-| Life support off in flight | about 12 a minute |
-| Moving everyone to another ship | 5 |
-| Arriving late | 1 for each percent past the on-time window, up to 20 |
-
-The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from the Reclaimer to the Idris. The game does not say which way the force pushes, so climbing, diving and braking count alike. Dropping from NAV to SCM at speed brakes the ship hard: without the seatbelt sign the flight attendant says so at once, but it costs nothing unless it also passes the limit.
-
-Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
-
-The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
-
-- the score falls below 10,
-- life support stays off for five minutes, which no passenger survives,
-- you die and lose the ship in flight, or
-- you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
-
-A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
-
-**Scenic tours.** In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to five sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route if you have none. A tour pays 3 to 4.5 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
-
-Each sight also asks for a height above ground, a speed and a side of the ship, such as 250 m, 80 m/s and starboard. How well you keep to them while everyone looks changes your score, by up to 20 points either way over the whole tour. Height and speed come straight from the game. The side needs your exact position, so send `/showlocation` a few kilometers before the sight. What the app can't measure costs nothing. In space only the speed counts, and over Crusader the speed and the side.
-
-You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
-
-A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. About one in four flights with four or more people carries a party group, and from your third flight in a row the drinks may run low. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** in the same settings.
-
-If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
-
-The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
-
-Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or in the same settings.
 
 ### Flight recording and replay
 
