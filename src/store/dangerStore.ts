@@ -7,7 +7,7 @@ import { useOverlayStore } from '@/store/overlayStore'
 import { onShard, useShard } from '@/store/shardStore'
 import { useSystemStore } from '@/store/systemStore'
 import { ADDRESS } from '../../server/address'
-import { AGREE, NAME_MS, RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Offender, type Report, type Snapshot, type Spot } from '../../server/rules'
+import { RADIUS_KM, RECORD_MS, isHandle, isId, isLive, readReport, repeats, sameName, type Area, type Kind, type Report, type Snapshot, type Spot } from '../../server/rules'
 
 /** Address of the shared service. Build with an empty VITE_REPORT_URL to keep reports on this computer. */
 export const SERVICE: string = import.meta.env?.VITE_REPORT_URL ?? ADDRESS
@@ -34,19 +34,20 @@ const UNPLACED_MS = 10 * 60_000
  * was measured. Reports made with 0.3.0 don't have it, and may be from telemetry.
  */
 type Own = Area & { sent?: boolean; from?: From; /** Code of the shard it was made on, once confirmed. */ shard?: string; /** The shard the log named then, while the player had not confirmed one. */ on?: string }
-type Kill = { id: string; handle: string; at: number; typed?: true }
+/** Someone the game log named for killing this player. It stays on this computer: no report holds a name. */
+type Kill = { id: string; handle: string; at: number }
+export type Killer = { handle: string; times: number; lastAt: number }
 type Saved = { reporter: string; own: Own[]; kills: Kill[] }
-export type Alert = { ids: string[]; at: number; until: number; level: 'red' | 'yellow'; title: string; detail: string; who?: string; /** Inside the area, where the player can see for themselves. */ ask: boolean }
+export type Alert = { ids: string[]; at: number; until: number; level: 'red' | 'yellow'; title: string; detail: string; /** Inside the area, where the player can see for themselves. */ ask: boolean }
 
 type State = Saved & {
   shared: Snapshot | null
   areas: Area[]
-  offenders: Offender[]
+  /** From this player's own log. */
+  killers: Killer[]
   alert: Alert | null
-  /** A reported player who just showed up in the game log. */
-  sighting: { handle: string; reports: number; typed: number; at: number } | null
-  /** The player's latest report by hand, while they can still say who did it. */
-  naming: { id: string; kind: Kind; at: number } | null
+  /** Someone who killed this player before and just showed up in the game log. */
+  sighting: { handle: string; times: number; at: number } | null
   waiting: { kind: Kind; at: number } | null
   note: { text: string; good: boolean } | null
 }
@@ -57,8 +58,9 @@ function load(): Saved {
     return {
       reporter: isId(v.reporter) ? v.reporter : crypto.randomUUID(),
       own: v.own.filter((a) => readReport(a) && [a.at, a.lastAt, a.gone].every(Number.isFinite))
-        .map((a) => (a.sent === false && !a.from ? { ...a, sent: undefined } : a)),
-      kills: v.kills.filter((k) => isHandle(k.handle) && Number.isFinite(k.at)),
+        // Copies up to 0.7.0 kept names in reports, and names the player typed.
+        .map((a) => ({ ...a, killer: undefined, typed: undefined, ...(a.sent === false && !a.from ? { sent: undefined } : {}) })),
+      kills: v.kills.filter((k) => !(k as { typed?: true }).typed && isHandle(k.handle) && Number.isFinite(k.at)),
     }
   } catch {
     return { reporter: crypto.randomUUID(), own: [], kills: [] }
@@ -71,29 +73,19 @@ const day = (at: number) => Math.floor(at / 86_400_000)
 function combine({ own, kills, shared }: Pick<State, 'own' | 'kills' | 'shared'>, now: number) {
   const { code } = useShard.getState()
   const seen = new Set(shared?.areas.map((a) => a.id))
-  const counts = new Map<string, Offender>((shared?.offenders ?? []).map((o) => [o.handle.toLowerCase(), o]))
-  const mine = new Map<string, Offender & { days: Set<number> }>()
+  const killers = new Map<string, Killer>()
   for (const k of kills) {
-    const key = k.handle.toLowerCase()
-    const o = mine.get(key) ?? { handle: k.handle, reports: 0, typed: 0, lastAt: 0, days: new Set() }
-    // Like the service: once a day against the same player, and a typed name once for each player.
-    if (k.typed) o.typed = 1
-    else Object.assign(o, { handle: k.handle, reports: o.days.add(day(k.at)).size })
-    o.lastAt = Math.max(o.lastAt, k.at)
-    mine.set(key, o)
-  }
-  for (const [key, { handle, reports, typed, lastAt }] of mine) {
-    const o = counts.get(key)
-    counts.set(key, { handle: o?.handle ?? handle, reports: Math.max(o?.reports ?? 0, reports), typed: Math.max(o?.typed ?? 0, typed), lastAt: Math.max(o?.lastAt ?? 0, lastAt) })
+    const o = killers.get(k.handle.toLowerCase())
+    killers.set(k.handle.toLowerCase(), { handle: k.handle, times: (o?.times ?? 0) + 1, lastAt: Math.max(o?.lastAt ?? 0, k.at) })
   }
   return {
     areas: [...(shared?.areas ?? []), ...own.filter((a) => !seen.has(a.id) && !(code && a.shard && a.shard !== code))].filter((a) => isLive(a, now)),
-    offenders: [...counts.values()].sort((a, b) => b.reports - a.reports || b.typed - a.typed || b.lastAt - a.lastAt),
+    killers: [...killers.values()].sort((a, b) => b.times - a.times || b.lastAt - a.lastAt),
   }
 }
 
 const saved = load()
-export const useDanger = create<State>(() => ({ ...saved, shared: null, ...combine({ ...saved, shared: null }, Date.now()), alert: null, sighting: null, naming: null, waiting: null, note: null }))
+export const useDanger = create<State>(() => ({ ...saved, shared: null, ...combine({ ...saved, shared: null }, Date.now()), alert: null, sighting: null, waiting: null, note: null }))
 
 function update(patch: Partial<Pick<State, 'own' | 'kills' | 'shared'>>, now = Date.now()) {
   const s = { ...useDanger.getState(), ...patch }
@@ -133,7 +125,7 @@ async function call(path: string, body?: object): Promise<Snapshot> {
   if ((useShard.getState().code ?? 'none') !== shard) throw new Error('The player changed shards meanwhile')
   return {
     areas: v.areas.filter((a) => readReport(a) && [a.at, a.lastAt, a.gone].every(Number.isFinite)),
-    offenders: v.offenders.filter((o) => isHandle(o.handle) && Number.isFinite(o.reports) && Number.isFinite(o.typed)),
+    offenders: [],
   }
 }
 
@@ -152,9 +144,6 @@ async function send(a: Own) {
     say('The report service did not take this report')
     return
   }
-  // Named while the report was on its way.
-  const { killer } = useDanger.getState().own.find((o) => o.id === a.id) ?? {}
-  if (killer && !shared.areas.find((o) => o.id === a.id)?.killer) shared = await call('/v1/name', { id: a.id, killer })
   update({ shared, own: useDanger.getState().own.filter((o) => o.id !== a.id) })
   return shared
 }
@@ -196,47 +185,22 @@ let samples: Sample[] = []
 const visits = new Map<string, { asked: boolean }>()
 
 function add(kind: Kind, where: Sample | Spot, from: From, now: number, killer?: string) {
-  const report: Report = { id: crypto.randomUUID(), kind, ...('global' in where ? spotOf(where) : where), ...(killer ? { killer } : {}) }
+  const report: Report = { id: crypto.randomUUID(), kind, ...('global' in where ? spotOf(where) : where) }
   const { own, kills } = useDanger.getState(), { code, seen } = useShard.getState()
-  if (reported.some((r) => r.shard === code && repeats(report, r, now))) return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
+  if (reported.some((r) => r.shard === code && repeats(report, r, now))) {
+    if (killer) update({ kills: [...kills, { id: crypto.randomUUID(), handle: killer, at: now }] }, now)
+    return say(killer ? `Killed by ${killer} · already reported` : 'You already reported this area', true)
+  }
   visits.set(report.id, { asked: true })
   reported = [...reported.filter((r) => now - r.at < SPOT_MS * 10), { ...report, at: now, shard: code }]
-  hold({ id: report.id, text: `${label(kind)} report${killer ? ` on ${killer}` : ''}`, until: now + HOLD_MS, shared: sharing(), cancel: () => void undoReport(report.id), done: () => void sync() }, now)
+  hold({ id: report.id, text: `${label(kind)} report`, until: now + HOLD_MS, shared: sharing(), cancel: () => void undoReport(report.id), done: () => void sync() }, now)
   update({
     own: [...own, { ...report, at: now, lastAt: now, gone: 0, from, ...(code ? { shard: code } : seen ? { on: seen } : {}), ...(sharing() ? { sent: false } : {}) }],
     kills: killer ? [...kills, { id: report.id, handle: killer, at: now }] : kills,
   }, now)
-  if (!killer) useDanger.setState({ naming: { id: report.id, kind, at: now } })
-  say(killer ? `Killed by ${killer} · area reported` : `${label(kind)} reported · add a name on the map`, true)
+  say(killer ? `Killed by ${killer} · area reported` : `${label(kind)} reported`, true)
 }
 const label = (kind: Kind) => (kind === 'pvp' ? 'PvP' : 'Griefing')
-
-/** Says who did it, for the report just made by hand. True when the name was taken. */
-export async function nameAttacker(text: string, now = Date.now()) {
-  const { naming, own } = useDanger.getState()
-  const killer = text.trim()
-  if (!naming) return false
-  if (!isHandle(killer)) { say('Use the name as the game shows it: letters, numbers, _ and -'); return false }
-  const mine = own.some((a) => a.id === naming.id)
-  if (!mine && sharing()) {
-    try {
-      update({ shared: await call('/v1/name', { id: naming.id, killer }) })
-    } catch (err) {
-      const late = (err as { status?: number }).status === 409
-      if (late) useDanger.setState({ naming: null })
-      say(late ? 'Too late to add a name to that report' : 'Could not reach the report service')
-      return false
-    }
-  }
-  const name = <T extends Report>(a: T): T => (a.id === naming.id ? { ...a, killer, typed: true } : a)
-  reported = reported.map(name)
-  const s = useDanger.getState()
-  update({ own: s.own.map(name), kills: [...s.kills.filter((k) => k.id !== naming.id), { id: naming.id, handle: killer, at: now, typed: true }] })
-  useDanger.setState({ naming: null })
-  say(`${killer} added to your report`, true)
-  return true
-}
-export const skipName = () => useDanger.setState({ naming: null })
 
 /** This session's own reports, for undo and to spot repeats once the service holds them. */
 let reported: (Report & { at: number; shard: string | null })[] = []
@@ -306,7 +270,6 @@ export async function undoReport(id = reported.at(-1)?.id) {
   }
   reported = reported.filter((r) => r.id !== last.id)
   update({ own: own.filter((a) => a.id !== last.id), kills: kills.filter((k) => k.id !== last.id), ...(sent ? {} : { shared }) })
-  if (useDanger.getState().naming?.id === last.id) skipName()
   say(sent ? 'Report taken back' : 'Report cancelled', true)
 }
 
@@ -326,12 +289,10 @@ const sighted = new Map<string, number>()
 /** Another player's name turned up in the game log, so they are close by. */
 export function onSeen(handle: string, at: number, now = Date.now()) {
   if (now - at > 60_000 || !useOverlayStore.getState().dangerAlerts) return
-  const { offenders, kills } = useDanger.getState()
-  const known = offenders.find((o) => sameName(o.handle, handle))
-  // One stranger's typing is not enough to call someone dangerous. The log, a second player or your own word is.
-  if (!known || !(known.reports || known.typed >= AGREE || kills.some((k) => sameName(k.handle, handle))) || now - (sighted.get(handle) ?? 0) < SIGHTING_GAP_MS) return
+  const known = useDanger.getState().killers.find((o) => sameName(o.handle, handle))
+  if (!known || now - (sighted.get(handle) ?? 0) < SIGHTING_GAP_MS) return
   sighted.set(handle, now)
-  const sighting = { handle, reports: known.reports, typed: known.typed, at: now }
+  const sighting = { handle, times: known.times, at: now }
   useDanger.setState({ sighting })
   setTimeout(() => { if (useDanger.getState().sighting === sighting) useDanger.setState({ sighting: null }) }, SIGHTING_MS)
 }
@@ -357,7 +318,7 @@ export async function answer(present: boolean, now = Date.now()) {
 // ---------------------------------------------------------------- warnings
 
 function warn(here: Sample, now: number) {
-  const { areas, offenders, alert } = useDanger.getState()
+  const { areas, alert } = useDanger.getState()
   if (!useOverlayStore.getState().dangerAlerts) return alert && useDanger.setState({ alert: null })
   const wide = areasNear(areas, here, now, LEFT_KM)
   for (const id of visits.keys()) if (!wide.some((n) => n.area.id === id)) visits.delete(id)
@@ -368,15 +329,15 @@ function warn(here: Sample, now: number) {
   if (asking.length) {
     for (const n of near) visits.set(n.area.id, { asked: n.km <= RADIUS_KM || Boolean(visits.get(n.area.id)?.asked) })
     // Someone told on the way in is only asked now, without the flashing again.
-    return useDanger.setState({ alert: { ...describe(inside, offenders, now), ids: inside.map((n) => n.area.id), ask: true, at: fresh.length || !alert ? now : alert.at, until: now + ASK_MS } })
+    return useDanger.setState({ alert: { ...describe(inside, now), ids: inside.map((n) => n.area.id), ask: true, at: fresh.length || !alert ? now : alert.at, until: now + ASK_MS } })
   }
   if (fresh.length) {
     for (const n of fresh) visits.set(n.area.id, { asked: false })
-    return useDanger.setState({ alert: { ...describe(near, offenders, now), ids: near.map((n) => n.area.id), ask: false, at: now, until: now + WARN_MS } })
+    return useDanger.setState({ alert: { ...describe(near, now), ids: near.map((n) => n.area.id), ask: false, at: now, until: now + WARN_MS } })
   }
   if (!alert) return
   const still = near.filter((n) => alert.ids.includes(n.area.id))
-  useDanger.setState({ alert: still.length && now < alert.until ? { ...alert, ...describe(still, offenders, now), ids: still.map((n) => n.area.id) } : null })
+  useDanger.setState({ alert: still.length && now < alert.until ? { ...alert, ...describe(still, now), ids: still.map((n) => n.area.id) } : null })
 }
 
 /** The game log named the shard the player joined. */
@@ -424,8 +385,7 @@ export function startDanger() {
   // Without new positions, warnings still have to end and old areas still have to go.
   const tick = setInterval(() => {
     const now = Date.now()
-    const { alert, naming } = useDanger.getState()
-    if (naming && now - naming.at > NAME_MS) skipName()
+    const { alert } = useDanger.getState()
     if (alert && now > alert.until) useDanger.setState({ alert: null })
   }, 1000)
   let synced = Date.now()

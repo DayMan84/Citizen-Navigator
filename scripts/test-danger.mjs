@@ -155,9 +155,9 @@ test('a death is reported where it happened, not where you wake up, and old log 
   await p.stand('hurston', 900)
   p.onDeath('Some_Pilot', at + 100)
   const [area] = p.state().areas
-  assert.equal(area.killer, 'Some_Pilot')
+  assert(!JSON.stringify(p.state().own).includes('Some_Pilot'), 'the report has no name')
   assert(p.overlaps(area, { ...area, km: [1000.1 * Math.cos(0.35), 1000.1 * Math.sin(0.35), 0] }))
-  assert.deepEqual(p.state().offenders.map((o) => [o.handle, o.reports]), [['Some_Pilot', 1]])
+  assert.deepEqual(p.state().killers.map((o) => [o.handle, o.times]), [['Some_Pilot', 1]])
   p.onDeath('Old_Pilot', Date.now() - 3600_000)
   assert.equal(p.state().areas.length, 1)
   p.onSeen('Stranger', Date.now())
@@ -192,7 +192,6 @@ test('a death with no /showlocation before it is placed on the map by the player
   p.reportHere('pvp')
   assert.deepEqual([p.state().areas.length, p.state().waiting], [0, null], 'waking up somewhere else is not where it happened')
   p.reportAt('pvp', { system: 'stanton', body: 'hurston', km: [1000, 0, 0] })
-  assert.deepEqual([p.state().areas[0].killer, p.state().areas[0].typed], ['Some_Pilot', undefined])
   assert.deepEqual(p.state().kills.length, 1)
   p.stop()
 })
@@ -226,7 +225,6 @@ test('a spot picked on the map is reported there, wherever the player is', async
   await p.stand('hurston', 0)
   p.reportAt('pvp', { system: 'stanton', body: 'aberdeen', km: [274, 0, 0] })
   assert.deepEqual([p.state().areas[0].body, p.state().areas[0].km], ['aberdeen', [274, 0, 0]])
-  assert.equal(p.state().naming.kind, 'pvp', 'the attacker can be named')
   const station = p.getAllPlaces().find((b) => b.kind === 'lagrange')
   p.reportAt('griefing', { system: 'stanton', global: p.currentGlobalPosition(station), at: Date.now() })
   const last = p.state().areas.at(-1)
@@ -257,9 +255,10 @@ test('players share reports: one answer makes an area yellow and a second remove
   assert.equal(a.state().own.length, 0, 'handed over')
   assert.equal(a.state().areas.length, 1)
   await Promise.all([b.sync(), c.sync()])
-  for (const p of [b, c]) { await p.stand('hurston', 20); assert.equal(p.state().alert.ask, true); assert.match(p.state().alert.who, /Some_Pilot, reported once/) }
+  for (const p of [b, c]) { await p.stand('hurston', 20); assert.equal(p.state().alert.ask, true) }
   b.onSeen('Some_Pilot', Date.now())
-  assert.equal(b.state().sighting.reports, 1)
+  assert.equal(b.state().sighting, null, 'nobody else hears who it was')
+  assert(!s.sent.some((body) => body.includes('Some_Pilot')))
   await b.answer(false)
   await a.sync()
   assert.equal(a.levelOf(a.state().areas[0]), 'yellow')
@@ -269,7 +268,7 @@ test('players share reports: one answer makes an area yellow and a second remove
   assert.equal(a.state().areas.length, 1, 'one player cannot remove it alone')
   await c.answer(false)
   await Promise.all([a.sync(), b.sync()])
-  for (const p of [a, b, c]) { assert.equal(p.state().areas.length, 0); assert.equal(p.state().offenders[0].reports, 1, 'the record stays'); p.stop() }
+  for (const p of [a, b, c]) { assert.equal(p.state().areas.length, 0); p.stop() }
   assert(!s.sent.some((body) => body.includes('TestPilot')))
 })
 test('the warning and the heatmap turn off apart from each other, and a warning on screen goes at once', async () => {
@@ -289,61 +288,42 @@ test('the warning and the heatmap turn off apart from each other, and a warning 
   a.stop(); b.stop()
 })
 
-test('a typed name is marked unconfirmed, and warns others only when two players agree', async () => {
-  const s = service()
-  const [a, b, c] = await Promise.all([player(s), player(s), player(s)])
-  await a.stand('hurston', 0)
-  a.reportHere('griefing')
+test('no report holds a name, and who killed you stays on this computer', async () => {
+  const s = service(), [a, b] = [await player(s), await player(s)]
+  a.onDeath('Some_Pilot', await a.stand('hurston', 0))
   await settle()
-  assert.equal(await a.nameAttacker('not a name!'), false)
-  assert(a.state().naming, 'can be tried again')
-  assert.equal(await a.nameAttacker(' bad_pilot '), true)
-  assert.equal(a.state().naming, null)
-  await b.sync()
-  assert.deepEqual([b.state().areas[0].killer, b.state().areas[0].typed], ['bad_pilot', true])
-  await b.stand('hurston', 20)
-  assert.match(b.state().alert.who, /bad_pilot, named by 1 player, unconfirmed/)
-  b.onSeen('Bad_Pilot', Date.now())
-  assert.equal(b.state().sighting, null, 'one stranger is not enough')
-  a.onSeen('Bad_Pilot', Date.now())
-  assert.equal(a.state().sighting.reports, 0, 'your own word is enough for you')
-  await c.stand('hurston', 400)
-  c.reportHere('pvp')
-  const named = c.nameAttacker('BAD_PILOT') // while the report is still on its way
-  await named; await settle(); await b.sync()
-  assert.equal(c.state().own.length, 0)
-  assert.deepEqual(b.state().offenders.map((o) => [o.reports, o.typed]), [[0, 2]], 'capitals do not matter')
-  b.onSeen('Bad_Pilot', Date.now())
-  assert.deepEqual([b.state().sighting.reports, b.state().sighting.typed], [0, 2])
-  c.onDeath('Bad_Pilot', await c.stand('hurston', 401))
+  a.onDeath('Other_Pilot', await a.stand('hurston', 1))
   await settle(); await b.sync()
-  assert.deepEqual(b.state().offenders.map((o) => [o.handle, o.reports, o.typed]), [['Bad_Pilot', 1, 1]], 'the log outranks typing')
-  await a.undoReport(); await b.sync()
-  assert.equal(b.state().offenders[0].typed, 0, 'taken back with its report')
-  for (const p of [a, b, c]) p.stop()
+  assert.deepEqual([b.state().areas.length, b.state().killers], [1, []])
+  assert.deepEqual(a.state().killers.map((k) => [k.handle, k.times]).sort(), [['Other_Pilot', 1], ['Some_Pilot', 1]], 'the second one in the same area too')
+  a.onSeen('other_pilot', Date.now())
+  assert.deepEqual([a.state().sighting.handle, a.state().sighting.times], ['other_pilot', 1])
+  assert(!s.sent.some((body) => /_pilot/i.test(body)))
+  a.stop(); b.stop()
 })
-test('a name can be added without the service, corrected once shared, and not by anyone else or too late', async () => {
-  const p = await player()
-  await p.stand('hurston', 0)
-  p.reportHere('pvp')
-  await p.nameAttacker('Bad_Pilot')
-  assert.deepEqual(p.state().offenders.map((o) => [o.reports, o.typed]), [[0, 1]])
-  assert.equal(p.load().useDanger.getState().areas[0].typed, true, 'kept after a restart')
+test('names that copies up to 0.7.0 kept in reports, or that a player typed, are dropped', async () => {
+  const s = service(), p = await player(s)
+  s.down = true
+  await p.stand('hurston', 0); p.reportHere('pvp'); await settle()
+  const key = 'sc-nav-danger-v1', old = JSON.parse(p.store.get(key))
+  Object.assign(old.own[0], { killer: 'Typed_Pilot', typed: true })
+  old.kills = [{ id: old.own[0].id, handle: 'Typed_Pilot', at: Date.now(), typed: true }, { id: crypto.randomUUID(), handle: 'Log_Pilot', at: Date.now() }]
+  p.store.set(key, JSON.stringify(old))
+  const { own, killers } = p.load().useDanger.getState()
+  assert.deepEqual([own.length, own[0].killer, own[0].sent, killers.map((k) => k.handle)], [1, undefined, false, ['Log_Pilot']])
   p.stop()
-  const s = service(), id = () => crypto.randomUUID(), me = id(), report = { id: id(), kind: 'pvp', system: 'pyro', body: null, km: [1, 2, 3] }
-  const post = async (to, body) => { const r = await s.fetch(SERVICE + to, { method: 'POST', body: JSON.stringify({ reporter: me, ...body }) }); return [r.status, await r.json()] }
-  s.now = 1e12
-  await post('/v1/reports', { report })
-  assert.equal((await post('/v1/name', { id: report.id, killer: '<b>' }))[0], 400)
-  assert.equal((await post('/v1/name', { id: report.id, killer: 'Someone', reporter: id() }))[0], 409)
-  await post('/v1/name', { id: report.id, killer: 'Bad_Pilt' })
-  const [, fixed] = await post('/v1/name', { id: report.id, killer: 'Bad_Pilot' })
-  assert.deepEqual(fixed.offenders.map((o) => [o.handle, o.typed]), [['Bad_Pilot', 1]], 'the misspelling is gone')
-  s.now += 31 * 60_000
-  assert.equal((await post('/v1/name', { id: report.id, killer: 'Other' }))[0], 409)
-  const logged = { ...report, id: id(), km: [900, 0, 0], killer: 'Log_Pilot' }
-  await post('/v1/reports', { report: logged })
-  assert.equal((await post('/v1/name', { id: logged.id, killer: 'Other' }))[0], 409, 'the log stands')
+})
+test('the service takes reports with a name from older copies, and drops the name', async () => {
+  const s = service(), id = () => crypto.randomUUID(), reporter = id(), report = { id: id(), kind: 'pvp', system: 'pyro', body: null, km: [1, 2, 3], killer: 'Some_Pilot', typed: true }
+  const post = async (to, body) => { const r = await s.fetch(SERVICE + to, { method: 'POST', body: JSON.stringify({ reporter, ...body }) }); return [r.status, await r.text()] }
+  // One that was stored before the service changed.
+  s.sql.prepare("INSERT INTO areas (id, reporter, kind, system, x, y, z, killer, at, last_at) VALUES (?, 'r', 'pvp', 'pyro', 900, 0, 0, 'Some_Pilot', ?, ?)").run(id(), Date.now(), Date.now())
+  s.sql.prepare("INSERT INTO kills (handle, reporter, day, area, at) VALUES ('Some_Pilot', 'r', 1, 'a', ?)").run(Date.now())
+  for (const [status, text] of [await post('/v1/reports', { report }), await post('/v1/name', { id: report.id, killer: 'Some_Pilot' })]) {
+    assert.equal(status, 200, 'an error would make them send it forever')
+    assert.deepEqual([JSON.parse(text).areas.length, JSON.parse(text).offenders, text.includes('Some_Pilot')], [2, [], false])
+  }
+  assert.deepEqual([s.sql.prepare('SELECT COUNT(killer) AS n FROM areas').get().n, s.sql.prepare('SELECT COUNT(*) AS n FROM kills').get().n], [1, 1], 'nothing added')
 })
 test('a report can be cancelled before anyone else sees it, and goes out when nobody does', async () => {
   const s = service()
@@ -357,18 +337,17 @@ test('a report can be cancelled before anyone else sees it, and goes out when no
   assert.deepEqual([held.text, held.shared, held.until - Date.now() > 9000], ['PvP report', true, true])
   a.cancelHold(held.id)
   await quiet(); await a.sync()
-  assert.deepEqual([posts(), a.state().areas.length, a.state().naming, a.useHolds.getState().items.length], [0, 0, null, 0])
+  assert.deepEqual([posts(), a.state().areas.length, a.useHolds.getState().items.length], [0, 0, 0])
   a.reportHere('griefing')
   assert.equal(a.state().areas.length, 1, 'a cancelled report does not count as a repeat')
-  await a.nameAttacker('Bad_Pilot')
   await settle()
-  assert.equal(posts(), 1, 'the name goes along with it')
-  assert.deepEqual([a.state().areas[0].kind, a.state().areas[0].killer, a.state().areas[0].typed], ['griefing', 'Bad_Pilot', true])
+  assert.equal(posts(), 1)
+  assert.equal(a.state().areas[0].kind, 'griefing')
   a.onDeath('Some_Pilot', await a.stand('hurston', 400))
-  assert.match(a.useHolds.getState().items[0].text, /on Some_Pilot/)
+  assert.match(a.useHolds.getState().items[0].text, /PvP report/)
   a.cancelHold(a.useHolds.getState().items[0].id)
   await quiet()
-  assert.deepEqual([posts(), a.state().offenders.length], [1, 1], 'nobody is blamed for a cancelled one')
+  assert.deepEqual([posts(), a.state().killers.length], [1, 0], 'nobody is blamed for a cancelled one')
   a.stop()
 })
 test('cancelling works while a report waits for a position, and while it is on its way', async () => {
@@ -383,7 +362,7 @@ test('cancelling works while a report waits for a position, and while it is on i
   await a.stand('hurston', 0)
   assert.equal(a.state().areas.length, 0)
   a.reportHere('pvp')
-  const { id } = a.state().naming
+  const { id } = a.state().own[0]
   a.releaseAll()
   await a.undoReport(id)
   await quiet(); await b.sync()
@@ -412,26 +391,24 @@ test('a report made offline is sent later, and turning sharing off keeps it here
   assert.equal(a.state().areas.length, 0)
   a.stop(); b.stop()
 })
-test('the service refuses nonsense and floods, forgets old areas, and counts a victim once a day', async () => {
+test('the service refuses nonsense and floods, and forgets old areas', async () => {
   const s = service()
   const id = () => crypto.randomUUID()
   const post = (to, body) => s.fetch(SERVICE + to, { method: 'POST', body: JSON.stringify(body) })
   const report = (over = {}) => ({ id: id(), kind: 'pvp', system: 'stanton', body: 'hurston', km: [1000, 0, 0], ...over })
   const reporter = id()
-  for (const bad of [{ kind: 'x' }, { system: 'sol' }, { km: [1, 2] }, { km: [1, 2, null] }, { killer: "x'; DROP TABLE areas" }, { id: '1' }, { body: '<b>' }]) assert.equal((await post('/v1/reports', { reporter, report: report(bad) })).status, 400, JSON.stringify(bad))
+  for (const bad of [{ kind: 'x' }, { system: 'sol' }, { km: [1, 2] }, { km: [1, 2, null] }, { id: '1' }, { body: '<b>' }]) assert.equal((await post('/v1/reports', { reporter, report: report(bad) })).status, 400, JSON.stringify(bad))
   assert.equal((await post('/v1/reports', { reporter: 'me', report: report() })).status, 400)
   assert.equal((await post('/v1/answers', { reporter, ids: [], present: true })).status, 400)
   s.now = 1e12
   const statuses = []
-  for (let i = 0; i < 22; i++) statuses.push((await post('/v1/reports', { reporter, report: report({ km: [1000, i * 60, 0], killer: 'Some_Pilot' }) })).status)
+  for (let i = 0; i < 22; i++) statuses.push((await post('/v1/reports', { reporter, report: report({ km: [1000, i * 60, 0] }) })).status)
   assert.equal(statuses.filter((v) => v === 200).length, 20)
   assert.equal(statuses.at(-1), 429)
   const get = async () => (await s.fetch(SERVICE + '/v1/areas')).json()
-  assert.equal((await get()).offenders[0].reports, 1)
   s.now += 25 * 3600_000
   const later = await get()
   assert.equal(later.areas.length, 0)
-  assert.equal(later.offenders.length, 1)
   const mine = report()
   await post('/v1/reports', { reporter, report: mine })
   await post('/v1/undo', { reporter: id(), id: mine.id })
@@ -453,15 +430,14 @@ test('the shading is 50 km across the ground from the attack, and no more, on ev
   p.stop()
 })
 
-test('reports, warnings and names stay on their shard, and nobody is told which one', async () => {
+test('reports and warnings stay on their shard, and nobody is told which one', async () => {
   const s = service()
   const [a, near, far] = await Promise.all([player(s), player(s), player(s, OTHER)])
   a.onDeath('Some_Pilot', await a.stand('hurston', 0))
   await settle(); await Promise.all([near.sync(), far.sync()])
-  assert.deepEqual([near.state().areas.length, near.state().offenders.length], [1, 1])
-  assert.deepEqual([far.state().areas, far.state().offenders], [[], []])
-  await far.stand('hurston', 10); far.onSeen('Some_Pilot', Date.now())
-  assert.deepEqual([far.state().alert, far.state().sighting], [null, null])
+  assert.deepEqual([near.state().areas.length, far.state().areas.length], [1, 0])
+  await far.stand('hurston', 10)
+  assert.equal(far.state().alert, null)
   assert(!JSON.stringify(near.state().shared).includes(near.useShard.getState().code))
   assert(!s.sent.some((b) => b.includes(SHARD)), 'the name itself is never sent')
   await far.confirmShard(SHARD); await quiet()
@@ -500,10 +476,10 @@ test('a database from before shards keeps its reports after the update', async (
   const sql = new DatabaseSync(':memory:')
   sql.exec(`CREATE TABLE areas (id TEXT PRIMARY KEY, reporter TEXT NOT NULL, kind TEXT NOT NULL, system TEXT NOT NULL, body TEXT, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, killer TEXT, typed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, last_at INTEGER NOT NULL);
     CREATE TABLE kills (handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (handle, reporter, day));
-    INSERT INTO kills VALUES ('Some_Pilot', 'r', 1, 'a', 2, 0)`)
+    INSERT INTO areas VALUES ('a', 'r', 'pvp', 'pyro', NULL, 1, 2, 3, NULL, 0, 1, 1)`)
   const sqlOf = (f) => fs.readFileSync(path.join(root, 'server', f), 'utf8')
   sql.exec(sqlOf('add-shards.sql')); sql.exec(sqlOf('schema.sql'))
-  assert.deepEqual({ ...sql.prepare('SELECT handle, shard FROM kills').get() }, { handle: 'Some_Pilot', shard: '' })
+  assert.equal(sql.prepare('SELECT shard FROM areas').get().shard, '')
   const fresh = new DatabaseSync(':memory:'); fresh.exec(sqlOf('schema.sql'))
   for (const t of ['areas', 'kills']) assert.deepEqual(sql.prepare(`SELECT name, "notnull", pk FROM pragma_table_info('${t}')`).all(), fresh.prepare(`SELECT name, "notnull", pk FROM pragma_table_info('${t}')`).all())
 })

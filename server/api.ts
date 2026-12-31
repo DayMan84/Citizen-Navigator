@@ -3,7 +3,7 @@ import { handleMaps } from './maps'
 import { handleMissions } from './missions'
 import { handleOres } from './ores'
 import { handlePlaces } from './places'
-import { GONE, LIFE_MS, NAME_MS, RECORD_MS, REPEAT_MS, isHandle, isId, isShard, readReport, repeats, type Area, type Offender, type Report, type Snapshot } from './rules'
+import { GONE, LIFE_MS, RECORD_MS, REPEAT_MS, isId, isShard, readReport, repeats, type Area, type Report, type Snapshot } from './rules'
 
 export type Row = Record<string, string | number | null>
 type Statement = { bind(...values: unknown[]): Statement; all(): Promise<{ results: Row[] }> }
@@ -21,7 +21,7 @@ export const reply = (status: number, body: unknown) => new Response(typeof body
 function area(r: Row): Area {
   return {
     id: String(r.id), kind: r.kind as Area['kind'], system: String(r.system), body: r.body as string | null, km: [Number(r.x), Number(r.y), Number(r.z)],
-    ...(r.killer ? { killer: String(r.killer), ...(r.typed ? { typed: true as const } : {}) } : {}), at: Number(r.at), lastAt: Number(r.last_at), gone: Number(r.gone ?? 0),
+    at: Number(r.at), lastAt: Number(r.last_at), gone: Number(r.gone ?? 0),
   }
 }
 
@@ -33,45 +33,25 @@ function area(r: Row): Area {
 export async function snapshot(db: Database, now: number, shard = ''): Promise<Snapshot> {
   if (shard === 'none') return { areas: [], offenders: [], separate: true }
   const areas = await db.prepare('SELECT a.*, (SELECT COUNT(*) FROM quiet q WHERE q.area = a.id) AS gone FROM areas a WHERE a.shard = ? AND a.last_at > ? ORDER BY a.at DESC LIMIT 2000').bind(shard, now - LIFE_MS).all()
-  const kills = await db.prepare(`SELECT COALESCE(MAX(CASE typed WHEN 0 THEN handle END), MAX(handle)) AS name, SUM(typed = 0) AS reports,
-    COUNT(DISTINCT CASE typed WHEN 1 THEN reporter END) AS typed, MAX(at) AS last_at FROM kills WHERE shard = ? AND at > ? GROUP BY handle ORDER BY reports DESC, typed DESC LIMIT 2000`).bind(shard, now - RECORD_MS).all()
   return {
     areas: areas.results.map(area).filter((a) => a.gone < GONE),
-    offenders: kills.results.map((r): Offender => ({ handle: String(r.name), reports: Number(r.reports), typed: Number(r.typed), lastAt: Number(r.last_at) })),
+    offenders: [],
     ...(shard ? { separate: true as const } : {}),
   }
 }
-
-/** Counts a name against its player. The log's word replaces a typed one from the same day. */
-const blame = (db: Database, killer: string, reporter: string, area: string, typed: boolean, shard: string, now: number) =>
-  db.prepare(`INSERT INTO kills (handle, reporter, day, area, at, typed, shard) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT DO UPDATE SET handle = excluded.handle, typed = 0, area = excluded.area, at = excluded.at WHERE excluded.typed < typed`)
-    .bind(killer, reporter, Math.floor(now / DAY), area, now, typed ? 1 : 0, shard)
 
 async function addReport(db: Database, reporter: string, report: Report, shard: string, now: number) {
   const recent = (await db.prepare('SELECT * FROM areas WHERE reporter = ? AND at > ?').bind(reporter, now - 3600_000).all()).results.map((r) => ({ ...area(r), shard: r.shard }))
   if (recent.some((r) => r.id === report.id || (r.shard === shard && repeats(report, r, now)))) return true
   if (recent.length >= PER_HOUR) return false
-  const { id, kind, system, body, km, killer, typed = false } = report
+  const { id, kind, system, body, km } = report
   await db.batch([
     db.prepare('DELETE FROM quiet WHERE area IN (SELECT id FROM areas WHERE last_at <= ?)').bind(now - LIFE_MS),
     db.prepare('DELETE FROM areas WHERE last_at <= ?').bind(now - LIFE_MS),
+    // Names from before 0.7.1. Nothing reads them, and no new ones come in.
     db.prepare('DELETE FROM kills WHERE at <= ?').bind(now - RECORD_MS),
-    db.prepare('INSERT OR IGNORE INTO areas (id, reporter, kind, system, body, x, y, z, killer, typed, at, last_at, shard) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, reporter, kind, system, body, ...km, killer ?? null, typed ? 1 : 0, now, now, shard),
-    ...(killer ? [blame(db, killer, reporter, id, typed, shard, now)] : []),
-  ])
-  return true
-}
-
-/** Adds or corrects the attacker's name on the player's own recent report. A name from the game log stands. */
-async function addName(db: Database, reporter: string, id: string, killer: string, now: number) {
-  const own = await db.prepare('SELECT id, shard FROM areas WHERE id = ? AND reporter = ? AND at > ? AND (killer IS NULL OR typed = 1)').bind(id, reporter, now - NAME_MS).all()
-  if (!own.results.length) return false
-  await db.batch([
-    db.prepare('DELETE FROM kills WHERE area = ? AND reporter = ? AND typed = 1').bind(id, reporter),
-    db.prepare('UPDATE areas SET killer = ?, typed = 1 WHERE id = ?').bind(killer, id),
-    blame(db, killer, reporter, id, true, String(own.results[0].shard), now),
+    db.prepare('INSERT OR IGNORE INTO areas (id, reporter, kind, system, body, x, y, z, at, last_at, shard) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, reporter, kind, system, body, ...km, now, now, shard),
   ])
   return true
 }
@@ -140,8 +120,7 @@ export async function handle(request: Request, db: Database, now = Date.now(), r
     if (!Array.isArray(ids) || !ids.length || ids.length > 50 || !ids.every(isId) || typeof present !== 'boolean') return reply(400, { error: 'Bad answer' })
     await addAnswer(db, reporter, ids, present, now)
   } else if (pathname === '/v1/name') {
-    if (!isId(body.id) || !isHandle(body.killer)) return reply(400, { error: 'Bad name' })
-    if (!(await addName(db, reporter, body.id, body.killer, now))) return reply(409, { error: 'Too late' })
+    // Copies of the app up to 0.7.0 send names here. They are dropped. An error would make those copies send the report again and again.
   } else if (pathname === '/v1/undo') {
     if (!isId(body.id)) return reply(400, { error: 'Bad id' })
     await undo(db, reporter, body.id, now)
