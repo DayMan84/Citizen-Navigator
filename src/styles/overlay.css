@@ -3624,10 +3624,6 @@ button.ark-system-title:hover {
 .map-danger strong { font-size: 16px; }
 .map-danger > i { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .map-danger > div { display: flex; gap: 8px; align-items: center; }
-.map-danger-name { border-width: 1px; }
-.map-danger-name input { width: 170px; padding: 5px 8px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line); color: var(--text); font: inherit; }
-.map-danger-name small { opacity: 0.75; }
-.map-danger-name button { white-space: nowrap; }
 .map-holds { position: absolute; bottom: 54px; left: 50%; z-index: 70; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; max-width: 90%; }
 .map-hold { display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: rgba(2, 12, 24, 0.96); border: 1px solid var(--accent); color: var(--text); font: 500 13px/1.35 var(--font-body); }
 .map-hint ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }

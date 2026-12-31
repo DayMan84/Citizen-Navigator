@@ -7,11 +7,10 @@ CREATE TABLE IF NOT EXISTS areas (
 CREATE INDEX IF NOT EXISTS areas_reporter ON areas (reporter, at);
 -- Players who found an area quiet since it was last confirmed.
 CREATE TABLE IF NOT EXISTS quiet (area TEXT NOT NULL, reporter TEXT NOT NULL, PRIMARY KEY (area, reporter));
--- One player counts once a day against another on each shard, however often they are killed.
--- `typed` is 1 for a name the player typed, and 0 for one from the game log.
+-- Attackers' names from copies of the app up to 0.7.0. Nothing is added or given out since 0.7.1, and rows are deleted after 90 days.
 CREATE TABLE IF NOT EXISTS kills (
   handle TEXT NOT NULL COLLATE NOCASE, reporter TEXT NOT NULL, day INTEGER NOT NULL, area TEXT NOT NULL, at INTEGER NOT NULL, typed INTEGER NOT NULL DEFAULT 0,
-  shard TEXT NOT NULL DEFAULT '', PRIMARY KEY (handle, reporter, day, shard)
+  PRIMARY KEY (handle, reporter, day)
 );
 -- Players' ore finds. One player counts once in a cell, for each ore and game version.
 CREATE TABLE IF NOT EXISTS ore_finds (
