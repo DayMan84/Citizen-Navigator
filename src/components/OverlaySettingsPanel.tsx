@@ -954,6 +954,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
             {s.passengers && <>
               <Toggle label="Sign and flights button over the game" k="passengerBar" />
               <Toggle label="Cabin sounds" k="passengerSound" />
+              <Toggle label="Flight attendant" k="passengerVoice" />
               <Toggle label="Traffic on the map" k="showTraffic" />
               <KeyList ids={['seatbeltSign', 'passengerList']} hotkeys={hotkeys} onEdit={editKeys} />
               {window.scNav?.resetPassengerBar && <button type="button" className="ovl-chip" onClick={() => window.scNav.resetPassengerBar?.()}>Put the separate sign and flight list back</button>}

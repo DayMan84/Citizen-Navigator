@@ -12,14 +12,15 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 - **Finds places** and [guides you there](#destinations-and-routes), with distance, bearing, arrival time and quantum jumps.
 - **Shows your position** on the map, with latitude, longitude, height and local time, and follows you between star systems.
-- **Stays out of the way.** [Game mode](#the-flight-card) shrinks the map to a flight card, and your clicks go to the game.
+- **Stays out of the way.** [Game mode](#the-flight-card) shrinks the map to a flight card, and your clicks go to the game. The card can take the [colors of your ship](#separate-pieces-themes-and-ship-setups).
 - **Warns you** about [reported attacks](#pvp-and-griefing-reports) and [zones where weapons are allowed](#zone-icons).
 - **Compares routes** by [time, fuel and reported risk](#route-planner).
 - **Talks you down to the pad** with [gates and a glide slope](#landing-approaches).
 - **Finds ores** with a [heat map of what players found](#ore-finds).
 - **Plans group [operations](#operations)** with routes, roles and live sessions.
+- **Finds you escorts and gunners** through [missions](#missions) for players on your shard.
 - **Lets you write [expeditions](#expeditions)** with stages, clues and photos for other players, and play theirs.
-- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been and a [field guide](#field-guide) of what you found there.
+- **Records your flights** to [watch again in 3D](#flight-recording-and-replay), and keeps a [journal](#discovery-journal) of where you have been a [field guide](#field-guide) of what you found there, and [notes](#notes-and-mission-notes) on places and missions.
 - **Gives you passengers to fly:** virtual [passenger flights](#passenger-flights) with moods, scores and pilot ranks.
 - **Plans your photos** by [golden hour, sunsets and worlds in the sky](#photo-planner).
 - **Lets you add to the map** with [markers](#markers), [missing places](#missing-locations), [painted ground](#survey-mode) and [maps of caves](#caves-and-interiors).
@@ -28,7 +29,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 You need Windows 10 or 11 (64-bit), and Star Citizen set to **borderless** or **windowed** mode.
 
-1. Download the latest `Citizen-Navigator-…-win-x64.zip` from the [Releases page](https://github.com/DayMan84/Citizen-Navigator/releases).
+1. Download the latest `Citizen-Navigator-…-win-x64.zip` from the [Releases page](https://github.com/DayMan84/Citizen-Navigator/releases). Some features on this page are [not in it yet](#features).
 2. Right-click the zip, choose **Extract All**, and open the extracted folder.
 3. Run **Citizen-Navigator.exe**. Keep it in its folder, because it needs the files beside it.
 
@@ -55,19 +56,31 @@ The app then reconnects by itself each time it starts.
 
 ## Features
 
-[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
+[The map](#the-map-and-routes) · [Flight card](#the-flight-card) · [Reports and ores](#reports-from-other-players) · [Missions](#missions) · [Operations](#group-operations) · [Expeditions](#expeditions) · [Journal, field guide and replay](#your-flights-and-travels) · [Survey mode](#adding-to-the-map) · [Settings and shortcuts](#settings-and-shortcuts)
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
-**New since 0.4.0:** the route planner, landing approaches, braking advice, operations and their routes, live sessions, the journal, the fog of exploration with explorer mode, and flight replay. They have been tried with simulated flights, but not in the game yet, so expect rough edges. Live sessions have not been tried between two PCs.
+> **This page describes the next version.** The current download is 0.6.0, which doesn't have these yet:
+>
+> - The icons and movable windows beside the map. In 0.6.0 they are tabs at the bottom.
+> - Overlay themes, separate pieces and ship setups.
+> - Missions, and reports for your shard only. These also wait for an update of the shared service.
+> - Expeditions, the field guide, note groups, mission notes and passenger flights.
+> - The photo planner, cave maps, and tracing in survey mode.
+>
+> The [list of changes](CHANGELOG.md) has the details.
+
+**Not tried in the game yet:** these new features, and most of what came with 0.4.0 to 0.6.0, have only been tested with simulated flights and made-up data, so expect rough edges. Live sessions have not been tried between two PCs.
 
 ## The map and routes
 
 ### The map
 
-![A station on the full map, over the game](docs/images/station-map.jpg)
+![A station in Pyro on the full map, with the tools at the left and the windows' icons at the right](docs/images/station-map.jpg)
 
 The full map opens over the game. Zoom from the whole system down to a single station.
+
+The icons at the right open windows, and you can have several open at once. Drag a window by its title and resize it at an edge or corner. The app remembers where you put it.
 
 | To do this | Do this |
 | --- | --- |
@@ -108,7 +121,7 @@ With a destination set, **Routes → Route planner** compares ways to get there 
 | Stealth | Keeps away from cities, stations and rest stops |
 | Custom | Your own mix, with a slider for each |
 
-<img src="docs/images/route-planner.jpg" width="560" alt="The route planner with four routes, their time, jump distance and reported risk">
+![The route planner with four routes, their time, jump distance and reported risk](docs/images/route-planner.jpg)
 
 In this example the straight route passes a reported attack, and the cautious one goes round it for 18 seconds more.
 
@@ -138,9 +151,9 @@ The circle shows the same information in a ring that fits a round cockpit displa
 
 ![The overlay's pieces in six ships, over a drawn cockpit](docs/images/ship-layouts.jpg)
 
-The third style, **Separate pieces**, splits the card into its map, two pairs of readouts and a panel for the ship and the air. Choose **Arrange pieces** to drag each one to a free part of the dash, resize it at a corner or turn it off. The starting arrangements are estimates and have not been tried in the game yet. The picture shows made-up flights.
+The third style, **Separate pieces**, splits the card into its map, two pairs of readouts and a panel for the ship and the air. Choose **Arrange pieces** to drag each one to a free part of the dash, resize it at a corner or turn it off. The starting arrangements are estimates, so expect to move them.
 
-The overlay takes the colours of the ship you fly. Under **Settings → Overlay → Theme** you can choose a manufacturer or ship yourself, or go back to the standard look. Warnings and your destination keep their colours in every theme.
+The overlay takes the colors of the ship you fly. Under **Settings → Overlay → Theme** you can choose a manufacturer or ship yourself, or go back to the standard look. Warnings and your destination keep their colors in every theme.
 
 **A place for each ship:** open **Move and resize card** or **Arrange pieces** while you fly, and choose whether the new place is for that ship only or for every ship. The overlay then moves by itself when you change ships. Under **Ship setups** you can do the same without flying, and give a ship its own style and theme. This needs game telemetry, and stays on your computer.
 
@@ -229,7 +242,7 @@ The diamond at the right shows whether you are above or below the glide slope, a
 - **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
 - **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
 
-<img src="docs/images/approach-setup.jpg" width="560" alt="Setting up an approach with its heading, glide slope, length, hover height and speed">
+![Setting up an approach with its heading, glide slope, length, hover height and speed](docs/images/approach-setup.jpg)
 
 The app has no terrain heights. It says **TERRAIN UNKNOWN**, unless you are on a landing of your own, where it shows the clearance your ship measured. Keep looking outside. When the card says **POSITION ROUGH**, run `/showlocation`.
 
@@ -279,7 +292,7 @@ The reports and the players are under **Filters → PvP and griefing**. To turn 
 
 ![Quartz finds on Daymar as patches from blue to red](docs/images/ore-map.jpg)
 
-Choose an ore under **Filters → Ore map**. The filters open at the right of the map: drag the title to move them, or an edge to resize them. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a `/showlocation` from the last 20 seconds, near the ground, and waits a minute for you to send one. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
+Choose an ore under **Filters → Ore map**. When you find it, press `Ctrl+Alt+O` to log it where you are. `Ctrl+Alt+I` changes to the next ore. The app needs a `/showlocation` from the last 20 seconds, near the ground, and waits a minute for you to send one. To add a find somewhere else, right-click the ground on the map and choose **Add ore find here**.
 
 The map keeps two sources apart:
 
@@ -293,6 +306,8 @@ Patches show where people have looked as much as where the ore is, so a world wi
 **The finds you log are shared with everyone who uses the app.** They hold the ore, the place, the time and the game version, but not your name. Turn off **Share the finds I log** to keep new ones on your computer. **Undo last** and **Clear** also take shared finds back. Finds you logged before sharing existed are never sent.
 
 ## Missions
+
+![The Missions window with a mission of your own and two from other players](docs/images/missions.jpg)
 
 Ask other players on your shard for escort pilots and gunners, or fly for someone who asked. Open **Missions** and confirm your shard.
 
@@ -332,9 +347,11 @@ The file holds only what you see in the plan.
 
 ## Expeditions
 
+![The first stage of the example expedition, with its goal marked on the map](docs/images/expeditions.jpg)
+
 An expedition is an adventure that one player writes and others play in the game: go somewhere, recognize a rock from a photo, work out coordinates, find a cave. Players see each stage only once they completed the one before it. Everything happens inside Citizen-Navigator. The game gets no input from it.
 
-Open the **Expeditions** tab and choose **Try the example** to play "The Lost Surveyor" on Daymar. It has five stages, an optional visit at night and two endings.
+Open **Expeditions** and choose **Try the example** to play "The Lost Surveyor" on Daymar. It has five stages, an optional visit at night and two endings.
 
 ### Play one
 
@@ -366,13 +383,11 @@ The file holds your story, your photos and the places you chose. It never holds 
 
 ### Discovery journal
 
-![Daymar with only the explored ground showing and the rest covered by dark fog, beside the journal with its explorer mode switches and explored worlds](docs/images/journal.jpg)
+![Daymar with only the explored ground showing and the rest covered by dark fog, beside the journal with its totals and explored worlds](docs/images/journal.jpg)
 
-The **Journal** tab keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
+The **Journal** keeps a record of your travels: worlds and places you visited, first arrivals, distance, highest and lowest ground, longest flight, landings, sunrises and sunsets. It also lists places you were at that the map does not have yet. A wipe of the game does not touch it.
 
 - **Explorer mode** is on from the start. Fog covers ground you have not explored, so nothing of the land shows. Ground that other players put on a shared map is covered in dark teal, and your own places waiting for approval are yellow dots. Places on planets and moons appear once you have been there, and ore zones show only on explored ground. Stations, Lagrange points, jump points and other places in space that the game's own map shows are always visible, and so is what you selected, bookmarked or put on your route. Turn on **Known places** to show the rest, or **Hide fog** to switch explorer mode off. Worlds whose rotation is not known yet, such as Nyx I, stay in fog.
-- **Notes:** write one on any place under **Notes** in its details. **Journal → Notes** lists them all, takes you there or sets a route. **New group** makes a group that folds open and closed; choose it on a note to move the note there.
-- **Mission notes:** when you accept a mission in the game, the app asks on the map whether to keep a note for it. The note holds the requirements the game names and your progress, also after you drop the mission or close the game. Pick the mission up again, and the same note goes on. Count by hand what you gather: the game only counts what you hand in. Add what the game does not name under **Edit**. **New list** makes a list without a mission. **Journal → Settings** has a switch for all of it and one for the question.
 - **Settings:** the cog in the journal opens a page with all its switches.
 - **Discover places yourself:** in the journal’s settings, switch off **Discover places automatically when I visit them**. Then you add places to the map with **Mark as discovered** in their details or right-click menu, or with **Add the place where I am**. What you discovered before stays.
 - **Goals:** set objectives for yourself, such as worlds to land on, a distance to travel or something of your own. The journal ticks them off as you play and shows what you gained.
@@ -380,7 +395,23 @@ The **Journal** tab keeps a record of your travels: worlds and places you visite
 
 The journal stays on your computer and is never sent. Distances, heights, landings and flights need the game's telemetry. Without it, `/showlocation` still records worlds, nearby places and explored ground.
 
+### Notes and mission notes
+
+![The notes page of the journal, with a mission note that counts what was gathered](docs/images/notes.jpg)
+
+**Journal → Notes** keeps your notes on places and missions.
+
+- **Places:** write a note under **Notes** in the details of any place. The list takes you there or sets a route.
+- **Groups:** **New group** makes a group that folds open and closed. Choose it on a note to move the note there.
+- **Mission notes:** when you accept a mission in the game, the app asks on the map whether to keep a note for it. The note holds the requirements the game names and your progress, also after you drop the mission or close the game. Pick the mission up again, and the same note goes on.
+- **Counting:** count by hand what you gather, because the game only counts what you hand in. Add what the game does not name under **Edit**.
+- **Your own lists:** **New list** makes a list without a mission.
+
+**Journal → Settings** has a switch for all mission notes, and one for the question.
+
 ### Field guide
+
+![The field guide of Daymar, with its entries marked on the globe](docs/images/field-guide.jpg)
 
 The journal records where you have been. **Journal → Field guide** is for what you found there. Every world gets its own guide, with chapters for geological formations, flora, fauna, weather, atmospheric conditions, minerals, unusual phenomena, archaeological sites, derelict structures and scenic locations.
 
@@ -392,9 +423,11 @@ The journal records where you have been. **Journal → Field guide** is for what
 - **See what is left:** each world shows its empty chapters and the places from your journal that you have not described.
 - **Backup** saves one file with all entries and photos. Restoring adds to your guide and keeps the newer version of an entry that is in both.
 
-The field guide stays on your computer and is never sent. It has been tried with made-up entries, not in the game yet.
+The field guide stays on your computer and is never sent.
 
 ### Passenger flights
+
+![The passenger flights that leave from Everus Harbor, beside the pilot's rank and rating](docs/images/passengers.jpg)
 
 Carry virtual passengers between ports and work your way up from Cadet to Captain. The app makes the passengers up, so they are never other players. You need the game's telemetry.
 
@@ -402,6 +435,8 @@ Carry virtual passengers between ports and work your way up from Cadet to Captai
 2. Land at a city, station, rest stop or outpost, and press the flights button on the flight card or the passenger icon at the right of the map, or `Ctrl+Alt+F`. The list shows destinations, passengers, boarding time, the expected flight time and the most points a flight can pay. Flights to your destination, or to a place your tracked contract names, come first.
 3. **Accept** a flight and keep the ship on the ground until everyone is aboard.
 4. Press `Ctrl+Alt+S` for the seatbelt sign, take off, and fly them there. Keep the ship on the ground until they have left.
+
+<img src="docs/images/card-passengers.jpg" width="560" alt="The flight card with the seatbelt sign, the passengers' mood, the score and the time left">
 
 In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
@@ -431,21 +466,23 @@ A failed flight takes rank points off your total: twice what the flight pays for
 
 You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
 
+A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** in the same settings.
+
 If you take the pilot seat of another ship during a flight, the app asks whether to transfer your passengers. Both ships have to stand at the same port, or within 1 km of each other on open ground, and the new one needs enough seats. Moving costs 5 points of the score, leaves everyone in a lower mood for 3 minutes, and takes the full boarding time. Before take-off the flight gets a new expected time for the new ship. After take-off the expected arrival stays. If you leave them, they wait in the first ship, and after take-off the clock keeps running. The game does not tell two ships of the same model apart, so for those the app does not ask.
 
 The **History** tab lists your last 20 flights, with the route, ship, score, arrival, points and what went wrong. Flights that you cancel before take-off are not in it.
 
-Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or in the same settings. All of this has been tried with made-up flights, not in the game yet.
+Flights pay rank points, never UEC. Your record stays on your computer and is never sent. The green glow on the map shows these virtual flights only. You can switch it on and off with its button in the tools at the left of the map, or in the same settings.
 
 ### Flight recording and replay
 
 ![A replay of a flight over Daymar, with a timeline and graphs of speed and altitude that show where the recording paused](docs/images/flight-replay.jpg)
 
-Watch a flight again in 3D. Open **Journal → Replays**. The demonstration flight there is made up, so you can try it before you have flown.
+Watch a flight again in 3D. Open **Journal → Replays**. There is a demonstration flight, so you can try it before you have flown.
 
 To record a flight, press **Save this flight so far** under **Settings → Telemetry → Recordings & history**. Recordings stay on your computer.
 
-<img src="docs/images/saved-flights.jpg" width="560" alt="A list of saved flights with Replay, Export and Delete">
+<img src="docs/images/saved-flights.jpg" width="560" alt="A list of flights in the journal, with Replay and Recap beside each">
 
 - **Flights to watch:** the flight you are on, flights you saved, and your last 20 flights if you turn on **Keep whole flights for replay** in the journal’s settings. Flights need the game's telemetry.
 - **Cameras:** chase, orbit, ground and cockpit (keys `1` to `4`). Drag to turn and scroll to move closer or away.
@@ -487,7 +524,7 @@ On a world where the app does not know yet how it turns, such as Nyx I, a place 
 
 ### Caves and interiors
 
-![A made-up cave with two levels, its breadcrumbs and the way back](docs/images/cave.jpg)
+![A cave with measured and sketched passages, and the way back to the entrance](docs/images/cave.jpg)
 
 The map ends at a cave's entrance. Under **Caves** you can draw the inside yourself: passages, tunnels, crawlspaces, climbs and shafts on as many levels as you need, with entrances, exits, intersections and hazards. You can also right-click a cave or building on the map and choose **Map the inside**. These maps stay on your computer.
 
@@ -749,7 +786,7 @@ Still stuck? [Open an issue](https://github.com/DayMan84/Citizen-Navigator/issue
 
 ## Credits
 
-Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ship and quantum drive data from the [Star Citizen Wiki API](https://api.star-citizen.wiki). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Cabin sounds from Freesound, both CC0: [A320 tri-tone chime](https://freesound.org/people/Blizzard_An225/sounds/785375/) by Blizzard_An225 and [chime](https://freesound.org/people/Shamrock132/sounds/245851/) by Shamrock132. Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
+Map data from [starmap.space](https://starmap.space) and [Valalol / Project Jericho](https://github.com/Valalol/Star-Citizen-Navigation). Places on Nyx I from [Quantum](https://github.com/Sammmy1036/Quantum). The land on Nyx I is our own drawing, with VMXEO's map of the planet as the visual reference. Ship and quantum drive data from the [Star Citizen Wiki API](https://api.star-citizen.wiki). Ore data from [Star Compendium](https://star-compendium.com) and the [Star Citizen Wiki API](https://api.star-citizen.wiki). Sun position data from [VerseTime](https://github.com/dydrmr/VerseTime). Optional planet maps from [VerseGuide](https://verseguide.com/tools/textures). Sky images: NASA/JPL-Caltech (SPHEREx). Cabin sounds from Freesound, both CC0: [A320 tri-tone chime](https://freesound.org/people/Blizzard_An225/sounds/785375/) by Blizzard_An225 and [chime](https://freesound.org/people/Shamrock132/sounds/245851/) by Shamrock132. The flight attendant is an AI voice, made by DayMan84 with [ElevenLabs](https://elevenlabs.io). Those recordings are [not under the MIT license](src/sounds/crew/README.md). Also inspired by the [RSI Starmap](https://robertsspaceindustries.com/en/starmap), [SC Overlay](https://sc-overlay.subliminal.gg/) and [Lunia-UK/star-map](https://github.com/Lunia-UK/star-map).
 
 The emblems on the flight card are our own drawings, not official logos.
 
