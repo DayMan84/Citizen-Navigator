@@ -32,4 +32,6 @@ Each folder is one attendant. A flight has one attendant from start to end, pick
 - **More than one line for a moment:** add a number, like `chat-1.mp3` and `chat-2.mp3`. The app picks one and does not repeat the last ones.
 - **A line for one ship or system:** add its name after a dot, like `seatbelt-on.600i.mp3` or `approach.pyro.mp3`. It plays there instead of the general one. A line with such a name never plays anywhere else.
 
+Some lines sound like an intercom and some are clear, as if the attendant stood beside you. That is on purpose, so leave the sound as it is.
+
 `attendant-1` was made by DayMan84 with [ElevenLabs](https://elevenlabs.io), so it is an AI voice. These recordings are not covered by the MIT license of the code: their use is subject to the [ElevenLabs terms](https://elevenlabs.io/terms-of-use). Only add recordings that may be published.
