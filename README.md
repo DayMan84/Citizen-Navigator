@@ -6,7 +6,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 ![The Stanton system on the map](docs/images/map-overview.png)
 
-[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [Help](#help)
+[Get started](#get-started) · [Features](#features) · [How your position is calculated](#how-your-position-is-calculated) · [Safety and privacy](#safety-and-privacy) · [FAQ](#faq) · [Help](#help)
 
 ## What it does
 
@@ -440,7 +440,7 @@ Carry virtual passengers between ports and work your way up from Cadet to Captai
 
 In game mode, the seatbelt sign, how the flight is going and the button for the list are part of the flight card: a column on the left of the rectangle, or the foot of the ring. With separate pieces they are a block of their own, which you can drag by its dotted edge. The game hides the mouse pointer while you play, so `Ctrl+Alt+F` is the quickest way: it opens the list and gives you the pointer. `Esc` closes the list, and a click on the game takes you back. While you fly, clicks go through to the game and only the hotkeys work.
 
-Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none.
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without a cabin or cargo hold get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
 
 Every flight starts with a score of 100:
 
@@ -771,6 +771,62 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 `Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
 Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+
+## FAQ
+
+### How many passengers can my ship carry?
+
+This is about the virtual [passenger flights](#passenger-flights). Three things count, and the lowest one decides:
+
+- **Your ship:** one person for each seat in a passenger or troop bay, one for each crew seat you don't need yourself, and one for every 4 SCU of cargo space inside the hull. Beds and cargo racks on the outside don't count.
+- **Your rank:** Cadet 4, Trainee 8, Second Officer 16, First Officer 40, Senior First Officer 90 and Captain 200.
+- **Outposts:** flights to or from one take 6 people at most.
+
+Some common ships:
+
+| Ship | Most passengers |
+| --- | --- |
+| Cutter | 1 |
+| Avenger Titan | 2 |
+| Nomad | 6 |
+| MPUV Personnel | 8 |
+| Cutlass Black | 14 |
+| 600i | 15 |
+| Corsair | 21 |
+| Freelancer | 21 |
+| Zeus Mk II CL | 34 |
+| Constellation Mk IV Taurus | 48 |
+| 890 Jump | 108 |
+| Carrack | 125 |
+| C2 Hercules Starlifter | 175 |
+
+<details>
+<summary><b>All ships with room for passengers</b></summary>
+
+<!-- ship list -->
+
+| Maker | Ships and the most passengers they carry |
+| --- | --- |
+| Aegis | Avenger Titan **2** · Avenger Titan Renegade **2** · Hammerhead **7** · Idris-M **200** · Idris-P **200** · Javelin **14** · Reclaimer **116** · Redeemer **5** · Retaliator **5** · Tiburon **6** · Vanguard Harbinger **1** · Vanguard Hoplite **9** · Vanguard Sentinel **2** · Vanguard Warden **2** |
+| Anvil | Asgard **46** · C8 Pisces **1** · C8X Pisces Expedition **1** · Carrack **125** · F7C Hornet Mk II **1** · F7C-M Hornet Heartseeker Mk I **1** · F7C-M Hornet Heartseeker Mk II **1** · F7C-M Super Hornet Mk I **1** · F7C-M Super Hornet Mk II **1** · Gladiator **1** · Hurricane **1** · Liberator **102** · Paladin **4** · Terrapin **1** · Valkyrie **47** |
+| Argo | MOLE **1** · MOTH **1** · MPUV Personnel **8** · RAFT **2** · SRV **3** |
+| Banu | Defender **1** |
+| Consolidated Outland | Mustang Alpha **1** · Nomad **6** |
+| Crusader | A1 Spirit **1** · A2 Hercules Starlifter **61** · C1 Spirit **17** · C2 Hercules Starlifter **175** · M2 Hercules Starlifter **133** · Mercury Star Runner **33** |
+| Drake | Caterpillar **147** · Clipper **3** · Command Module **2** · Corsair **21** · Cutlass Black **14** · Cutlass Blue **5** · Cutlass Red **4** · Cutlass Steel **20** · Cutter **1** · Cutter Rambler **1** · Cutter Scout **2** · Herald **1** · Ironclad **200** · Ironclad Assault **200** · Vulture **3** |
+| Esperia | Prowler **17** · Prowler Utility **9** |
+| Gatac | Railen **5** · Syulen **2** · Tyilui **5** |
+| Grey's Market | Shiv **9** |
+| MISC | Fortune **1** · Freelancer **21** · Freelancer DUR **13** · Freelancer MAX **34** · Freelancer MIS **13** · Hull B **1** · Hull C **4** · Reliant Kore **3** · Reliant Mako **2** · Reliant Sen **2** · Reliant Tana **2** · Starfarer **79** · Starfarer Gemini **79** · Starlancer MAX **59** · Starlancer TAC **29** |
+| Origin | 85X Limited **1** · 100i **1** · 125a **1** · 135c **2** · 300i **2** · 315p **3** · 325a **1** · 350r **1** · 400i **14** · 600i **15** · 600i Touring **7** · 890 Jump **108** |
+| RSI | Apollo Medivac **9** · Apollo Triage **9** · Constellation Mk IV Andromeda **28** · Constellation Mk IV Aquila **28** · Constellation Mk IV Phoenix **24** · Constellation Mk IV Taurus **48** · Constellation Mk V Centaurus **63** · Galaxy **21** · Galaxy (cargo module) **200** · Galaxy (medical module) **22** · Hermes **74** · Perseus **29** · Polaris **155** · Scorpius **1** · Scorpius Antares **1** · Zeus Mk II CL **34** · Zeus Mk II ES **10** |
+| Vanduul | Mauler Destroyer **18** |
+
+<!-- end of ship list -->
+
+Ships that are not in the list carry nobody. Special editions carry as many as the normal ship. The numbers come from the Star Citizen Wiki and the ships' own descriptions.
+
+</details>
 
 ## Help
 

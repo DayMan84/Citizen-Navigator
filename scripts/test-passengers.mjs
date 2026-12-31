@@ -102,6 +102,15 @@ test('every score has a mood, in John’s bands', () => {
   assert.equal(mood(100, { airOffS: 5 }), 'Uncomfortable')
   assert.equal(mood(0, { failure: 'expired' }), 'Lost')
 })
+test('the ship list in the README has the limits the app uses', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const list = [...readme.split('<!-- ship list -->')[1].split('<!-- end of ship list -->')[0].matchAll(/(?:\| |· )([^|·]+?) \*\*(\d+)\*\*/g), ...readme.split('| Most passengers |')[1].split('<details>')[0].matchAll(/\| ([^|]*[a-z0-9]) \| (\d+) \|/gi)]
+  assert(list.length > 90, String(list.length))
+  const most = m.RANKS.at(-1).most
+  for (const [, name, n] of list) assert.equal(Number(n), Math.min(most, m.roomIn(cabins.find((c) => c.name.replace(/^MISC /, '') === name))), name)
+  const room = (id) => m.roomIn(cabins.find((c) => c.id === id))
+  assert.deepEqual(['ARGO_MPUV_Transport', 'RSI_Zeus_CL', 'MISC_Freelancer', 'AEGS_Redeemer', 'DRAK_Ironclad'].map(room), [8, 34, 21, 5, 555])
+})
 test('five minutes without life support kills everyone, and the letter waits for the landing', () => {
   const f = fly()
   f.board(); f.go(30, { sign: true })
