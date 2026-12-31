@@ -61,13 +61,16 @@ function roomFor({ class_name: id }) {
   return seats ? { room: seats, from: 'seats' } : guess ? { room: guess, from: 'estimate' } : { room: 0 }
 }
 
+/** Ships that can fly tours: exploration ships with seats, which is where the Wiki files the luxury ones too. Starter ships are no tourers. */
+const isTourer = (v) => v.career === 'Exploration' && !/starter/i.test(v.role ?? '') && roomFor(v).room > 0
+
 const list = []
 for (let page = 1, last = 1; page <= last; page++) {
   const json = await get(`https://api.star-citizen.wiki/api/v2/vehicles?page%5Bsize%5D=100&page%5Bnumber%5D=${page}`)
   list.push(...json.data)
   last = json.meta?.last_page ?? 1
 }
-const cabins = list.filter((v) => v.is_spaceship).map((v) => ({ id: v.class_name, name: NAMES[v.class_name] ?? v.name, size: v.size_class, ...roomFor(v) })).sort((a, b) => a.id.localeCompare(b.id))
+const cabins = list.filter((v) => v.is_spaceship).map((v) => ({ id: v.class_name, name: NAMES[v.class_name] ?? v.name, size: v.size_class, ...roomFor(v), ...(isTourer(v) && { touring: true }) })).sort((a, b) => a.id.localeCompare(b.id))
 const file = path.resolve(import.meta.dirname, '../public/data/cabins.json')
 fs.writeFileSync(file, JSON.stringify({ source: 'Star Citizen Wiki API (api.star-citizen.wiki)', cabins }).replaceAll('},{', '},\n{') + '\n')
 console.log(`${cabins.length} ships, ${cabins.filter((c) => c.room).length} with room for passengers, ${cabins.filter((c) => c.from === 'estimate').length} of them estimated`)

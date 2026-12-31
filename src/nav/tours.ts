@@ -1,0 +1,156 @@
+import { findShip } from '@/data/ships'
+import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
+import { currentGlobalPosition } from './frames'
+import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
+import { LOOK_S, SIGHT_M, type Offer, type Sight } from './passengers'
+import { REFUEL_S, type Drive } from './routePlan'
+
+/**
+ * Sightseeing flights: from a port past a few sights and back to it. Every sight is a place that is already on the
+ * map, so its position is the map's. What is said of it comes from the notes of starmap.space or the sightseeing guide
+ * of the Star Citizen Wiki, in our own words. A sight known by its name alone says no more than that. Nyx has none yet: the angle of Nyx I is unknown, and no jump ends in the Glaciem Ring.
+ */
+export type Tour = { id: string; name: string; system: string; sights: Sight[] }
+
+export const TOURS: Tour[] = [
+  { id: 'microtech-rivers', name: 'Rivers of microTech', system: 'stanton', sights: [
+    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.' },
+    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', about: 'A river with canyon walls along its whole length.' },
+    { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.' },
+    { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.' },
+  ] },
+  { id: 'hurston-waters', name: 'Coast and rivers of Hurston', system: 'stanton', sights: [
+    { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island, with the old rig Ocean Forge 2 km away.' },
+    { id: 'hurston__river-13', name: 'The Northern Rivers', about: 'One of a group of rivers in the north of Hurston.' },
+    { id: 'hurston__river-1', name: 'The Polar River', about: 'A river close to the south pole.' },
+  ] },
+  { id: 'daymar-canyons', name: 'Canyons of Daymar', system: 'stanton', sights: [
+    { id: 'daymar__javelin-wreck', name: 'UEES Flyssa', about: 'The wreck of a Javelin destroyer that came down in 2862. Players searched two weeks for it.' },
+    { id: 'daymar__sand-cave-025', name: 'Mountain View', about: 'A hillside over a plain full of canyons, with a mountain range on the horizon.' },
+    { id: 'daymar__sand-cave-013', name: 'The Giant Footprint', about: 'A hollow shaped like the footprint of a huge bird, among canyons and rocks.' },
+  ] },
+  { id: 'crusader-clouds', name: 'Clouds of Crusader', system: 'stanton', sights: [
+    { id: 'crusader__empyrean-park', name: 'Empyrean Park', about: 'A platform high in the clouds of Crusader. Look out for stormwals.' },
+    { id: 'crusader__prospect-point', name: 'Prospect Point', about: 'A platform in the clouds of the far north.' },
+    { id: 'crusader__cloudrest-retreat', name: 'Cloudrest Retreat', about: 'A platform in the clouds along the equator.' },
+  ] },
+  { id: 'crusader-legends', name: 'Legends of Crusader', system: 'stanton', sights: [
+    { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela, and one of the oldest secrets of the game.' },
+    { id: 'daymar__covalex-shipping-hub-gundo', name: 'Covalex Hub Gundo', about: 'A wrecked shipping hub in orbit around Daymar.' },
+    { id: 'daymar__javelin-wreck', name: 'UEES Flyssa', about: 'The wreck of a Javelin destroyer that came down in 2862. Players searched two weeks for it.' },
+  ] },
+  { id: 'wala-crystals', name: 'Crystals of Wala', system: 'stanton', sights: [
+    { id: 'wala__samson-son-s-salvage-yard', name: 'Northern Crystal Fields', about: 'Blue-green crystals grow out of the ground all over Wala. This stop is by Samson & Son’s Salvage Yard.' },
+    { id: 'wala__good-times-temple', name: 'Good Times Temple', about: 'More of the crystal ground of Wala, at a place with an odd name.' },
+  ] },
+  { id: 'stanton-grand', name: 'Grand tour of Stanton', system: 'stanton', sights: [
+    { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island on Hurston.' },
+    { id: 'magda__sketto-rock', name: 'Sketto Rock', about: 'A natural platform on a mountain top of Magda with a wide view. Players liked it so much that the developers made it permanent.' },
+    { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela.' },
+    { id: 'wala__samson-son-s-salvage-yard', name: 'Crystal Fields of Wala', about: 'Blue-green crystals grow out of the ground all over this moon.' },
+    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.' },
+  ] },
+  { id: 'pyro-iv-arches', name: 'Arches of Pyro IV', system: 'pyro', sights: [
+    { id: 'pyro-iv__fallow-field', name: 'The Stone Arches', about: 'Huge arches of stone around Fallow Field, in the red mountains. Nobody knows what made them.' },
+    { id: 'pyro-iv__chawla-s-beach', name: "Chawla's Beach", about: 'An outpost named after a beach.' },
+  ] },
+  { id: 'pyro-v-moons', name: 'Scars and red seas', system: 'pyro', sights: [
+    { id: 'adir__prophet-s-peak', name: 'The Obsidian Crack', about: 'A huge dark scar across the moon Adir, seen from Prophet’s Peak.' },
+    { id: 'fairo__derelict-outpost-01', name: 'The Red Coast', about: 'The shore of the blood-red ocean that circles Fairo, with mountains around it.' },
+    { id: 'fairo__feo-canyon-depot', name: 'Feo Canyon', about: 'A depot on Fairo named after a canyon.' },
+  ] },
+  { id: 'pyro-i-stone', name: 'Petrified Pyro I', system: 'pyro', sights: [
+    { id: 'pyro-i__rock-cave-008', name: 'The Spikes', about: 'Petrified spikes of unknown origin rise from the ground here. The air is toxic and over 300 °C.' },
+    { id: 'pyro-i__sand-cave-011', name: 'The Southern Spikes', about: 'More of the petrified spikes, on the other side of the plain.' },
+  ] },
+  { id: 'bloom-retreats', name: 'Retreats of Bloom', system: 'pyro', sights: [
+    { id: 'bloom__the-golden-riviera', name: 'The Golden Riviera', about: 'An outpost on Bloom with the name of a holiday coast.' },
+    { id: 'bloom__bueno-ravine', name: 'Bueno Ravine', about: 'An outpost named after a ravine.' },
+  ] },
+]
+
+/** Whether a ship is a luxury, touring or exploration ship with seats for guests. */
+export const isTourer = (cabins: Cabin[], ship: { key: string; name: string }) => Boolean((findShip(cabins, ship.key) ?? findShip(cabins, ship.name))?.touring)
+
+/** Ours to choose: coming down to a sight, and climbing away from it, for a typical ship. */
+const DOWN_S = 90
+const UP_S = 60
+
+type Point = [number, number, number]
+let version = -1
+const nearest = new Map<string, number>()
+/** How far the player has to fly by hand from the last marker a jump can end at. */
+function handM(sight: string, at: number) {
+  if (version !== getDataVersion()) {
+    version = getDataVersion()
+    nearest.clear()
+  }
+  let m = nearest.get(sight)
+  if (m == null) {
+    const place = getBody(sight)
+    if (!place) return 0
+    const here = currentGlobalPosition(place, at)
+    m = place.qtMarker ? 0 : Math.min(...getQtMarkers().map((p) => Math.max(0, distanceMeters(here, currentGlobalPosition(p, at)) - (p.kind === 'planet' || p.kind === 'moon' ? (p.radiusKm ?? 0) * 1000 : 0))))
+    nearest.set(sight, m)
+  }
+  return m
+}
+
+/** The whole round in metres and in seconds, take-off to landing. Null when the map lacks a sight. */
+export function roundOf(port: Port, sights: Pick<Sight, 'id'>[], drive: Drive, at: number): { metres: number; etaS: number } | null {
+  const places = sights.map((s) => getBody(s.id))
+  if (!places.length || places.some((p) => !p)) return null
+  const home = currentGlobalPosition(port.place, at)
+  const stops: Point[] = [home, ...places.map((p) => currentGlobalPosition(p!, at)), home]
+  let metres = 0, s = 0
+  for (let i = 1; i < stops.length; i++) {
+    metres += distanceMeters(stops[i - 1], stops[i])
+    s += hopS(stops[i - 1], stops[i], drive, i <= sights.length ? handM(sights[i - 1].id, at) : 0)
+  }
+  if (drive.fullM) s += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
+  s += (LEAVE_S[port.kind] + LAND_S[port.kind] + sights.length * (DOWN_S + UP_S)) * (TYPICAL_CRUISE / drive.cruise) + sights.length * LOOK_S
+  return { metres, etaS: Math.ceil((s + gentleS(s)) / 10) * 10 }
+}
+
+/** The flight time of a flight already taken, in another ship. */
+export function etaFor(o: Offer, port: Port | undefined, drive: Drive, at: number) {
+  return o.tour ? port && roundOf(port, o.tour.sights, drive, at)?.etaS : etaIn(o, drive, at)
+}
+
+export type ListedTour = Offer & { tour: NonNullable<Offer['tour']>; /** Sights the fog hides, whose names stay secret until the tour is taken. */ hidden: string[]; kind: PortKind }
+
+/** The tours that leave from a port, shortest first. Every port offers all of its system. */
+export function toursAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; taken?: string[]; shown?: Shown }): ListedTour[] {
+  const slot = slotAt(o.now), at = slot * SLOT_MS
+  const limit = Math.min(seatsFor(o.room, o.rank), port.kind === 'outpost' ? OUTPOST_MOST : Infinity)
+  if (limit < 1) return []
+  return TOURS.filter((t) => t.system === o.system).flatMap((t) => {
+    const id = `${port.place.id}|${slot}|tour:${t.id}`
+    if (o.taken?.includes(id)) return []
+    // The other way round when that is shorter, by the place the round starts from.
+    const ways = [t.sights, [...t.sights].reverse()].flatMap((sights) => {
+      const round = roundOf(port, sights, o.drive, at)
+      return round ? [{ sights, ...round }] : []
+    }).sort((a, b) => a.etaS - b.etaS)
+    if (!ways.length) return []
+    const { sights, metres, etaS } = ways[0]
+    const passengers = Math.max(1, Math.round(limit * (0.4 + 0.6 * dice(id)())))
+    const home = stopOf(port, o.system)
+    return [{
+      id, from: home, to: home, passengers, metres, etaS, loadS: loadS(passengers), unloadS: unloadS(passengers),
+      // Ours to choose: each sight is worth a fifth more, for the flying it takes.
+      points: Math.round(pointsFor(passengers, metres) * (1 + 0.2 * sights.length)),
+      tour: { id: t.id, name: t.name, sights }, kind: port.kind,
+      hidden: sights.filter((s) => !(o.shown?.(getBody(s.id)!) ?? true)).map((s) => s.id),
+    }]
+  }).sort((a, b) => a.etaS! - b.etaS!)
+}
+
+/** The sights a ship is close enough to look at, by their number on the tour. */
+export function sightsNear(o: Offer, where: { system: string; pos: Point | null; at: number }): number[] {
+  if (!o.tour || !where.pos || where.system !== o.from.system) return []
+  return o.tour.sights.flatMap((s, i) => {
+    const place = getBody(s.id)
+    return place && distanceMeters(where.pos!, currentGlobalPosition(place, where.at)) < SIGHT_M ? [i] : []
+  })
+}

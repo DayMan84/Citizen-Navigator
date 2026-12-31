@@ -40,6 +40,11 @@ export const ON_TIME = 0.1
 /** Beyond that, each percent of the flight time early or late is a point of the score, up to these. */
 export const MOST_EARLY = 10
 export const MOST_LATE = 20
+/** Ours to choose: a sight counts from this close, and once everyone has looked at it for this long. */
+export const SIGHT_M = 5000
+export const LOOK_S = 30
+/** Ours to choose: skipping every sight leaves a tour with a score of 10. */
+export const skipCost = (sights: number) => Math.floor((100 - FAIL_BELOW) / sights)
 /** Lifted off, for a ship the game never calls landed because it was docked. */
 const MOVING = 1
 
@@ -58,6 +63,8 @@ export function moodOf(t: Pick<Trip, 'score' | 'failure' | 'airOffS' | 'upsetS'>
 export type Stop = { id: string; name: string; system: string }
 /** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
 export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
+/** Something to look at on a tour. The id is that of a place on the map. */
+export type Sight = { id: string; name: string; about: string }
 export type Offer = {
   id: string; from: Stop; to: Stop; passengers: number
   /** Seconds to get everyone on, and off again. */
@@ -69,6 +76,8 @@ export type Offer = {
   metres: number
   /** Seconds from take-off to landing that the passengers expect. Flights saved by an older version have none. */
   etaS?: number
+  /** A round trip past these sights, in any order. It ends where it started. */
+  tour?: { id: string; name: string; sights: Sight[] }
 }
 /** Cancelled is the player switching passenger mode off in the middle of a flight. */
 export type Failure = 'complaints' | 'expired' | 'lost' | 'cancelled'
@@ -111,6 +120,8 @@ export type Trip = {
   flownS?: number
   /** Points of the score lost to being late so far, and won by arriving early. */
   lateCost?: number; earlyBonus?: number
+  /** For each sight of a tour, the seconds spent there and how it was ticked off. */
+  sights?: { s: number; done?: 'seen' | 'skipped' }[]
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -123,6 +134,8 @@ export type Happening =
   | { kind: 'boarded' | 'takeoff' | 'landed' | 'airOff' | 'airOn' | 'expired' | 'complaints' | 'lost' }
   /** The ship braked hard on leaving NAV mode, without the sign. It costs nothing by itself. */
   | { kind: 'drop' }
+  /** Close enough to a sight to look at it, and then done looking. */
+  | { kind: 'look' | 'seen'; sight: number }
   | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
   | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number; /** The limit that was passed. */ g?: number }
   /** The flight is over: delivered, or failed and due a letter. */
@@ -131,7 +144,20 @@ export type Happening =
 export const newTrip = (offer: Offer, ship: string, shipName: string, now: number): Trip => ({
   offer, ship, shipName, stage: 'boarding', doneS: 0, score: 100, parked: true, signFaults: 0, signLandings: 0, turns: 0, airlessS: 0,
   sinceMoveS: BOUNCE_S, gS: 0, calmS: 0, gCounted: false, airSeen: false, airOff: false, airOffS: 0, flownS: 0, lateCost: 0, earlyBonus: 0, startedAt: now,
+  ...(offer.tour ? { sights: offer.tour.sights.map(() => ({ s: 0 })) } : {}),
 })
+/** The next sight of a tour in its order, or -1 when there is none left to see. */
+export const nextSight = (t: Pick<Trip, 'sights'>) => t.sights?.findIndex((s) => !s.done) ?? -1
+/** Where the ship has to go now. */
+export const goalOf = (t: Pick<Trip, 'offer' | 'sights'>): { id: string; name: string } => t.offer.tour?.sights[nextSight(t)] ?? t.offer.to
+/** Leaves out the next sight. That takes off its share of the score, but never fails the tour by itself. */
+export function skipSight(t: Trip) {
+  const i = nextSight(t)
+  if (i < 0 || t.stage !== 'flying' || t.failure) return null
+  t.sights![i].done = 'skipped'
+  t.score -= Math.min(skipCost(t.sights!.length), Math.max(0, t.score - FAIL_BELOW))
+  return t.offer.tour!.sights[i]
+}
 
 /** What one frame says, as far as passengers care. */
 export type Moment = {
@@ -149,11 +175,13 @@ export type Moment = {
   /** The player is a person in the world, not in a menu. */
   present: boolean
   atOrigin: boolean; atDestination: boolean
+  /** The sights of a tour that are close by. */
+  near?: number[]
   /** Nobody gets off until the attendant has opened the doors. */
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
@@ -301,7 +329,18 @@ export function step(t: Trip, m: Moment): Happening[] {
     return out
   }
 
-  if (t.stage === 'flying' && t.parked && m.atDestination && !t.left) {
+  if (t.stage === 'flying' && !t.left) for (const i of m.near ?? []) {
+    const s = t.sights?.[i]
+    if (!s || s.done) continue
+    if (!s.s) out.push({ kind: 'look', sight: i })
+    s.s += m.dt || 0.001
+    if (s.s < LOOK_S) continue
+    s.done = 'seen'
+    out.push({ kind: 'seen', sight: i })
+  }
+
+  // A tour ends where it began, so being there means nothing while there are sights left.
+  if (t.stage === 'flying' && t.parked && m.atDestination && !t.left && nextSight(t) < 0) {
     t.stage = 'unloading'
     t.doneS = 0
     if (t.offer.etaS) {
@@ -366,6 +405,8 @@ export function costText(before: number, after: number) {
 export const earned = (t: Pick<Trip, 'offer' | 'score'>) => Math.round((t.offer.points * t.score) / 100)
 
 export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure
+  /** The name of the tour, for one. */
+  tour?: string
   /** The rest is missing from flights recorded before there was a history. */
   from?: string; ship?: string
   /** The flight time and the expected one in seconds, for a flight that got there. */
@@ -375,7 +416,7 @@ export type Result = { at: number; score: number; points: number; passengers: nu
 }
 /** What the history keeps of a flight that is over. */
 export const resultOf = (t: Trip, now: number, points: number): Result => ({
-  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName,
+  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName, ...(t.offer.tour && { tour: t.offer.tour.name }),
   ...(t.failure ? { failure: t.failure } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
   // How late it was has a place of its own for a flight that got there.
   notes: complaintsOf(t.failure ? t : { ...t, lateCost: 0 }),
@@ -402,8 +443,8 @@ const CHAIN_BREAK_MS = 30 * 60_000, CHAIN_FLIGHT_MS = 90 * 60_000
 /** A party group is this deep into the beer from the third flight in a row. */
 export const PARTY_FROM = 2
 
-export type Letter = { failure: Failure; at: number; to: string; passengers: number; before: number; after: number; complaints: string[] }
-export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCost, flownS, offer, transfers }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'> & Partial<Pick<Trip, 'lateCost' | 'flownS' | 'offer' | 'transfers'>>) {
+export type Letter = { failure: Failure; at: number; to: string; tour?: string; passengers: number; before: number; after: number; complaints: string[] }
+export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCost, flownS, offer, transfers, sights }: Pick<Trip, 'signFaults' | 'signLandings' | 'turns' | 'airlessS'> & Partial<Pick<Trip, 'lateCost' | 'flownS' | 'offer' | 'transfers' | 'sights'>>) {
   const often = (n: number) => (n === 1 ? '' : n === 2 ? ' twice' : ` ${n} times`)
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
   const out: string[] = []
@@ -415,30 +456,34 @@ export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCo
   }
   if (turns) out.push(`${turns === 1 ? 'A hard turn' : 'Hard turns'} threw people about${often(turns)} while the seatbelt sign was off.`)
   if (transfers) out.push(`Everyone had to change ships${often(transfers)}.`)
+  const skipped = sights?.filter((s) => s.done === 'skipped').length
+  if (skipped) out.push(`You left out ${count(skipped, 'sight')} of the tour.`)
   const span = (s: number) => [s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')
   const s = Math.round(airlessS)
   if (s >= 1) out.push(`The cabin had no life support for ${span(s)}.`)
   if (lateCost && offer?.etaS) out.push(`The flight was ${span(Math.round((flownS ?? 0) - offer.etaS))} behind schedule.`)
   return out
 }
+/** What to call a flight in a sentence. */
+export const journey = (to: string, tour?: string) => (tour ? `tour “${tour}”` : `flight to ${to}`)
 /** The words of a letter from corporate. */
 export function letterText(l: Letter): { subject: string; body: string[] } {
   const people = l.passengers === 1 ? 'your passenger' : `all ${l.passengers} passengers`
   const rank = costText(l.before, l.after)
   if (l.failure === 'complaints') return {
     subject: 'Complaints about your flight',
-    body: [`We are displeased with your performance on the flight to ${l.to}. ${l.passengers === 1 ? 'Your passenger left the ship angry, and their complaint has' : 'Your passengers left the ship angry, and their complaints have'} reached this office.`, rank],
+    body: [`We are displeased with your performance on the ${journey(l.to, l.tour)}. ${l.passengers === 1 ? 'Your passenger left the ship angry, and their complaint has' : 'Your passengers left the ship angry, and their complaints have'} reached this office.`, rank],
   }
   if (l.failure === 'expired') return {
     subject: 'Loss of all passengers',
-    body: [`Life support on your flight to ${l.to} stayed off until ${people} had died. This was avoidable, and there is no excuse for it.`, rank],
+    body: [`Life support on your ${journey(l.to, l.tour)} stayed off until ${people} had died. This was avoidable, and there is no excuse for it.`, rank],
   }
   if (l.failure === 'cancelled') return {
     subject: 'Cancelled flight',
-    body: [`You called off your flight to ${l.to} with ${l.passengers === 1 ? 'a passenger' : `${l.passengers} passengers`} on board. The company counts this as a failed flight.`, rank],
+    body: [`You called off your ${journey(l.to, l.tour)} with ${l.passengers === 1 ? 'a passenger' : `${l.passengers} passengers`} on board. The company counts this as a failed flight.`, rank],
   }
   return {
     subject: 'Loss of ship and life',
-    body: [`Your ship was lost on the way to ${l.to}, and ${people} died with it. The company has informed the ${l.passengers === 1 ? 'family' : 'families'}. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
+    body: [`Your ship was lost on ${l.tour ? `the ${journey(l.to, l.tour)}` : `the way to ${l.to}`}, and ${people} died with it. The company has informed the ${l.passengers === 1 ? 'family' : 'families'}. We are glad that you recovered. We cannot overlook this loss of life.`, rank],
   }
 }

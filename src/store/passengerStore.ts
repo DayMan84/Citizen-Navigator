@@ -5,8 +5,9 @@ import { Attendant } from '@/nav/attendant'
 import { hush, isWaiting, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { currentSystem } from '@/nav/telemetry'
-import { etaIn, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, rankAt, resultOf, shipKey, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
+import { etaFor, sightsNear } from '@/nav/tours'
+import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
@@ -92,8 +93,29 @@ export function accept(offer: Offer, now = Date.now()) {
   set({ trip: { ...live }, taken })
   const nav = useNavStore.getState()
   const place = getBody(offer.to.id)
-  if (place && !nav.destination && !nav.waypoints.length) nav.setDestinationFromPlace(place)
+  if (offer.tour) {
+    if (!nav.destination && !nav.waypoints.length) routeTour()
+  } else if (place && !nav.destination && !nav.waypoints.length) nav.setDestinationFromPlace(place)
   savePassengers(now)
+}
+/** Puts what is left of the tour on the map as the player's route: the sights still to see, then the port. */
+export function routeTour() {
+  if (!live?.offer.tour) return
+  const { offer, sights } = live
+  const places = [...offer.tour!.sights.filter((_, i) => !sights?.[i]?.done), offer.to].flatMap((s) => getBody(s.id) ?? [])
+  if (places.length) useNavStore.getState().setRouteFromPlaces(places)
+}
+export function skipNext() {
+  const sight = live && skipSight(live)
+  if (!live || !sight) return
+  dropWaypoint(sight.id)
+  set({ trip: { ...live } })
+  savePassengers()
+}
+/** A sight that is done is no longer on the way. */
+function dropWaypoint(id: string) {
+  const nav = useNavStore.getState()
+  if (nav.waypoints.some((w) => w.id === id)) nav.removeWaypoint(id)
 }
 
 /** Calls the flight off: free before take-off, a failure after it. A flight that has already failed has to be landed. */
@@ -140,6 +162,7 @@ let live = get().trip && { ...get().trip! }
 let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
+let near: number[] = []
 let cabins: Cabin[] | null = null
 let limitG: number | undefined
 /** Seconds in the seat of the same ship, or out of any, before it counts. A gap in the telemetry is neither. */
@@ -183,7 +206,7 @@ export const dontTransfer = () => set({ asking: false })
 export function transferNow(drive?: Drive) {
   const { other } = get()
   if (!live || other?.can !== 'yes' || !last || shipKey(last) !== other.key) return
-  transfer(live, other.key, other.name, drive && etaIn(live.offer, drive, last.at))
+  transfer(live, other.key, other.name, drive && etaFor(live.offer, getPorts().find((p) => p.place.id === live!.offer.from.id), drive, last.at))
   set({ trip: { ...live }, other: null, asking: false })
   savePassengers(last.at)
 }
@@ -204,7 +227,7 @@ function finish(t: Trip, now: number) {
   else if (useOverlayStore.getState().passengerVoice) speak(last, t.offer.id)
   // The question whether to lose this flight has answered itself.
   set({ leaving: null })
-  const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
+  const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, tour: t.offer.tour?.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
   set({ trip: null, points, letter, results: [...results, result].slice(-KEPT), flown: flown + 1, carried: carried + (failure ? 0 : t.offer.passengers), warning: failure ? null : get().warning })
   if (failure) {
     const { subject, body } = letterText(letter!)
@@ -241,6 +264,12 @@ function tell(h: Happening, t: Trip) {
     case 'arrived': {
       const s = Math.abs(Math.round(t.offer.etaS! - t.flownS!)), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
       return say(h.change > 0 ? `${time} ahead of schedule · +${h.change}` : h.change < 0 ? `${time} behind schedule · −${-h.change}` : 'Arrived on time', h.change >= 0)
+    }
+    case 'look': return say(`${t.offer.tour!.sights[h.sight].name} · stay close so everyone can look`, true)
+    case 'seen': {
+      const { sights } = t.offer.tour!, next = sights[nextSight(t)]
+      dropWaypoint(sights[h.sight].id)
+      return say(`${sights[h.sight].name} seen · ${next ? `next ${next.name}` : `back to ${t.offer.to.name}`}`, true, 10_000)
     }
     case 'fault': return say(h.what === 'turn' ? `Over ${h.g} g without the seatbelt sign · −${h.cost}` : `No seatbelt sign on ${h.what === 'takeoff' ? 'take-off' : 'landing'} · −${h.cost}`)
     case 'airOff':
@@ -285,17 +314,18 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     if (live && flying && key === live.ship) live.spot = f.flight?.landed || (f.flight?.speed ?? Infinity) < 1 ? spotHere(f, where) : null
     atOrigin = !!live && (live.board ? isBeside(live.board, f, where) : isAt(live.offer.from, f, where))
     atDestination = !!live && isAt(live.offer.to, f, where)
+    near = live && f.qt?.state !== 4 ? sightsNear(live.offer, where) : []
     if (live && !cabins) void loadCabins().then((c) => { cabins = c }, () => {})
     limitG = live ? limitOf(cabins, { key: live.ship, name: live.shipName }) : undefined
     lookAtSeat(f, where)
   }
   if (live) {
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG }))
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {
       at: f.at, piloting: flying && key === t.ship, sign: get().sign, travelling: f.qt?.state === 4, left: f.qt?.remaining, eta: f.qt?.eta,
-      speed: f.flight?.speed, system: currentSystem(f), toGo: place && where.pos ? distanceMeters(where.pos, currentGlobalPosition(place, f.at)) : null,
+      speed: f.flight?.speed, system: currentSystem(f), toGo: place && where.pos && nextSight(t) < 0 ? distanceMeters(where.pos, currentGlobalPosition(place, f.at)) : null,
       atMarker: () => where.pos && getQtMarkers().some((p) => distanceMeters(where.pos!, currentGlobalPosition(p, f.at)) < MARKER_M + (p.radiusKm ?? 0) * 1000),
       party: t.offer.party && chainOf(get().results, t.startedAt) >= PARTY_FROM,
     }, happened)
@@ -311,7 +341,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   last = f
 }
 /** What of a flight can be seen, so nothing is drawn again without a reason. */
-const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure].join()
+const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure, t.sights?.map((s) => s.done ?? Math.floor(s.s)).join('/')].join()
 
 /** Boards change every half hour. */
 export const nextBoardMs = (now: number) => SLOT_MS - (now % SLOT_MS)

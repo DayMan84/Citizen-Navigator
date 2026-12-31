@@ -466,6 +466,8 @@ The score decides the mood on your flight card, which also has a face for it bes
 
 A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
+**Scenic tours.** In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to five sights in Stanton or Pyro. Fly within 5 km of each and stay there for 30 seconds, in any order, then land where you started. The app puts the stops on your route if you have none. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
+
 You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
 
 A flight attendant welcomes your passengers and speaks up along the way: before take-off, when the seatbelt sign goes off, for quantum travel, after a jump into Pyro, on the approach, on landing and at a few moments of their own. About one in four flights with four or more people carries a party group, and from your third flight in a row the drinks may run low. If quantum travel stops well before its end, they announce an interdiction, also when you stopped it yourself, because the game does not say which it was. Switch the voice off with **Flight attendant** in the same settings.
