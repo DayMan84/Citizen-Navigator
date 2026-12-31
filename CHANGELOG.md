@@ -1,5 +1,12 @@
 # Changes
 
+## Not released yet
+
+**Fixed**
+
+- **Quantum jumps no longer sit at 99%:** the percentage on the flight card now shows how much of the time has passed, not of the distance. On a long jump the drive brakes through the last 1% for around 20 seconds. It also keeps its place when telemetry pauses for a moment.
+- **The waypoint no longer jumps about after a jump to a station:** without `/showlocation` the app only knows roughly where you came out. While your destination is inside that area, the card says how far away it is at most, and points nowhere.
+
 ## 0.7.1 (2026-12-31)
 
 **New**

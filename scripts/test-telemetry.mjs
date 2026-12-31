@@ -134,6 +134,39 @@ test('a jump shows where it goes, how far along it is and the real speed', () =>
   assert.equal(at(8000,{state:4}).travelling,true)
   assert.equal(at(9000,{state:1}),null)
 })
+test('the percentage of a long jump keeps moving while the drive brakes',()=>{
+  const { jumpPercent, TripMeter } = mod.exports
+  // 30 s of gentle speeding up, 110 s at full speed and 30 s of braking, which covers almost nothing at its end.
+  const ramp = 30, all = 170, v = 2e8
+  const rise = t => v*ramp*((t/ramp)**6-3*(t/ramp)**5+2.5*(t/ramp)**4)
+  const total = v*(all-ramp), gone = t => t < ramp ? rise(t) : t > all-ramp ? total-rise(all-t) : rise(ramp)+v*(t-ramp)
+  const target = {id:'',name:'Hurston'}
+  for (const step of [1,1e8]) {
+    const meter = new TripMeter(), shown = []
+    for (let ms = 0; ms < all*1000; ms += 50) {
+      // Telemetry may pause for a moment.
+      if (ms > 100_000 && ms < 102_000) { meter.update(undefined); continue }
+      const left = Math.round((total-gone(ms/1000))/step)*step
+      shown.push([ms/1000,jumpPercent(meter.update({at:ms,locations:[],qt:{state:4,target,remaining:left}}).progress)])
+    }
+    for (const [i,[t,p]] of shown.entries()) {
+      assert(p >= (shown[i-1]?.[1] ?? 0))
+      if (t > 40) assert(Math.abs(p-t/all*100) < 3,`${step} ${t} ${p}`)
+    }
+    const stuck = shown.filter(([,p]) => p === 99).length*0.05
+    assert(stuck < 4,`99% for ${stuck} s`)
+  }
+})
+test('a jump keeps its percentage when the distance goes blank, and the next one starts at zero',()=>{
+  const meter = new mod.exports.TripMeter(), target = {id:'',name:'Hurston'}
+  const at = (ms,remaining,to=target) => meter.update({at:ms,locations:[],qt:{state:4,target:to,remaining}}).progress
+  for (let s = 0; s <= 50; s++) at(s*1000,1e10-s*1e8)
+  assert(Math.abs(at(51_000,4.9e9)-0.51) < 0.02)
+  assert(at(51_100,undefined) > 0.5 && at(51_200,undefined,undefined) > 0.5)
+  assert.equal(at(52_000,8e9,{id:'',name:'Yela'}),0)
+  assert.equal(meter.update({at:53_000,locations:[],qt:{state:1}}),null)
+  assert.equal(at(54_000,4e9),0)
+})
 test('a jump under way never reads 100%',()=>{
   const { jumpPercent, TripMeter } = mod.exports
   assert.deepEqual([0,.29,.46,.994,.9951,.99999,1].map(jumpPercent),[0,29,46,99,99,99,99])

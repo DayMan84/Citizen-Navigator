@@ -318,3 +318,23 @@ test('arriving and opening an inventory give a place from the log, but old lines
   feed(600_000, arrived)
   assert.deepEqual(seen.map((e) => [e.type, e.place]), [['location-hint', 'RR_ARC_LEO'], ['arrived', undefined]])
 })
+
+test('nothing points to a place that may be on any side of the ship', () => {
+  // Straight after a jump to a station from an unknown place, the app only knows the ship is somewhere around it.
+  const place = m.getAllPlaces().find((p) => p.name === 'Everus Harbor')
+  const tracker = new m.Tracker()
+  const qt = { state: 4, target: { id: '', name: place.name }, remaining: 4e5, spool: 0, calibration: 0 }
+  tracker.update({ ...ship({ altitude: undefined }), qt }, null, place)
+  const out = tracker.update({ ...ship({ altitude: undefined }, T + 200), qt: { state: 1, calibration: 0 } }, null)
+  assert.equal(out.confidence, 'ESTIMATED')
+  const leg = { id: place.id, name: place.name, place, position: place.position, role: 'destination', distanceM: 0 }
+  const steer = { leg, goal: leg, blocker: null, jump: [] }
+  const seen = m.spaceNav(out.pos, steer, null, T + 200, out.drift)
+  assert(seen.near >= 20_000 && !seen.finder && !seen.course && seen.off === null)
+  // Any other spot inside the rough area, also with a course.
+  const course = m.lineCourse([1, 0, 0], T)
+  assert(m.spaceNav(add(out.pos, [9000, 0, 0]), steer, course, T, 20_000).near)
+  // Far enough away, or with a measured position, the marker points as before.
+  assert.equal(m.spaceNav(add(out.pos, [30_000, 0, 0]), steer, course, T, 20_000).near, null)
+  assert(m.spaceNav(add(out.pos, [9000, 0, 0]), steer, course, T).course)
+})

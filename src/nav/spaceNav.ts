@@ -177,21 +177,29 @@ export type SpaceNav = {
   sights: Sight[]
   /** Where to look by two landmarks. Set while it is not known which way the ship points. */
   finder: Finder | null
+  /** Metres it is away at most. Set when the position is too rough to say in which direction, so nothing points to it. */
+  near: number | null
 }
 
-export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number): SpaceNav | null {
+/** `spreadM` is how far out the position may be. */
+export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number, spreadM = 0): SpaceNav | null {
   const { leg, blocker, jump } = steer
   if (course && course.source !== 'live' && now - course.at > OLD_MS) course = null
   const goal = leg.place ? currentGlobalPosition(leg.place, now) : leg.position
   const gap = mix(goal, 1, here, -1)
   const toward = unit(gap)
+  const via = steer.goal.id === leg.id ? null : steer.goal.name
+  // After a jump the ship is somewhere around where it came out. A place inside that area can be on any side.
+  if (spreadM > 0 && Math.hypot(...gap) <= spreadM) {
+    return { name: leg.name, via, toward: toward ?? [0, 1, 0], course: null, off: null, onCourse: false, blocker: null, jump: [], sights: [], finder: null, near: Math.hypot(...gap) + spreadM }
+  }
   if (!toward) return null
   const sights = sightsFrom(here).filter((s) => s.id !== leg.id)
   const off = course && (Math.acos(Math.max(-1, Math.min(1, dot(toward, course.forward)))) * 180) / Math.PI
   // Heading for any part of a large target counts, but not flying right past it.
   const reach = Math.min(10, (Math.atan2(arrivalRadiusM(leg.place), Math.hypot(...gap)) * 180) / Math.PI)
   return {
-    name: leg.name, via: steer.goal.id === leg.id ? null : steer.goal.name, toward, course, off,
+    name: leg.name, via, toward, course, off, near: null,
     onCourse: off != null && off <= Math.max(ON_COURSE_DEG, reach),
     blocker: blocker?.name ?? null, jump, sights,
     finder: course ? null : finder(toward, sights),

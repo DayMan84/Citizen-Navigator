@@ -98,6 +98,7 @@ function useCard() {
   const confidence = useTelemetry((s) => s.confidence)
   const measuredAt = useTelemetry(s => s.measuredAt)
   const way = useTelemetry((s) => s.way)
+  const drift = useTelemetry((s) => s.drift)
   const fixes = useTrail((s) => s.fixes)
   const fix = useNavStore(s => s.player)
   const autoMode = useOverlayStore((s) => s.autoMode)
@@ -154,7 +155,7 @@ function useCard() {
       const course = !flight ? fixCourse(fixes, steer.leg.place, now)
         : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now)
         : way ? lineCourse(way.dir, way.at, way.by) : null
-      space = spaceNav(here, steer, course, now)
+      space = spaceNav(here, steer, course, now, live ? drift : 0)
     }
     const leg = space ? steer!.leg : active
     // On a jump that passes a destination in open space, count down to the moment to leave it.
@@ -174,7 +175,7 @@ function useCard() {
     else if (status?.altitudeKm != null) height = row('ALTITUDE', metres(status.altitudeKm * 1000))
     else height = world ? row('HEIGHT AGL', ['—']) : row('ETA', [formatEta(status?.etaSeconds ?? null)])
     // Settled in at a station or city, the way to the next place can wait until leaving.
-    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled ? null : shownDistanceM(leg, world?.id, live?.flight?.radar)
+    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar)
 
     return {
       /** The map is on another star system, so nothing around the player is on it. */
@@ -196,7 +197,7 @@ function useCard() {
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, fixes])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */

@@ -30,7 +30,7 @@ export function previewFrame(demo: Demo, after: boolean) {
 /** A waypoint a little up and to the right of the way ahead. */
 const ahead: SpaceNav = {
   name: 'Destination', via: null, toward: [0.17, 0.97, 0.17], course: { ...lineCourse([0, 1, 0], 0)!, source: 'live' },
-  off: 14, onCourse: false, blocker: null, jump: [], sights: [], finder: null,
+  off: 14, onCourse: false, blocker: null, jump: [], sights: [], finder: null, near: null,
 }
 
 function sample(demo: Demo, after: boolean): CardData {

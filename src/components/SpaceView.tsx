@@ -133,7 +133,14 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
       <path d={stars[0]} stroke="#c9d6e4" strokeOpacity={0.65} strokeWidth={1.4} strokeLinecap="round" />
       <path d={stars[1]} stroke="#fff" strokeWidth={2.3} strokeLinecap="round" />
       {(course || finder) && <Sights nav={nav} view={view} x={x} y={y} />}
-      {course ? (
+      {nav.near != null ? (
+        <g textAnchor="middle" stroke="#000" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+          <text x={DISC.x} y={DISC.y - 26} fontSize={18} fontWeight={600} fill={BLUE}>{label}</text>
+          <text x={DISC.x} y={DISC.y + 2} fontSize={16} fontWeight={600} letterSpacing={0.8} fill="#dbe4ec">WITHIN {Math.ceil(nav.near / 1000)} KM</text>
+          <text x={DISC.x} y={DISC.y + 24} fontSize={13} fill="#a9b7c3">Look for its marker in the game.</text>
+          <text x={DISC.x} y={DISC.y + 41} fontSize={13} fill="#a9b7c3">/showlocation gives the direction</text>
+        </g>
+      ) : course ? (
         <>
           {/* Dashed when the course is only as fresh as the last reading. */}
           <g className="card-space-aim" fill="none" stroke={nav.onCourse ? GREEN : '#dfe6ec'} strokeOpacity={nav.onCourse ? 1 : 0.6} strokeWidth={1.6}>
