@@ -1186,7 +1186,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
       <div className="set-columns">
         <div className="set-col">
           <PanelSection title="PvP and griefing" tip={<>
-            <p>Areas and players that other players reported.</p>
+            <p>Areas that other players reported. No report holds a player’s name.</p>
             <p>Each switch works without the other. You can still make reports with both turned off.</p>
           </>}>
             <Toggle label="Show PvP and griefing heatmap" k="showDanger" hint="Shades reported areas on the map and the flight card" />
@@ -1194,7 +1194,7 @@ export function OverlaySettingsPanel({ section, onSection }: {
           </PanelSection>
 
           <PanelSection title="Your reports">
-            <Toggle label="Report when another player kills me" k="reportDeaths" hint="Reports the area when the game log names the player who killed you" />
+            <Toggle label="Report when another player kills me" k="reportDeaths" hint="Reports the area, without the name, when the game log shows that a player killed you" />
             {SERVICE && <Toggle label="Share my reports with other players" k="shareReports" hint="Off keeps new reports on this computer" />}
           </PanelSection>
         </div>

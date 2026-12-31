@@ -6,7 +6,7 @@ Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3
 
 ![The Stanton system on the map](docs/images/map-overview.png)
 
-## New in 0.7.0: passenger flights
+## New in 0.7: passenger flights
 
 ![Passenger flights leaving from Port Tressler, beside microTech](docs/images/passengers.jpg)
 
@@ -70,9 +70,7 @@ The app then reconnects by itself each time it starts.
 
 Pictures of the app without the game behind it show **made-up example data**. The players, reports, ore finds, flights and routes in them are not real.
 
-**Expect rough edges.** The first passenger flights were flown in the game. Scenic tours, and most of what came with 0.4.0 to 0.7.0, have only been tested with simulated flights and made-up data. Live sessions have not been tried between two PCs.
-
-**Waiting for the shared service:** [missions](#missions), and keeping reports to your own shard, start working once the service behind the app is updated. Until then, reports go to everyone who uses the app. You won’t need a new download for it.
+**Expect rough edges.** The first passenger flights were flown in the game. Scenic tours, and most of what came with 0.4.0 to 0.7.1, have only been tested with simulated flights and made-up data. Live sessions have not been tried between two PCs.
 
 ## Passenger flights
 
@@ -314,6 +312,7 @@ The diamond at the right shows whether you are above or below the glide slope, a
 - **Fly it:** press **Fly** and go to game mode. The card leads you to the first gate, and then down to touchdown. Over the pad it changes to a view from above.
 - **Going around:** close to the ground and too far off the path, the card says **GO AROUND**. When you climb away it gives the height and heading you saved, then leads you back to the first gate.
 - **Pass one on:** **Export** saves a file for other players, without anything from the game's telemetry.
+- **Share one with everyone:** press **Share** on an approach. It is checked first, and then every player can fly it and vote on whether it works for their ship size.
 
 ![Setting up an approach with its heading, glide slope, length, hover height and speed](docs/images/approach-setup.jpg)
 
@@ -333,7 +332,7 @@ The game does not tell the app your thrust, mass or cargo, so a loaded ship can 
 
 ### PvP and griefing reports
 
-![Red and yellow areas on Daymar, with a warning that PvP was reported 37 km away](docs/images/pvp-map.jpg)
+![Red and yellow areas on Daymar, with a warning that PvP was reported 28 km away](docs/images/pvp-map.jpg)
 
 Press `Ctrl+Alt+P` to report PvP where you are, or `Ctrl+Alt+G` for griefing. The report uses your last `/showlocation` from the past two minutes. If there is none, or you have moved far since, the app asks you to send it. The 50 km around the spot turns red on the map and the flight card. You can also right-click a place or the ground on the map to report it there, or use the report buttons under the mouse icon at the top left of the map.
 
@@ -347,21 +346,17 @@ When you come within 75 km of a reported area, a warning flashes red. Inside the
 
 <img src="docs/images/card-pvp.jpg" width="520" alt="The flight card with a red ring and the warning PVP REPORTED HERE">
 
-After you report, the map asks who did it. Open it with `Ctrl+Shift+N` if you are in game mode, type the player's name, or choose **Skip name** to keep the report without one. **Cancel report** removes the whole report. You have 30 minutes to add a name.
+**No names:** a report never says who did it. You can't add a name, and the app never sends one.
 
-When the game log says another player killed you, the app reports it for you and counts it against that player. It uses your last `/showlocation` from the two minutes before. If there is none, right-click the map where it happened within 10 minutes and choose **Report PvP**, and the app adds the name from the log. It warns you when a reported player's name turns up in your log, and when you get close to an area where they were reported.
+When the game log says another player killed you, the app reports the area for you, without the name. It uses your last `/showlocation` from the two minutes before. If there is none, right-click the map where it happened within 10 minutes and choose **Report PvP**. The name stays on your own computer, under **Players who killed you**, and the app uses it only to warn you when that player turns up in your log again.
 
-A typed name can be misspelled or unfair, so the app marks it **unconfirmed** and counts it apart from names in the game log. One player typing a name does not set off a warning about that player for others. Two players typing the same name does, in yellow instead of red.
+**What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you every time a player who killed you is around. The log also does not always name your killer, above all on foot where there is no law. You can still report those attacks with the shortcut.
 
-**What it can't do:** the game does not tell other programs which players are near you, so the app cannot warn you about every reported player. The log also does not always name your killer, above all on foot where there is no law. You can still report those with the shortcut.
+**Reports are shared with players on your shard.** Confirm your shard under **Filters → PvP and griefing** first. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from. Players with version 0.6.0 or older only get reports from each other.
 
-**Who sees your reports:** for now, everyone who uses the app. Once the [shared service is updated](#features), only players on your shard will.
+Reports hold the place, the time and the kind of attack. No player's name is ever sent, neither yours nor anyone else's. Turn off **Share my reports with other players** to keep yours on your computer.
 
-After that update you confirm your shard under **Filters → PvP and griefing**. The app offers the one your game log names, or you can type it: the console command `r_displayinfo 2` shows it in the game. Without it you then get no reports from others, and yours wait on your computer. When you join another shard, the app asks again. Nobody is told which shard a report is from.
-
-Reports hold the place, the time, the kind of attack and, if known, the attacker's name. Your own name is never sent. Turn off **Share my reports with other players** to keep yours on your computer.
-
-The reports and the players are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last report** to take that report back.
+The reports are under **Filters → PvP and griefing**. To turn off the heatmap, the warnings or the sharing, each on its own, open **Settings → Reports**. An agreed fight counts too, so use **Undo last report** to take that report back.
 
 ### Ore finds
 
@@ -383,8 +378,6 @@ Patches show where people have looked as much as where the ore is, so a world wi
 ## Missions
 
 ![The Missions window with a mission of your own and two from other players](docs/images/missions.jpg)
-
-> Missions start working once the [shared service is updated](#features). Until then the window tells you so once you confirm your shard.
 
 Ask other players on your shard for escort pilots and gunners, or fly for someone who asked. Open **Missions** and confirm your shard.
 
@@ -796,7 +789,7 @@ Citizen-Navigator does not change game files, read the game's memory, or inject 
 
 `Ctrl+Alt+L` presses keys in the game's chat as you would, once for each press. If you prefer not to use that, type the command yourself.
 
-Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
+Your position, markers, notes and progress in [expeditions](#expeditions) stay on your computer. An expedition you export holds only what you wrote and the places you chose for it. What you share uses only positions from `/showlocation` and points you pick on the map. Positions worked out from telemetry are never sent, because the game's terms keep telemetry on your own computer. [PvP and griefing reports](#pvp-and-griefing-reports) are shared unless you turn that off: when you report an attack, or answer whether one is still going on, the app sends that place and a random number that stands for your copy of the app, but no player's name. It also fetches the latest reports while it is open. To match you with players on your [shard](#pvp-and-griefing-reports), it sends a scrambled form of the shard's name, once you have confirmed it. Shard names follow a pattern, so someone with access to the service could work out which one it is. [Missions](#missions) use another random number. The service keeps what you wrote and, if you typed it, your handle until the mission closes, and nothing about a mission for longer than a week. Ratings stay for a year. [Ore finds](#ore-finds) work the same way, with their own switch and a different random number. If you share a [landing approach](#landing-approaches), the app sends its name, your notes, the ship size, the landing spot, the gates and the day, with another random number and nothing from telemetry. Votes on approaches use the same number. If you submit a [missing location](#missing-locations), the app sends its name, your notes, the position and the time, with another random number. The app also goes online to check GitHub for a newer version, to look up a place you select on the [Star Citizen Wiki](https://starcitizen.tools), and to download planet maps if you ask for them. Your telemetry passphrase is saved encrypted for your Windows account.
 
 ## FAQ
 

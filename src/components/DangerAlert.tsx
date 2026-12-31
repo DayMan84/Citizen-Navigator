@@ -3,7 +3,7 @@ import { CardReroute } from '@/components/RoutePlanner'
 import { CardSlot } from '@/components/CardSlot'
 import { DANGER, record } from '@/nav/danger'
 import { DISC } from '@/nav/globeView'
-import { answer, nameAttacker, skipName, undoReport, useDanger } from '@/store/dangerStore'
+import { answer, useDanger } from '@/store/dangerStore'
 import { cancelHold, cancellable, useHolds, type Hold } from '@/store/holdStore'
 import { useNavStore } from '@/store/navStore'
 import { useRoutes } from '@/store/routeStore'
@@ -14,8 +14,8 @@ type Shown = { key: string; colour: string; title: string; lines: string[]; ask:
 export function useDangerAlert(): Shown | null {
   const alert = useDanger((s) => s.alert)
   const sighting = useDanger((s) => s.sighting)
-  if (sighting) return { key: `player-${sighting.at}`, colour: sighting.reports ? DANGER.red : DANGER.yellow, title: sighting.reports ? 'Reported player nearby' : 'Named player nearby', lines: [`${sighting.handle}, ${record(sighting)}`], ask: false }
-  return alert && { key: `area-${alert.at}`, colour: DANGER[alert.level], title: alert.title, lines: [alert.detail, ...(alert.who ? [alert.who] : [])], ask: alert.ask }
+  if (sighting) return { key: `player-${sighting.at}`, colour: DANGER.red, title: 'They killed you before', lines: [`${sighting.handle}, ${record(sighting)}`], ask: false }
+  return alert && { key: `area-${alert.at}`, colour: DANGER[alert.level], title: alert.title, lines: [alert.detail], ask: alert.ask }
 }
 
 const pretty = (keys?: string) => keys?.replace('CommandOrControl', 'Ctrl')
@@ -144,9 +144,7 @@ function CardNote({ text, good }: { text: string; good: boolean }) {
 export function MapDanger() {
   const shown = useDangerAlert()
   const note = useDanger((s) => s.note)
-  const naming = useDanger((s) => s.naming)
   const waiting = useDanger((s) => s.waiting)
-  if (!shown && naming) return <NameAttacker key={naming.id} id={naming.id} kind={naming.kind} />
   // While a report waits for a position, its Cancel button says so.
   if (!shown) return note && !waiting && <div className="map-danger-note" data-good={note.good} role="status">{note.text}</div>
   return (
@@ -162,37 +160,5 @@ export function MapDanger() {
         </div>
       )}
     </div>
-  )
-}
-
-/** Asks who did it after a report by hand. Shown on the map, because the flight card can't be typed into. */
-function NameAttacker({ id, kind }: { id: string; kind: 'pvp' | 'griefing' }) {
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const note = useDanger((s) => s.note)
-  const offenders = useDanger((s) => s.offenders)
-  const submit = async () => {
-    setBusy(true)
-    if (!(await nameAttacker(name))) setBusy(false)
-  }
-  const drop = async () => {
-    setBusy(true)
-    await undoReport(id)
-    setBusy(false)
-  }
-  return (
-    <form className="map-danger map-danger-name" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <strong>{kind === 'pvp' ? 'PvP report' : 'Griefing report'}</strong>
-      <label htmlFor="attacker">Who did it? Leave it out if you are not sure.</label>
-      <div>
-        <input id="attacker" value={name} onChange={(e) => setName(e.target.value)} placeholder="Player name" maxLength={60} list="attackers" autoComplete="off" spellCheck={false} />
-        <datalist id="attackers">{offenders.slice(0, 200).map((o) => <option key={o.handle} value={o.handle} />)}</datalist>
-        <button type="submit" className="ovl-chip" disabled={busy || !name.trim()}>Add</button>
-        <button type="button" className="ovl-chip" onClick={skipName}>Skip name</button>
-        <button type="button" className="ovl-chip" disabled={busy} onClick={() => void drop()}>Cancel report</button>
-      </div>
-      <small>Skip name keeps the report. Cancel report removes it for everyone.</small>
-      {note && !note.good && <span role="status">{note.text}</span>}
-    </form>
   )
 }

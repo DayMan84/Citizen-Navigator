@@ -71,16 +71,12 @@ PvP and griefing reports go to a small service on Cloudflare Workers with a D1 d
 
 To change the service, sign in with `npx wrangler login` and run `npx wrangler deploy` in `server/`. `schema.sql` creates the tables. Released copies of the app have the address built in, so keep it, and keep answering `/v1`.
 
-To remove false reports about a player:
-
-```bash
-npx wrangler d1 execute citizen-navigator-reports --remote --command "DELETE FROM kills WHERE handle = 'Some_Pilot'"
-```
-
-- A name the player typed is stored with `typed = 1` and counted apart from names in the game log. The app says which it is, so someone who changes the app could still claim a typed name came from the log.
+- **No names:** a report never holds the attacker's name, because RSI's terms don't allow spreading handles without permission. `readReport` drops one if it comes in. Names from the game log stay in the app's own storage, to warn that player only.
+- **Copies up to 0.7.0** still send names. `/v1/name` answers them with the normal list and stores nothing. Keep it that way: after an error they would send the same report on every sync. They also expect `offenders` in each answer, which is now always empty.
+- The table `kills` holds names from before that. Nothing reads it, and its rows go after 90 days.
 - The free plan allows 100,000 requests a day, roughly 70 copies in play around the clock. After that, sharing stops until the next day, and reports wait on the player's computer.
 - The app asks for the list once a minute in play and every five minutes otherwise, and the service gives everyone the same copy for 30 seconds.
-- An installation can send 20 reports an hour, counts once a day against the same player, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
+- An installation can send 20 reports an hour, and can take back its own reports for 10 minutes. The ids are random and not tied to an account, so someone determined can still send false reports.
 - `electron/services/deathLog.ts` reads the killer from `Game.log`. Its patterns come from published log samples and have not been checked against a log of a real player kill on the current game version.
 
 ### Shards
