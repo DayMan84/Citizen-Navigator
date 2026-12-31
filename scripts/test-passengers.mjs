@@ -597,7 +597,8 @@ test('every recording has a moment, and one for a ship or system only plays ther
   for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
   const listed = [...readFileSync(path.join(dir, '../README.md'), 'utf8').matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1])
   assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
-  for (const x of m.MOMENTS) assert(files.some((f) => m.lineOf(f).moment === x), x)
+  // The lines for tours are not all recorded yet. Without them the attendant is silent.
+  for (const x of m.MOMENTS) if (!/^(tour|sight|pass)-/.test(x)) assert(files.some((f) => m.lineOf(f).moment === x), x)
   const chats = files.filter((f) => m.lineOf(f).moment === 'chat')
   assert(chats.length > 1)
   const pick = (moment, tags, used = []) => m.pickLine(files, { moment, tags }, used, () => 0)
@@ -725,7 +726,7 @@ test('a tour ends where it began, once every sight was looked at for long enough
   assert.deepEqual(go(20, { near: [1] }).filter((h) => h.kind !== 'takeoff'), [{ kind: 'look', sight: 1 }])
   // Going away does not lose the time spent there, and any order will do.
   go(10, {})
-  assert.deepEqual(go(11, { near: [1] }), [{ kind: 'seen', sight: 1 }])
+  assert.deepEqual(go(11, { near: [1] }), [{ kind: 'seen', sight: 1, change: 0, accuracy: undefined }])
   assert.equal(m.goalOf(t).name, 'ONE')
   go(31, { near: [0, 2] })
   assert.equal(m.nextSight(t), -1)
@@ -745,6 +746,69 @@ test('skipping sights on a tour costs their share of the score, and never fails 
   assert.deepEqual([end.at(-1).kind, end.at(-1).failure, m.complaintsOf(t)], ['over', undefined, ['You left out 3 sights of the tour.']])
   assert.match(m.letterText({ failure: 'lost', at: T, to: 'Lorville', tour: 'Test tour', passengers: 2, before: 0, after: 0, complaints: [] }).body[0], /lost on the tour “Test tour”/)
 })
+/** A tour of one sight that asks for everything, and the lines said on it. */
+function flyPast(pass = { height: 300, speed: 100, side: 'port' }) {
+  const t = m.newTrip({ ...offer, to: A, tour: { id: 'x', name: 'Rivers of Test', sights: [{ id: 'one', name: "Harper's Point", about: '', pass }, { id: 'two', name: 'Two', about: '' }] } }, 'SHIP', 'Ship', T)
+  const a = new m.Attendant(() => 0.99), said = []
+  let at = T
+  const go = (seconds, moment) => {
+    const out = []
+    for (let i = 0; i < seconds * 10; i++) {
+      const now = { dt: 0.1, sign: true, piloting: true, landed: false, speed: 100, g: 1, air: true, present: true, atOrigin: false, atDestination: false, ...moment }
+      const h = m.step(t, now)
+      out.push(...h)
+      said.push(...a.frame(t, { at: at += 100, piloting: true, sign: true, travelling: false, speed: now.speed, toGo: null }, h))
+    }
+    return out
+  }
+  go(36, { landed: true, speed: 0, atOrigin: true }); go(5, {})
+  return { t, go, said, lines: () => said.map((c) => c.moment).filter((x) => /^(tour|sight|pass)-/.test(x)) }
+}
+test('a sight flown past as asked raises the score, and a bad pass lowers it', () => {
+  const good = flyPast()
+  assert.deepEqual(good.go(5, { ahead: [0] }), [{ kind: 'ahead', sight: 0 }])
+  const [, seen] = good.go(31, { near: [0], height: 320, bearings: [270, null] })
+  assert.deepEqual([seen.kind, seen.accuracy.toFixed(3), seen.change, good.t.score], ['seen', '1.000', 10, 110])
+  good.go(31, { near: [1] })
+  assert.deepEqual(good.lines(), ['tour-welcome', 'sight-ahead', 'sight-port', 'pass-good', 'sight-look', 'tour-home'])
+  assert(good.said.find((c) => c.moment === 'sight-port').tags.includes("Harper's Point"))
+  assert.equal(m.pickLine(['sight-port.mp3', 'sight-port.harperspoint.mp3'], good.said.find((c) => c.moment === 'sight-port'), []), 'sight-port.harperspoint.mp3')
+  assert.equal(m.resultOf(good.t, T, 1).accuracy.toFixed(3), '1.000')
+
+  const bad = flyPast()
+  const h = bad.go(31, { near: [0], height: 900, speed: 100, bearings: [90, null] })
+  // Told once what is most wrong, and never twice.
+  assert.deepEqual(h.map((x) => x.what ?? x.kind), ['look', 'high', 'seen'])
+  assert.deepEqual([h[2].change, bad.t.score], [-3, 97])
+  assert.deepEqual(m.complaintsOf(bad.t), ['You flew past 1 sight in the wrong way.'])
+  assert.deepEqual(bad.lines().slice(1), ['sight-port', 'pass-high', 'pass-poor'])
+  const low = flyPast()
+  low.t.score = 12
+  low.go(31, { near: [0], height: 5, speed: 400, bearings: [90] })
+  assert.deepEqual([low.t.score, low.t.failure], [10, undefined])
+})
+test('what can not be measured at a sight costs nothing', () => {
+  const none = flyPast({ side: 'port' })
+  const seen = none.go(31, { near: [0], bearings: [null] }).at(-1)
+  assert.deepEqual([seen.kind, seen.change, seen.accuracy, none.t.score], ['seen', 0, undefined, 100])
+  const some = flyPast()
+  assert.equal(some.go(31, { near: [0], bearings: [null] }).at(-1).change, 10)
+  assert.deepEqual([m.closeness(330, 300), m.closeness(30, 300), m.closeness(600, 300)], [1, 0, 0])
+  assert.deepEqual([90, 270, 5, 175, 355, -90].map(m.sideOf), ['starboard', 'port', null, null, null, 'port'])
+})
+test('the side of a sight is only known with a heading and a good position', () => {
+  const place = m.getBody('microtech__harper-s-point'), world = m.getBody(place.containerId)
+  const o = { from: { system: 'stanton' }, tour: { sights: [{ id: place.id }] } }
+  const spot = m.currentGlobalPosition(place, T), local = m.globalToLocalKm(spot, world, T)
+  // Three kilometers west of it, along the ground.
+  const flat = Math.hypot(local[0], local[1]), west = [local[0] + 3 * local[1] / flat, local[1] - 3 * local[0] / flat, local[2]]
+  const where = { system: 'stanton', pos: m.localKmToGlobal(west, world, T), at: T }
+  const see = (heading, drift) => m.bearingsOf(o, where, heading, drift)[0]
+  assert(Math.abs(see(0, 0) - 90) < 0.5, String(see(0, 0)))
+  assert.equal(m.sideOf(see(180, 0)), 'port')
+  assert(Math.min(see(90, 0), 360 - see(90, 0)) < 0.5)
+  assert.deepEqual([see(undefined, 0), see(0, undefined), see(0, 5000), typeof see(0, 400)], [null, null, null, 'number'])
+})
 test('luxury, touring and exploration ships fly tours, and others do not', () => {
   const can = (name) => m.isTourer(cabins, { key: '', name })
   for (const name of ['890 Jump', 'Origin 600i Touring', 'Origin 600i Explorer', '400i', 'Carrack', 'Constellation Mk IV Phoenix', 'Constellation Mk IV Aquila', 'Zeus Mk II ES', 'Corsair', 'MISC Freelancer DUR']) assert(can(name), name)
@@ -760,6 +824,11 @@ test('every tour passes real places, in a sensible time', async () => {
     for (const t of mine) for (const s of t.sights) {
       assert(m.getBody(s.id), s.id)
       assert(s.about.length < 160, s.id)
+      // There is no ground in space or in the clouds of Crusader, and no heading in space.
+      const spot = m.getBody(s.id), body = spot.containerId && m.getBody(spot.containerId)
+      const up = body ? Math.hypot(...m.globalToLocalKm(m.currentGlobalPosition(spot, T), body, T)) - body.radiusKm : Infinity
+      if (process.env.SHOW) console.log(s.id, body?.id, up.toFixed(1), JSON.stringify(s.pass))
+      assert(s.pass?.speed && (up < 100 || !s.pass.side) && (up < 30 || !s.pass.height), s.id)
       // Nobody can find a place on a world whose rotation is unknown.
       const { containerId } = m.getBody(s.id), host = containerId && m.getBody(containerId)
       assert(!host || host.rotationSpeedHours, s.id)
@@ -789,14 +858,19 @@ test('a whole tour, from taking it to the history', () => {
   const lorville = m.getPorts().find((p) => p.place.name === 'Lorville'), jump = m.driveFor(ships, 'Origin 600i Touring', null)
   let at = T + 9e6, n = 1e6
   /** Frames at a place on the map, or in the middle of nowhere. */
-  const frames = (seconds, extra, id) => { for (let i = 0; i < seconds * 5; i++) {
+  const frames = (seconds, extra, id, offset) => { for (let i = 0; i < seconds * 5; i++) {
     at += 200
-    const pos = id ? m.currentGlobalPosition(m.getBody(id), at) : [1e9, 1e9, 1e9]
+    const pos = id ? offset ? offset(m.getBody(id)) : m.currentGlobalPosition(m.getBody(id), at) : [1e9, 1e9, 1e9]
     m.passengerFrame({
       sequence: ++n, at, gameAt: at, actor: true, died: false, revived: false, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true,
       locations: [{ id: 'StantonSolarSystem', name: 'Stanton' }], flight: { landed: false, speed: 200, g: 1 }, ...extra,
-    }, 'stanton', { x: pos[0], y: pos[1], z: pos[2], at, source: 'telemetry' })
+    }, 'stanton', { x: pos[0], y: pos[1], z: pos[2], at, source: 'telemetry' }, 20)
   } }
+  /** Three kilometers west of a place, so it is to the right of a ship that flies north. */
+  const west = (place) => {
+    const world = m.getBody(place.containerId), p = m.globalToLocalKm(m.currentGlobalPosition(place, at), world, at), flat = Math.hypot(p[0], p[1])
+    return m.localKmToGlobal([p[0] + 3 * p[1] / flat, p[1] - 3 * p[0] / flat, p[2]], world, at)
+  }
   const down = { flight: { landed: true, speed: 0, g: 1 } }, home = lorville.place.id
   const state = () => m.usePassengers.getState(), nav = () => m.useNavStore.getState()
   frames(3, down, home)
@@ -813,7 +887,12 @@ test('a whole tour, from taking it to the history', () => {
   for (const [i, id] of ids.entries()) {
     frames(20, {})
     if (i === 1) m.skipNext()
-    else frames(33, {}, id)
+    else {
+      const { height, speed, side } = tour.tour.sights[i].pass
+      frames(33, { flight: { landed: false, speed, g: 1, radar: height ?? -1, altitude: 5000, heading: side === 'port' ? 180 : 0 } }, id, west)
+      assert.equal(state().trip.sights[i].accuracy.toFixed(3), '1.000')
+      assert.equal(Boolean(state().trip.sights[i].got.side), Boolean(side))
+    }
     assert.equal(state().trip.sights[i].done, i === 1 ? 'skipped' : 'seen')
     assert.deepEqual(nav().waypoints.map((w) => w.id), ids.slice(i + 1))
   }
@@ -822,5 +901,5 @@ test('a whole tour, from taking it to the history', () => {
   assert.equal(state().trip, null)
   const [r] = state().results
   assert.deepEqual([r.tour, r.failure, r.notes.at(-1)], [tour.tour.name, undefined, 'You left out 1 sight of the tour.'])
-  assert(r.score <= 80 && r.points > 0, String(r.score))
+  assert(r.score > 70 && r.points > 0 && r.accuracy > 0.99, String(r.score))
 })

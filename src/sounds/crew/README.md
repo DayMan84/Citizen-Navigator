@@ -28,11 +28,25 @@ Each folder is one attendant. A flight has one attendant from start to end, pick
 | `complaints` | The passengers have had enough and the flight has failed |
 | `cabin-clear` | Everyone has left, after every third flight |
 | `chat` | At most once on some flights, at a quiet moment |
+| `tour-welcome` | A scenic tour is accepted. Without it, `welcome` plays |
+| `sight-ahead` | A sight of the tour is about 15 km away |
+| `sight-port` | The ship reaches a sight that is to be on the port side, which is left |
+| `sight-starboard` | The ship reaches a sight that is to be on the starboard side, which is right |
+| `sight-look` | The ship reaches a sight without a side. It also plays without `sight-port` or `sight-starboard` |
+| `pass-high` | Much too high for a sight. Only one of these five plays at each sight |
+| `pass-low` | Much too low for it |
+| `pass-fast` | Much too fast for it |
+| `pass-slow` | Much too slow for it |
+| `pass-side` | The sight is on the wrong side |
+| `pass-good` | Everyone has seen the sight, with an accuracy of 80% or more |
+| `pass-poor` | Everyone has seen the sight, with an accuracy below 40% |
+| `tour-home` | The last sight is done and the ship can fly back |
 
 - **More than one line for a moment:** add a number, like `chat-1.mp3` and `chat-2.mp3`. The app picks one and does not repeat the last ones.
 - **A rare line:** end the name with `-rare`, like `disembark-rare.mp3`. It replaces the usual line about 1 time in 20.
 - **A line for a party group:** `chat.party.mp3` is the small talk with a party group aboard, from the third flight in a row.
 - **A line for one ship or system:** add its name after a dot, like `seatbelt-on.600i.mp3` or `approach.pyro.mp3`. It plays there instead of the general one. A line with such a name never plays anywhere else.
+- **A line for one tour or sight:** add its name without spaces, like `sight-port.dunboro.mp3`, `sight-ahead.harperspoint.mp3` or `tour-welcome.rivers.mp3`. A part of the name is enough.
 
 Some lines sound like an intercom and some are clear, as if the attendant stood beside you. That is on purpose, so leave the sound as it is.
 

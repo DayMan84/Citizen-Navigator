@@ -6,7 +6,7 @@ import { hush, isWaiting, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { currentSystem } from '@/nav/telemetry'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { etaFor, sightsNear } from '@/nav/tours'
+import { bearingsOf, etaFor, passText, sightsAhead, sightsNear } from '@/nav/tours'
 import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
@@ -162,7 +162,7 @@ let live = get().trip && { ...get().trip! }
 let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
-let near: number[] = []
+let near: number[] = [], ahead: number[] = [], bearings: (number | null)[] = []
 let cabins: Cabin[] | null = null
 let limitG: number | undefined
 /** Seconds in the seat of the same ship, or out of any, before it counts. A gap in the telemetry is neither. */
@@ -265,11 +265,23 @@ function tell(h: Happening, t: Trip) {
       const s = Math.abs(Math.round(t.offer.etaS! - t.flownS!)), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
       return say(h.change > 0 ? `${time} ahead of schedule · +${h.change}` : h.change < 0 ? `${time} behind schedule · −${-h.change}` : 'Arrived on time', h.change >= 0)
     }
-    case 'look': return say(`${t.offer.tour!.sights[h.sight].name} · stay close so everyone can look`, true)
+    case 'ahead': {
+      const { name, pass } = t.offer.tour!.sights[h.sight]
+      return say([`${name} ahead`, passText(pass), pass?.side && bearings[h.sight] == null && 'check your location first, or the side will not count'].filter(Boolean).join(' · '), true, 12_000)
+    }
+    case 'look': {
+      const { name, pass } = t.offer.tour!.sights[h.sight]
+      return say([name, passText(pass), 'stay close so everyone can look'].filter(Boolean).join(' · '), true, 8000)
+    }
+    case 'off': {
+      const { side } = t.offer.tour!.sights[h.sight].pass!
+      return say({ high: 'Too high for a good view', low: 'Too low for a good view', fast: 'Too fast for a good view', slow: 'Too slow for this sight', side: `Your passengers want it on the ${side} side` }[h.what], false)
+    }
     case 'seen': {
       const { sights } = t.offer.tour!, next = sights[nextSight(t)]
       dropWaypoint(sights[h.sight].id)
-      return say(`${sights[h.sight].name} seen · ${next ? `next ${next.name}` : `back to ${t.offer.to.name}`}`, true, 10_000)
+      const flown = h.accuracy == null ? '' : ` · ${Math.round(h.accuracy * 100)}%${h.change ? ` · ${h.change > 0 ? '+' : '−'}${Math.abs(h.change)}` : ''}`
+      return say(`${sights[h.sight].name} seen${flown} · ${next ? `next ${next.name}` : `back to ${t.offer.to.name}`}`, h.change >= 0, 10_000)
     }
     case 'fault': return say(h.what === 'turn' ? `Over ${h.g} g without the seatbelt sign · −${h.cost}` : `No seatbelt sign on ${h.what === 'takeoff' ? 'take-off' : 'landing'} · −${h.cost}`)
     case 'airOff':
@@ -287,8 +299,8 @@ function tell(h: Happening, t: Trip) {
   }
 }
 
-/** Every new frame. `system` is null while the map shows somewhere else than where the player is. */
-export function passengerFrame(f: Frame, system: string | null, player: PlayerFix | null) {
+/** Every new frame. `system` is null while the map shows somewhere else than where the player is. `driftM` is how far the position may be off. */
+export function passengerFrame(f: Frame, system: string | null, player: PlayerFix | null, driftM?: number) {
   if (!useOverlayStore.getState().passengers) {
     last = undefined
     if (get().here) set({ here: null })
@@ -314,13 +326,17 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     if (live && flying && key === live.ship) live.spot = f.flight?.landed || (f.flight?.speed ?? Infinity) < 1 ? spotHere(f, where) : null
     atOrigin = !!live && (live.board ? isBeside(live.board, f, where) : isAt(live.offer.from, f, where))
     atDestination = !!live && isAt(live.offer.to, f, where)
-    near = live && f.qt?.state !== 4 ? sightsNear(live.offer, where) : []
+    const touring = live?.offer.tour && f.qt?.state !== 4 ? live.offer : null
+    near = touring ? sightsNear(touring, where) : []
+    ahead = touring ? sightsAhead(touring, where) : []
+    // Away from a world the game sends a heading of zero.
+    bearings = touring ? bearingsOf(touring, where, f.flight?.altitude != null ? f.flight.heading : undefined, driftM) : []
     if (live && !cabins) void loadCabins().then((c) => { cabins = c }, () => {})
     limitG = live ? limitOf(cabins, { key: live.ship, name: live.shipName }) : undefined
     lookAtSeat(f, where)
   }
   if (live) {
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near }))
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, bearings }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {

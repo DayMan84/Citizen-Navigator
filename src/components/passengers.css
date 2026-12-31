@@ -48,6 +48,10 @@
 .pax-sights li.seen { border-color: #5dffa0; }
 .pax-sights li.seen > span:last-child { color: #5dffa0; }
 .pax-sights li.skipped { opacity: 0.7; }
+.pax-ask { display: flex; flex-wrap: wrap; gap: 0 10px; font-weight: 500; }
+.pax-ask .good { color: #5dffa0; }
+.pax-ask .fair { color: #ffd24a; }
+.pax-ask .poor { color: #ff7a3c; }
 .pax-sight-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pax-none { margin: 0; font: 500 13px/1.4 var(--font-body); }
 

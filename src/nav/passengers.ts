@@ -45,6 +45,21 @@ export const SIGHT_M = 5000
 export const LOOK_S = 30
 /** Ours to choose: skipping every sight leaves a tour with a score of 10. */
 export const skipCost = (sights: number) => Math.floor((100 - FAIL_BELOW) / sights)
+/** Ours to choose: how far out the pilot hears of the next sight and how to fly past it. */
+export const AHEAD_M = 15_000
+/** Ours to choose: this far off the height or speed asked for, as a share of it, is still perfect, and this far off is worth nothing. */
+const PASS_CLOSE = 0.15
+const PASS_LOST = 0.75
+/** Degrees from the nose or the tail within which a sight is on neither side. */
+const SIDE_EDGE = 10
+/** A part counts once it was measured for this many seconds, and after as many the attendant may speak up about it. */
+const PASS_LEAST_S = 5
+const PASS_TELL_S = 8
+export const PASS_GOOD = 0.8
+export const PASS_POOR = 0.4
+/** Ours to choose: what perfect fly-pasts add to a tour in all, and what the worst ones take off. */
+export const PASS_MOST = 20
+const passShare = (sights: number) => Math.round(PASS_MOST / sights)
 /** Lifted off, for a ship the game never calls landed because it was docked. */
 const MOVING = 1
 
@@ -64,7 +79,25 @@ export type Stop = { id: string; name: string; system: string }
 /** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
 export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
 /** Something to look at on a tour. The id is that of a place on the map. */
-export type Sight = { id: string; name: string; about: string }
+export type Sight = { id: string; name: string; about: string; pass?: Pass }
+/** How the passengers want to fly past it. Height is in metres above the ground, speed in m/s. Only what the game can tell there is asked. */
+export type Pass = { height?: number; speed?: number; side?: 'port' | 'starboard' }
+export type PassPart = keyof Pass
+/** What to change about a fly-past. */
+export type Off = 'high' | 'low' | 'fast' | 'slow' | 'side'
+/** A sight as the flight goes on. */
+export type Seen = {
+  /** Seconds spent there, and how it was ticked off. */
+  s: number; done?: 'seen' | 'skipped'
+  /** The pilot has been told that it is ahead. */
+  ahead?: boolean
+  /** Seconds each part was measured, and the sum of how well it was flown in them. */
+  got?: Partial<Record<PassPart, [number, number]>>
+  /** The attendant has asked for a change. */
+  told?: boolean
+  /** From 0 to 1, once it is done. Missing when nothing could be measured. */
+  accuracy?: number
+}
 export type Offer = {
   id: string; from: Stop; to: Stop; passengers: number
   /** Seconds to get everyone on, and off again. */
@@ -120,8 +153,8 @@ export type Trip = {
   flownS?: number
   /** Points of the score lost to being late so far, and won by arriving early. */
   lateCost?: number; earlyBonus?: number
-  /** For each sight of a tour, the seconds spent there and how it was ticked off. */
-  sights?: { s: number; done?: 'seen' | 'skipped' }[]
+  /** For each sight of a tour. */
+  sights?: Seen[]
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -135,7 +168,9 @@ export type Happening =
   /** The ship braked hard on leaving NAV mode, without the sign. It costs nothing by itself. */
   | { kind: 'drop' }
   /** Close enough to a sight to look at it, and then done looking. */
-  | { kind: 'look' | 'seen'; sight: number }
+  | { kind: 'ahead' | 'look'; sight: number }
+  | { kind: 'off'; sight: number; what: Off }
+  | { kind: 'seen'; sight: number; /** Points of the score for how it was flown past. */ change: number; accuracy?: number }
   | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
   | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number; /** The limit that was passed. */ g?: number }
   /** The flight is over: delivered, or failed and due a letter. */
@@ -159,6 +194,42 @@ export function skipSight(t: Trip) {
   return t.offer.tour!.sights[i]
 }
 
+/** How well one part of a fly-past was flown on average, or null when it could not be measured for long enough. */
+export function partScore(s: Seen, part: PassPart) {
+  const [seconds, sum] = s.got?.[part] ?? [0, 0]
+  return seconds >= PASS_LEAST_S ? sum / seconds : null
+}
+/** From 0 to 1: how close a height or speed comes to the one asked for. */
+export const closeness = (value: number, target: number) => Math.min(1, Math.max(0, (PASS_LOST - Math.abs(value - target) / target) / (PASS_LOST - PASS_CLOSE)))
+/** The side a sight is on, by its bearing from the nose. */
+export const sideOf = (bearing: number): Pass['side'] | null => {
+  const b = ((((bearing + 180) % 360) + 360) % 360) - 180
+  return Math.abs(b) < SIDE_EDGE || Math.abs(b) > 180 - SIDE_EDGE ? null : b > 0 ? 'starboard' : 'port'
+}
+/** Judges one frame of a fly-past. */
+function judge(s: Seen, pass: Pass, i: number, m: Moment): Off | null {
+  if (!m.piloting || !m.dt) return null
+  const got = (s.got ??= {})
+  const add = (part: PassPart, value: number) => { const [n, sum] = got[part] ?? [0, 0]; got[part] = [n + m.dt, sum + value * m.dt] }
+  if (pass.height && m.height != null) add('height', closeness(m.height, pass.height))
+  if (pass.speed && m.speed != null) add('speed', closeness(m.speed, pass.speed))
+  const bearing = m.bearings?.[i]
+  if (pass.side && bearing != null) add('side', sideOf(bearing) === pass.side ? 1 : 0)
+  if (s.told || s.s < PASS_TELL_S) return null
+  const worst = (['height', 'speed', 'side'] as const).flatMap((part) => { const v = partScore(s, part); return v != null && v < PASS_POOR ? [{ part, v }] : [] }).sort((a, b) => a.v - b.v)[0]?.part
+  // Only for what is still wrong now.
+  const off: Off | null = worst === 'height' && m.height != null && closeness(m.height, pass.height!) < PASS_POOR ? (m.height > pass.height! ? 'high' : 'low')
+    : worst === 'speed' && m.speed != null && closeness(m.speed, pass.speed!) < PASS_POOR ? (m.speed > pass.speed! ? 'fast' : 'slow')
+    : worst === 'side' && bearing != null && sideOf(bearing) !== pass.side ? 'side' : null
+  if (off) s.told = true
+  return off
+}
+/** How well a tour was flown past its sights on average, or null when nothing was measured. */
+export function accuracyOf(t: Pick<Trip, 'sights'>) {
+  const all = t.sights?.flatMap((s) => s.accuracy ?? []) ?? []
+  return all.length ? all.reduce((a, b) => a + b) / all.length : null
+}
+
 /** What one frame says, as far as passengers care. */
 export type Moment = {
   /** Seconds since the last frame, or 0 when unknown. */
@@ -175,18 +246,22 @@ export type Moment = {
   /** The player is a person in the world, not in a menu. */
   present: boolean
   atOrigin: boolean; atDestination: boolean
-  /** The sights of a tour that are close by. */
-  near?: number[]
+  /** The sights of a tour that are close by, and those that are not far ahead. */
+  near?: number[]; ahead?: number[]
+  /** Degrees from the nose to each sight, clockwise, where they are known well enough. */
+  bearings?: (number | null)[]
+  /** Metres above the ground. */
+  height?: number
   /** Nobody gets off until the attendant has opened the doors. */
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'bearings'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
     ...extra, dt: dt > 0 && dt <= GAP_S ? dt : 0, piloting, present: f.actor, died: f.died, revived: f.revived,
-    ...(piloting ? { landed: f.flight?.landed, speed: f.flight?.speed, g: f.flight?.g, air: f.lifeSupport, master: f.master, modeReady: f.modeReady } : {}),
+    ...(piloting ? { landed: f.flight?.landed, speed: f.flight?.speed, height: (f.flight?.radar ?? -1) >= 0 ? f.flight!.radar : undefined, g: f.flight?.g, air: f.lifeSupport, master: f.master, modeReady: f.modeReady } : {}),
   }
 }
 /** Everyone moves to another ship, which stands beside the first. Before take-off the new ship brings its own flight time. */
@@ -329,14 +404,33 @@ export function step(t: Trip, m: Moment): Happening[] {
     return out
   }
 
-  if (t.stage === 'flying' && !t.left) for (const i of m.near ?? []) {
-    const s = t.sights?.[i]
-    if (!s || s.done) continue
-    if (!s.s) out.push({ kind: 'look', sight: i })
-    s.s += m.dt || 0.001
-    if (s.s < LOOK_S) continue
-    s.done = 'seen'
-    out.push({ kind: 'seen', sight: i })
+  if (t.stage === 'flying' && !t.left && t.sights) {
+    for (const i of m.ahead ?? []) {
+      const s = t.sights[i]
+      if (!s || s.done || s.s || s.ahead) continue
+      s.ahead = true
+      if (!m.near?.includes(i)) out.push({ kind: 'ahead', sight: i })
+    }
+    for (const i of m.near ?? []) {
+      const s = t.sights[i], pass = t.offer.tour?.sights[i]?.pass
+      if (!s || s.done) continue
+      if (!s.s) out.push({ kind: 'look', sight: i })
+      s.s += m.dt || 0.001
+      const off = pass && judge(s, pass, i, m)
+      if (off) out.push({ kind: 'off', sight: i, what: off })
+      if (s.s < LOOK_S) continue
+      s.done = 'seen'
+      const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => partScore(s, p) ?? []) : []
+      let change = 0
+      if (parts.length) {
+        s.accuracy = parts.reduce((a, b) => a + b) / parts.length
+        change = Math.round((s.accuracy * 2 - 1) * passShare(t.sights.length))
+        // Like being late, it never fails a flight by itself.
+        if (change < 0) change = -Math.min(-change, Math.max(0, t.score - FAIL_BELOW))
+        t.score += change
+      }
+      out.push({ kind: 'seen', sight: i, change, accuracy: s.accuracy })
+    }
   }
 
   // A tour ends where it began, so being there means nothing while there are sights left.
@@ -364,7 +458,10 @@ export function timeScore(flownS: number, etaS: number) {
   return points <= 0 ? 0 : off > 0 ? Math.min(MOST_EARLY, points) : -Math.min(MOST_LATE, points)
 }
 /** The most a flight can pay, for a perfect one that is early. */
-export const mostPoints = (o: Pick<Offer, 'points' | 'etaS'>) => Math.round(o.points * (o.etaS ? 1 + MOST_EARLY / 100 : 1))
+export const mostPoints = (o: Pick<Offer, 'points' | 'etaS' | 'tour'>) => {
+  const passes = o.tour?.sights.filter((s) => s.pass).length ?? 0
+  return Math.round((o.points * (100 + (o.etaS ? MOST_EARLY : 0) + (passes && passes * passShare(o.tour!.sights.length)))) / 100)
+}
 
 /** John's ranks. How many points each takes, and how many passengers it may carry, are ours. */
 export const RANKS = [
@@ -411,12 +508,14 @@ export type Result = { at: number; score: number; points: number; passengers: nu
   from?: string; ship?: string
   /** The flight time and the expected one in seconds, for a flight that got there. */
   flownS?: number; etaS?: number
+  /** How well a tour was flown past its sights, from 0 to 1. */
+  accuracy?: number
   /** What cost points on the way. */
   notes?: string[]
 }
 /** What the history keeps of a flight that is over. */
 export const resultOf = (t: Trip, now: number, points: number): Result => ({
-  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName, ...(t.offer.tour && { tour: t.offer.tour.name }),
+  at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName, ...(t.offer.tour && { tour: t.offer.tour.name }), ...(accuracyOf(t) != null && { accuracy: accuracyOf(t)! }),
   ...(t.failure ? { failure: t.failure } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
   // How late it was has a place of its own for a flight that got there.
   notes: complaintsOf(t.failure ? t : { ...t, lateCost: 0 }),
@@ -458,6 +557,8 @@ export function complaintsOf({ signFaults, signLandings, turns, airlessS, lateCo
   if (transfers) out.push(`Everyone had to change ships${often(transfers)}.`)
   const skipped = sights?.filter((s) => s.done === 'skipped').length
   if (skipped) out.push(`You left out ${count(skipped, 'sight')} of the tour.`)
+  const poor = sights?.filter((s) => s.accuracy != null && s.accuracy < PASS_POOR).length
+  if (poor) out.push(`You flew past ${count(poor, 'sight')} in the wrong way.`)
   const span = (s: number) => [s >= 60 && count(Math.floor(s / 60), 'minute'), s % 60 && count(s % 60, 'second')].filter(Boolean).join(' and ')
   const s = Math.round(airlessS)
   if (s >= 1) out.push(`The cabin had no life support for ${span(s)}.`)

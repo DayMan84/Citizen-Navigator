@@ -7,9 +7,9 @@ import { Tip } from '@/components/Tip'
 import { formatDistance } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, rankAt, rankShare, ratingOf, skipCost, type Result, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
-import { TOURS, isTourer, toursAt, type ListedTour } from '@/nav/tours'
+import { TOURS, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
@@ -394,7 +394,19 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds. The order is up to you. Once you have seen them all, land where you started.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds. The order is up to you. Once you have seen them all, land where you started. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+
+/** What a sight asks for, coloured by how well it goes. */
+function Ask({ pass, seen }: { pass: NonNullable<Sight['pass']>; seen: Seen }) {
+  return (
+    <small className="pax-ask">
+      {(['height', 'speed', 'side'] as const).filter((p) => pass[p]).map((p) => {
+        const v = partScore(seen, p)
+        return <span key={p} className={v == null ? '' : v >= PASS_GOOD ? 'good' : v < PASS_POOR ? 'poor' : 'fair'}>{passText({ [p]: pass[p] })}{v == null && seen.s >= 6 && ' (not measured)'}</span>
+      })}
+    </small>
+  )
+}
 
 /** The sights of the tour under way, with what is left to see. */
 function Sights({ trip }: { trip: Trip }) {
@@ -404,11 +416,11 @@ function Sights({ trip }: { trip: Trip }) {
     <>
       <ol className="pax-sights">
         {sights.map((s, i) => {
-          const { done, s: spent } = trip.sights![i]
+          const seen = trip.sights![i], { done, s: spent } = seen
           return (
             <li key={s.id} className={done ?? (i === next ? 'next' : '')}>
-              <Tip about={s.name} tip={s.about}>{s.name}</Tip>
-              <span>{done === 'seen' ? 'Seen' : done ? 'Skipped' : spent > 0 ? `${Math.ceil(LOOK_S - spent)} s to look` : ''}</span>
+              <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}</div>
+              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.ceil(LOOK_S - spent)} s to look` : ''}</span>
             </li>
           )
         })}
@@ -506,7 +518,7 @@ function History() {
           <div>
             <strong>{r.tour ? `${r.tour}, from ${r.from}` : r.from ? `${r.from} to ${r.to}` : `To ${r.to}`}</strong>
             <span>{[new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), r.ship, people(r.passengers)].filter(Boolean).join(' · ')}</span>
-            <span><b>{r.failure ? FAILED[r.failure] : 'Completed'}</b>{!r.failure && [`score ${r.score}`, arrival(r)].filter(Boolean).map((x) => ` · ${x}`)}</span>
+            <span><b>{r.failure ? FAILED[r.failure] : 'Completed'}</b>{!r.failure && [`score ${r.score}`, r.accuracy != null && `fly-pasts ${Math.round(r.accuracy * 100)}%`, arrival(r)].filter(Boolean).map((x) => ` · ${x}`)}</span>
             {r.notes?.map((n) => <small key={n}>{n}</small>)}
           </div>
           <span>{r.points > 0 ? '+' : r.points < 0 ? '−' : ''}{Math.abs(r.points).toLocaleString('en-US')}<small>points</small></span>

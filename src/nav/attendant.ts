@@ -1,10 +1,11 @@
-import { moodOf, type Happening, type Trip } from './passengers'
+import { PASS_GOOD, PASS_POOR, moodOf, nextSight, type Happening, type Trip } from './passengers'
 
 /** The moments a flight attendant has something to say. `src/sounds/crew/README.md` tells what each one is. */
 export const MOMENTS = [
   'welcome', 'transfer', 'boarded', 'seatbelt-on', 'seatbelt-off', 'seatbelt-again', 'takeoff-no-sign', 'landing-no-sign', 'hard-turn',
   'quantum', 'quantum-again', 'halfway-upset', 'interdiction', 'jump', 'approach', 'hard-landing', 'disembark', 'early', 'late',
   'air-off', 'air-on', 'complaints', 'cabin-clear', 'chat',
+  'tour-welcome', 'sight-ahead', 'sight-look', 'sight-port', 'sight-starboard', 'pass-high', 'pass-low', 'pass-fast', 'pass-slow', 'pass-side', 'pass-good', 'pass-poor', 'tour-home',
 ] as const
 export type Moment = (typeof MOMENTS)[number]
 /** A line to say. It is dropped if others keep it waiting for longer than `forS` seconds. */
@@ -71,6 +72,8 @@ export class Attendant {
   /** Seconds after take-off for small talk, or null for none. */
   private chatS: number | null = null
   private flights = 0
+  /** There were still sights of a tour to see. */
+  private touring = false
 
   constructor(private random = Math.random) {}
 
@@ -79,13 +82,14 @@ export class Attendant {
     this.jump = this.ended = this.crossed = this.chatS = null
     this.speeds = []
     this.last = undefined
+    this.touring = false
     this.spokeAt = 0
   }
 
   frame(t: Trip, now: Look, happened: Happening[]): Cue[] {
     const out: Cue[] = []
-    const cue = (moment: Moment, forS: number, more: Pick<Cue, 'or' | 'urgent'> = {}) => {
-      out.push({ moment, tags: [t.shipName, now.system ?? '', ...(now.party ? ['party'] : [])], forS, ...more })
+    const cue = (moment: Moment, forS: number, more: Pick<Cue, 'or' | 'urgent'> = {}, about: string[] = []) => {
+      out.push({ moment, tags: [...about, t.shipName, now.system ?? '', ...(now.party ? ['party'] : [])], forS, ...more })
       this.said.set(moment, now.at)
       this.spokeAt = now.at
     }
@@ -96,7 +100,7 @@ export class Attendant {
       this.key = key
       this.clear()
       // Not for a flight that goes on after the app was closed.
-      if (t.stage === 'boarding' && t.doneS < 2) t.transfers ? cue('transfer', 30, { or: 'welcome' }) : cue('welcome', 30)
+      if (t.stage === 'boarding' && t.doneS < 2) t.transfers ? cue('transfer', 30, { or: 'welcome' }) : t.offer.tour ? cue('tour-welcome', 30, { or: 'welcome' }, [t.offer.tour.name]) : cue('welcome', 30)
     }
     const was = this.last
     this.last = now
@@ -124,6 +128,20 @@ export class Attendant {
         const speeds = this.speeds.filter((s) => now.at - s.at <= TOUCH_MS).map((s) => s.speed)
         if (speeds.length && speeds.reduce((a, b) => a + b) / speeds.length > HARD_MS) cue('hard-landing', 30)
       }
+    }
+    if (t.offer.tour) {
+      const { name, sights } = t.offer.tour
+      for (const h of happened) {
+        if (!('sight' in h)) continue
+        const { name: sight, pass } = sights[h.sight], tags = [sight, name]
+        if (h.kind === 'ahead') cue('sight-ahead', 20, {}, tags)
+        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 10, { or: 'sight-look' }, tags) : cue('sight-look', 10, {}, tags)
+        if (h.kind === 'off') cue(`pass-${h.what}`, 12, {}, tags)
+        if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', 20, {}, tags)
+      }
+      const left = nextSight(t) >= 0
+      if (this.touring && !left && flying) cue('tour-home', 40, {}, [name])
+      this.touring = left
     }
     if (t.stage === 'unloading' && !this.said.has('disembark')) cue('disembark', 60)
     if (happened.some((h) => h.kind === 'arrived' && h.change > 0)) cue('early', 60)
