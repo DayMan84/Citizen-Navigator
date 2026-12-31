@@ -85,6 +85,8 @@ export type Pass = { height?: number; speed?: number; side?: 'port' | 'starboard
 export type PassPart = keyof Pass
 /** What to change about a fly-past. */
 export type Off = 'high' | 'low' | 'fast' | 'slow' | 'side'
+/** Metres to a sight, degrees to turn for it with left below zero, and how far off the position may be. */
+export type Way = { m: number; turn: number | null; driftM: number }
 /** A sight as the flight goes on. */
 export type Seen = {
   /** Seconds spent there, and how it was ticked off. */
@@ -106,8 +108,10 @@ export type Offer = {
   party?: boolean
   /** Rank points for a score of 100. Arriving early can pay more. */
   points: number
+  /** What a failure is measured by, for a tour: the points of a standard flight as long. */
+  standard?: number
   metres: number
-  /** Seconds from take-off to landing that the passengers expect. Flights saved by an older version have none. */
+  /** Seconds from take-off to landing that the passengers expect. For a tour, about the least it takes. Flights saved by an older version have none. */
   etaS?: number
   /** A round trip past these sights, in any order. It ends where it started. */
   tour?: { id: string; name: string; sights: Sight[] }
@@ -155,6 +159,8 @@ export type Trip = {
   lateCost?: number; earlyBonus?: number
   /** For each sight of a tour. */
   sights?: Seen[]
+  /** The way to the next sight, or null while it is unknown. */
+  way?: Way | null
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -331,10 +337,11 @@ export function step(t: Trip, m: Moment): Happening[] {
     t.sinceMoveS = 0
   }
 
-  // The clock also runs through a stop on the way. Being late alone never fails a flight.
+  // The clock also runs through a stop on the way. Being late alone never fails a flight. Nobody on a tour is in a
+  // hurry: finding a landmark can take any time, so there the clock only counts.
   if ((t.stage === 'flying' || (t.departed && t.stage !== 'unloading')) && t.offer.etaS && !t.failure) {
     t.flownS = (t.flownS ?? 0) + m.dt
-    const late = Math.max(0, -timeScore(t.flownS, t.offer.etaS)), more = late - (t.lateCost ?? 0)
+    const late = t.offer.tour ? 0 : Math.max(0, -timeScore(t.flownS, t.offer.etaS)), more = late - (t.lateCost ?? 0)
     if (more > 0) {
       t.score -= Math.min(more, Math.max(0, t.score - FAIL_BELOW))
       t.lateCost = late
@@ -438,9 +445,9 @@ export function step(t: Trip, m: Moment): Happening[] {
     t.stage = 'unloading'
     t.doneS = 0
     if (t.offer.etaS) {
-      t.earlyBonus = Math.max(0, timeScore(t.flownS ?? 0, t.offer.etaS))
+      t.earlyBonus = t.offer.tour ? 0 : Math.max(0, timeScore(t.flownS ?? 0, t.offer.etaS))
       t.score += t.earlyBonus
-      out.push({ kind: 'arrived', change: t.earlyBonus || -(t.lateCost ?? 0) })
+      out.push({ kind: 'arrived', change: t.earlyBonus - (t.lateCost ?? 0) })
     }
   } else if (t.stage === 'unloading' && t.parked) {
     t.doorsShut = m.doorsShut
@@ -460,7 +467,7 @@ export function timeScore(flownS: number, etaS: number) {
 /** The most a flight can pay, for a perfect one that is early. */
 export const mostPoints = (o: Pick<Offer, 'points' | 'etaS' | 'tour'>) => {
   const passes = o.tour?.sights.filter((s) => s.pass).length ?? 0
-  return Math.round((o.points * (100 + (o.etaS ? MOST_EARLY : 0) + (passes && passes * passShare(o.tour!.sights.length)))) / 100)
+  return Math.round((o.points * (100 + (o.etaS && !o.tour ? MOST_EARLY : 0) + (passes && passes * passShare(o.tour!.sights.length)))) / 100)
 }
 
 /** John's ranks. How many points each takes, and how many passengers it may carry, are ours. */
@@ -490,7 +497,7 @@ export const FAILURE_COST: Record<Failure, number> = { cancelled: 2, complaints:
 /** Whether calling the flight off counts as a failure: from take-off on, also after a landing somewhere else. */
 export const counts = (t: Pick<Trip, 'stage' | 'failure' | 'departed'>) => Boolean(t.failure || t.departed) || t.stage === 'flying' || t.stage === 'unloading'
 /** The pilot's points after a failure. The rank follows from them. */
-export const afterFailure = (points: number, t: Pick<Trip, 'offer'>, failure: Failure) => Math.max(0, points - t.offer.points * FAILURE_COST[failure])
+export const afterFailure = (points: number, t: Pick<Trip, 'offer'>, failure: Failure) => Math.max(0, points - (t.offer.standard ?? t.offer.points) * FAILURE_COST[failure])
 /** What that does to the pilot, for the warning and the letter. */
 export function costText(before: number, after: number) {
   const was = RANKS[rankAt(before)].name, now = RANKS[rankAt(after)].name, lost = before - after

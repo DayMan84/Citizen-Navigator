@@ -2,7 +2,7 @@ import { findShip } from '@/data/ships'
 import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
 import { bearingTo, currentGlobalPosition } from './frames'
 import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
-import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight } from './passengers'
+import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight, type Way } from './passengers'
 import { REFUEL_S, type Drive } from './routePlan'
 
 /**
@@ -120,6 +120,9 @@ export function etaFor(o: Offer, port: Port | undefined, drive: Drive, at: numbe
   return o.tour ? port && roundOf(port, o.tour.sights, drive, at)?.etaS : etaIn(o, drive, at)
 }
 
+/** John wants tours to pay a lot more than standard flights. How much is ours: 3 times as much with two sights, and half as much again for each one more. */
+export const tourPay = (sights: number) => 2 + 0.5 * sights
+
 export type ListedTour = Offer & { tour: NonNullable<Offer['tour']>; /** Sights the fog hides, whose names stay secret until the tour is taken. */ hidden: string[]; kind: PortKind }
 
 /** The tours that leave from a port, shortest first. Every port offers all of its system. */
@@ -138,11 +141,11 @@ export function toursAt(port: Port, o: { room: number; rank: number; system: str
     if (!ways.length) return []
     const { sights, metres, etaS } = ways[0]
     const passengers = Math.max(1, Math.round(limit * (0.4 + 0.6 * dice(id)())))
+    const standard = pointsFor(passengers, metres)
     const home = stopOf(port, o.system)
     return [{
       id, from: home, to: home, passengers, metres, etaS, loadS: loadS(passengers), unloadS: unloadS(passengers),
-      // Ours to choose: each sight is worth a fifth more, for the flying it takes.
-      points: Math.round(pointsFor(passengers, metres) * (1 + 0.2 * sights.length)),
+      points: Math.round(standard * tourPay(sights.length)), standard: Math.round(standard),
       tour: { id: t.id, name: t.name, sights }, kind: port.kind,
       hidden: sights.filter((s) => !(o.shown?.(getBody(s.id)!) ?? true)).map((s) => s.id),
     }]
@@ -177,6 +180,18 @@ export function bearingsOf(o: Offer, where: Parameters<typeof sightsNear>[1], he
     return to == null ? null : (to - heading + 360) % 360
   })
 }
+
+/** The way to one sight of a tour. Null while the position is unknown. */
+export function wayTo(o: Offer, i: number, where: Parameters<typeof sightsNear>[1], heading: number | undefined, driftM: number | undefined): Way | null {
+  const place = getBody(o.tour?.sights[i]?.id ?? '')
+  if (!place || !where.pos || driftM == null || where.system !== o.from.system) return null
+  const there = currentGlobalPosition(place, where.at), m = distanceMeters(where.pos, there)
+  const world = place.containerId ? getBody(place.containerId) : undefined
+  const bearing = world && heading != null && driftM < m / 2 ? bearingTo(where.pos, there, world, where.at) : null
+  return { m, driftM, turn: bearing == null ? null : ((bearing - heading! + 540) % 360) - 180 }
+}
+/** Whether that is good enough to find the sight: off by less than a tenth of the way, or by less than one can see. */
+export const findable = (w: Way | null) => Boolean(w && w.driftM <= Math.max(1000, w.m * 0.1))
 
 /** What a sight asks of the pilot, in a few words. */
 export const passText = (p: Sight['pass']) => (p ? [p.height && `${p.height} m up`, p.speed && `${p.speed} m/s`, p.side && `${p.side} side`].filter(Boolean).join(' · ') : '')

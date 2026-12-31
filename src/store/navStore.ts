@@ -161,6 +161,9 @@ function automatic(state: NavState): Partial<NavState> {
 }
 
 const TRACK_LIMIT = 60
+let held: string[] = []
+/** Waypoints that stay on the route when the player reaches them, as there is still something to do there. */
+export const holdWaypoints = (ids: string[]) => { held = ids }
 
 /** Append a fix to the track and auto-advance waypoints the player has reached. */
 function applyFix(state: NavState, player: PlayerFix): Partial<NavState> {
@@ -180,8 +183,10 @@ function applyFix(state: NavState, player: PlayerFix): Partial<NavState> {
     const status = computeNavStatus(track, targets, player.at)
     if (status?.withinArrival && status.active) {
       if (status.active.role === 'waypoint') {
-        waypoints = waypoints.filter((w) => w.id !== status.active!.id)
-        hint = `Reached ${status.active.name} · next leg`
+        if (!held.includes(status.active.id)) {
+          waypoints = waypoints.filter((w) => w.id !== status.active!.id)
+          hint = `Reached ${status.active.name} · next leg`
+        }
       } else if (status.active.role === 'destination' && arrivedId !== status.active.id) {
         arrivedId = status.active.id
         hint = `Arrived at ${status.active.name}`

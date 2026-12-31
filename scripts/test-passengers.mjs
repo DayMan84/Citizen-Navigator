@@ -734,6 +734,19 @@ test('a tour ends where it began, once every sight was looked at for long enough
   const end = go(23, down)
   assert.deepEqual([end.at(-1).kind, t.score, m.resultOf(t, T, 40).tour], ['over', 100, 'Test tour'])
 })
+test('a tour is never late, and coming back early earns nothing', () => {
+  for (const etaS of [30, 100_000]) {
+    const { t, go, down } = tour()
+    t.offer.etaS = etaS
+    go(36, down); go(400, { near: [0, 1, 2] })
+    const end = go(23, down)
+    assert.deepEqual([end.find((h) => h.kind === 'arrived').change, t.score, m.complaintsOf(t)], [0, 100, []])
+  }
+  // Failing one costs no more than failing a standard flight that is as long.
+  assert.deepEqual([{ points: 40 }, { points: 160, standard: 40 }].map((offer) => m.afterFailure(1000, { offer }, 'lost')), [800, 800])
+  const o = { points: 100, etaS: 600, tour: { sights: [{}, {}] } }
+  assert.deepEqual([m.mostPoints(o), m.mostPoints({ points: 100, etaS: 600 })], [100, 110])
+})
 test('skipping sights on a tour costs their share of the score, and never fails it by itself', () => {
   const { t, go, down } = tour()
   assert.equal(m.skipSight(t), null)
@@ -809,6 +822,62 @@ test('the side of a sight is only known with a heading and a good position', () 
   assert(Math.min(see(90, 0), 360 - see(90, 0)) < 0.5)
   assert.deepEqual([see(undefined, 0), see(0, undefined), see(0, 5000), typeof see(0, 400)], [null, null, null, 'number'])
 })
+test('the way to a sight has a distance, a turn, and says when it is a guess', () => {
+  const place = m.getBody('microtech__harper-s-point'), world = m.getBody(place.containerId)
+  const o = { from: { system: 'stanton' }, tour: { sights: [{ id: place.id }] } }
+  const local = m.globalToLocalKm(m.currentGlobalPosition(place, T), world, T), flat = Math.hypot(local[0], local[1])
+  const where = { system: 'stanton', pos: m.localKmToGlobal([local[0] + 20 * local[1] / flat, local[1] - 20 * local[0] / flat, local[2]], world, T), at: T }
+  const right = m.wayTo(o, 0, where, 45, 100)
+  assert(Math.abs(right.m - 20_000) < 50 && Math.abs(right.turn - 45) < 1, JSON.stringify(right))
+  assert(Math.abs(m.wayTo(o, 0, where, 135, 100).turn + 45) < 1)
+  assert.deepEqual([m.wayTo(o, 0, where, undefined, 100).turn, m.wayTo(o, 0, where, 0, undefined), m.wayTo(o, 0, { ...where, pos: null }, 0, 0)], [null, null, null])
+  assert.deepEqual([100, 1900, 5000].map((d) => m.findable(m.wayTo(o, 0, where, 0, d))), [true, true, false])
+  assert.equal(m.findable(null), false)
+})
+test('a sight stays on the route until it is seen', () => {
+  const nav = () => m.useNavStore.getState(), place = m.getBody('microtech__harper-s-point'), home = m.getPorts().find((p) => p.place.name === 'New Babbage')
+  nav().setRouteFromPlaces([place, home.place])
+  const fix = (at) => { const p = m.currentGlobalPosition(place, at); nav().setPlayer({ x: p[0], y: p[1], z: p[2], at, source: 'clipboard' }) }
+  m.holdWaypoints([place.id])
+  fix(T + 1000)
+  assert.deepEqual(nav().waypoints.map((w) => w.id), [place.id])
+  m.holdWaypoints([])
+  fix(T + 2000)
+  assert.deepEqual(nav().waypoints, [])
+})
+test('on the world of the next sight, an unknown or old position is pointed out now and then', () => {
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false })
+  m.useNavStore.setState({ interactive: false, destination: null, waypoints: [] })
+  m.usePassengers.setState({ trip: null, ship: { key: 'ORIG_600i_Touring', name: 'Origin 600i Touring' } })
+  const home = m.getPorts().find((p) => p.place.name === 'New Babbage'), stop = { id: home.place.id, name: home.place.name, system: 'stanton' }
+  const place = m.getBody('microtech__harper-s-point')
+  let at = T + 2e7, n = 5e6, notes = []
+  m.accept({ id: 'way', from: stop, to: stop, passengers: 2, loadS: 1, unloadS: 1, points: 10, metres: 1e6, etaS: 600, tour: { id: 'x', name: 'Test', sights: [{ id: place.id, name: "Harper's Point", about: '' }] } }, at)
+  const frames = (seconds, flight, drift, far = 0) => { for (let i = 0; i < seconds * 5; i++) {
+    at += 200
+    const p = m.currentGlobalPosition(far ? place : home.place, at)
+    m.useDanger.setState({ note: null })
+    m.passengerFrame({ sequence: ++n, at, gameAt: at, actor: true, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true,
+      locations: [{ id: 'StantonSolarSystem', name: 'Stanton' }, { id: 'Stanton4', name: 'microTech' }], flight: { landed: false, speed: 200, g: 1, altitude: 9000, heading: 0, ...flight } },
+    'stanton', drift == null ? null : { x: p[0] + far, y: p[1], z: p[2], at, source: 'telemetry' }, drift)
+    const { note } = m.useDanger.getState()
+    if (note) notes.push(note.text)
+  } }
+  frames(4, { landed: true, speed: 0 }, 0)
+  m.setSign(true)
+  notes = []
+  frames(3, {}, 0)
+  assert.deepEqual(notes, [])
+  const { way } = m.usePassengers.getState().trip
+  assert(way.m > 1e4 && way.turn != null && way.driftM === 0, JSON.stringify(way))
+  frames(20, {}, null)
+  assert.deepEqual(notes, ["Use /showlocation to find Harper's Point · your position is unknown"])
+  frames(60, {}, 9000, 20_000)
+  assert.equal(notes.length, 1)
+  frames(60, {}, 9000, 20_000)
+  assert.deepEqual(notes.slice(1), ["Use /showlocation to find Harper's Point · your position is only a rough guess"])
+  m.giveUp(at)
+})
 test('luxury, touring and exploration ships fly tours, and others do not', () => {
   const can = (name) => m.isTourer(cabins, { key: '', name })
   for (const name of ['890 Jump', 'Origin 600i Touring', 'Origin 600i Explorer', '400i', 'Carrack', 'Constellation Mk IV Phoenix', 'Constellation Mk IV Aquila', 'Zeus Mk II ES', 'Corsair', 'MISC Freelancer DUR']) assert(can(name), name)
@@ -844,6 +913,7 @@ test('every tour passes real places, in a sensible time', async () => {
   await m.loadSystemDump('stanton')
   const port = m.getPorts().find((p) => p.place.name === 'Lorville'), o = { room: 6, rank: 5, system, now: T, drive: jump }
   const [first] = m.toursAt(port, o)
+  for (const t of m.toursAt(port, o)) assert(t.points / t.standard >= 2.9 && t.points / t.standard <= 4.6, t.tour.name)
   assert(!m.toursAt(port, { ...o, taken: [first.id] }).some((t) => t.id === first.id))
   assert.equal(m.toursAt(port, { ...o, shown: () => false })[0].hidden.length, first.tour.sights.length)
   assert.equal(m.etaFor(first, port, jump, m.slotAt(T) * m.SLOT_MS), first.etaS)
@@ -901,5 +971,7 @@ test('a whole tour, from taking it to the history', () => {
   assert.equal(state().trip, null)
   const [r] = state().results
   assert.deepEqual([r.tour, r.failure, r.notes.at(-1)], [tour.tour.name, undefined, 'You left out 1 sight of the tour.'])
-  assert(r.score > 70 && r.points > 0 && r.accuracy > 0.99, String(r.score))
+  // Two sights: one skipped for 45 points, and a perfect pass for 10.
+  assert.deepEqual([ids.length, r.score, r.points], [2, 65, Math.round(tour.points * 0.65)])
+  assert(r.accuracy > 0.99)
 })

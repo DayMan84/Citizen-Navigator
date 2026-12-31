@@ -9,7 +9,7 @@ import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
 import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
-import { TOURS, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
+import { TOURS, findable, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
@@ -44,6 +44,13 @@ export function status(t: Trip): { text: string; colour: string } {
 export function schedule(t: Trip): { label: string; /** Where there is little room. */ short?: string; value: string; colour?: string } | null {
   const { etaS } = t.offer
   if (!etaS || t.failure) return null
+  if (t.offer.tour) {
+    if (!t.departed && (t.stage === 'boarding' || t.stage === 'ready')) return { label: 'FLIGHT TIME', short: 'TIME', value: `${Math.round(etaS / 60)}+ min` }
+    // Nobody is in a hurry, so the way to the next sight takes the place of the clock.
+    if (t.stage !== 'flying' || nextSight(t) < 0) return null
+    const { way } = t, unsure = !findable(way ?? null)
+    return { label: `NEXT${way?.turn == null ? '' : ` ${way.turn < 0 ? '◀' : '▶'} ${Math.abs(Math.round(way.turn))}°`}`, short: 'NEXT', value: way ? `${unsure ? '~' : ''}${formatDistance(way.m)}` : 'NO FIX', ...(unsure && { colour: '#ffd24a' }) }
+  }
   if (!t.departed && (t.stage === 'boarding' || t.stage === 'ready')) return { label: 'FLIGHT TIME', short: 'TIME', value: clock(etaS) }
   const left = etaS - (t.flownS ?? 0), close = Math.abs(left) <= etaS * ON_TIME
   if (t.stage === 'unloading') return { label: close ? 'ON TIME' : left > 0 ? 'EARLY' : 'LATE', value: clock(close ? t.flownS ?? 0 : Math.abs(left)), colour: close || left > 0 ? '#5dffa0' : '#ff5a4f' }
@@ -372,7 +379,8 @@ function Flight({ trip }: { trip: Trip }) {
       <dl>
         <div><dt>{trip.stage === 'boarding' || trip.stage === 'unloading' ? 'Now' : 'Mood'}</dt><dd style={{ color: now.colour }}>{now.text}</dd></div>
         <div><dt>Score</dt><dd>{Math.ceil(trip.score)}</dd></div>
-        {due && offer.etaS && (
+        {offer.tour && offer.etaS && !under && <div><dt>Flight time</dt><dd>At least {Math.round(offer.etaS / 60)} min</dd></div>}
+        {due && offer.etaS && !offer.tour && (
           <div>
             <dt>{trip.stage === 'unloading' ? 'Arrival' : under ? 'Expected arrival' : 'Expected flight time'}</dt>
             <dd style={{ color: due.colour }}>{under && trip.stage !== 'unloading' ? `${oclock(Date.now() + (offer.etaS - (trip.flownS ?? 0)) * 1000)} (${due.label === 'LATE' ? `${due.value} late` : `in ${due.value}`})`
@@ -394,7 +402,19 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds. The order is up to you. Once you have seen them all, land where you started. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+
+/** How to get to the next sight, and whether to trust it. */
+function Lead({ trip: { way } }: { trip: Trip }) {
+  if (!way) return <small className="pax-ask"><span className="fair">Position unknown. Send /showlocation to find it.</span></small>
+  const turn = way.turn == null ? null : Math.round(way.turn)
+  return (
+    <small className="pax-ask">
+      <span>{[`${formatDistance(way.m)} away`, turn != null && (Math.abs(turn) < 3 ? 'straight ahead' : `${Math.abs(turn)}° to the ${turn < 0 ? 'left' : 'right'}`)].filter(Boolean).join(', ')}</span>
+      {!findable(way) && <span className="fair">Off by up to {formatDistance(way.driftM)}. Send /showlocation.</span>}
+    </small>
+  )
+}
 
 /** What a sight asks for, coloured by how well it goes. */
 function Ask({ pass, seen }: { pass: NonNullable<Sight['pass']>; seen: Seen }) {
@@ -419,7 +439,7 @@ function Sights({ trip }: { trip: Trip }) {
           const seen = trip.sights![i], { done, s: spent } = seen
           return (
             <li key={s.id} className={done ?? (i === next ? 'next' : '')}>
-              <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}</div>
+              <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}{i === next && trip.stage === 'flying' && !done && <Lead trip={trip} />}</div>
               <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.ceil(LOOK_S - spent)} s to look` : ''}</span>
             </li>
           )
@@ -453,7 +473,7 @@ function Tours({ here, ship, room, rank, tours }: ReturnType<typeof useBoard>) {
               <div>
                 <strong>{o.tour.name}</strong>
                 <span className="pax-stops">{o.tour.sights.filter((s) => !hidden.includes(s.id)).map((s) => <Tip key={s.id} about={s.name} tip={s.about}>{s.name}</Tip>)}{hidden.length > 0 && <i>{hidden.length} undiscovered place{hidden.length === 1 ? '' : 's'}</i>}</span>
-                <span>{people(o.passengers)} · {clock(o.etaS!)} · up to {mostPoints(o)} points</span>
+                <span>{people(o.passengers)} · at least {Math.round(o.etaS! / 60)} min · up to {mostPoints(o)} points</span>
               </div>
               <button type="button" className="ovl-chip" aria-label={`Accept the tour ${o.tour.name}`} onClick={() => accept(o)}>Accept</button>
             </li>
@@ -502,8 +522,9 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
 const FAILED = { cancelled: 'Cancelled', complaints: 'Failed: passenger complaints', expired: 'Failed: no life support', lost: 'Failed: ship lost' }
 /** How many flights the history shows. */
 const HISTORY = 20
-function arrival({ flownS, etaS }: Result) {
+function arrival({ flownS, etaS, tour }: Result) {
   if (flownS == null || !etaS) return null
+  if (tour) return `took ${Math.round(flownS / 60)} min`
   const left = etaS - flownS
   return Math.abs(left) <= etaS * ON_TIME ? 'on time' : `${clock(Math.abs(left))} ${left > 0 ? 'early' : 'late'}`
 }

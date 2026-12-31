@@ -4,14 +4,14 @@ import { distanceMeters, getBody, getQtMarkers } from '@/data/stanton'
 import { Attendant } from '@/nav/attendant'
 import { hush, isWaiting, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
-import { currentSystem } from '@/nav/telemetry'
+import { currentSystem, currentWorld } from '@/nav/telemetry'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { bearingsOf, etaFor, passText, sightsAhead, sightsNear } from '@/nav/tours'
+import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo } from '@/nav/tours'
 import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
-import { useNavStore, type PlayerFix } from './navStore'
+import { holdWaypoints, useNavStore, type PlayerFix } from './navStore'
 import { toggleWindow } from '@/store/mapWindows'
 import { useOverlayStore } from './overlayStore'
 
@@ -163,6 +163,8 @@ let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
 let near: number[] = [], ahead: number[] = [], bearings: (number | null)[] = []
+/** Since when the way to the next sight has been a guess, and when the player was last told. */
+let unsureAt = 0, askedAt = 0
 let cabins: Cabin[] | null = null
 let limitG: number | undefined
 /** Seconds in the seat of the same ship, or out of any, before it counts. A gap in the telemetry is neither. */
@@ -209,6 +211,23 @@ export function transferNow(drive?: Drive) {
   transfer(live, other.key, other.name, drive && etaFor(live.offer, getPorts().find((p) => p.place.id === live!.offer.from.id), drive, last.at))
   set({ trip: { ...live }, other: null, asking: false })
   savePassengers(last.at)
+}
+
+/** Ours to choose. A short gap in the position is normal, and nobody wants to be told twice in a row. */
+const UNSURE_MS = 4000
+const ASK_MS = 120_000
+/** Close to a sight an old position leads the player astray, so they are told to take a new one. Only they can: nothing here sends it. */
+function lookAtWay(t: Trip, f: Frame) {
+  const i = nextSight(t), sight = t.offer.tour?.sights[i]
+  const there = sight && t.stage === 'flying' && !t.failure && !t.left && f.qt?.state !== 4 && currentWorld(f)?.id === getBody(sight.id)?.containerId
+  if (!there || findable(t.way ?? null)) return void (unsureAt = 0)
+  unsureAt ||= f.at
+  if (f.at - unsureAt < UNSURE_MS || Math.abs(f.at - askedAt) < ASK_MS) return
+  askedAt = f.at
+  const ask = (how: string) => say(`${how} to find ${sight.name} · your position is ${t.way ? 'only a rough guess' : 'unknown'}`, false, 12_000)
+  const settings = window.scNav?.getSettings?.()
+  if (settings) void settings.then((s) => ask(`Press ${s.hotkeys.showLocation.replace('CommandOrControl', 'Ctrl')}`), () => ask('Use /showlocation'))
+  else ask('Use /showlocation')
 }
 
 /** Large words over the game. On the map, a warning box has the same news. */
@@ -262,6 +281,7 @@ function tell(h: Happening, t: Trip) {
       if (useOverlayStore.getState().passengerSound) playCabin()
       return say(`${t.offer.passengers} passengers aboard · seatbelt sign on before take-off`, true, 12_000)
     case 'arrived': {
+      if (t.offer.tour) return say(`Back at ${t.offer.to.name} · the tour is over`, true)
       const s = Math.abs(Math.round(t.offer.etaS! - t.flownS!)), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
       return say(h.change > 0 ? `${time} ahead of schedule · +${h.change}` : h.change < 0 ? `${time} behind schedule · −${-h.change}` : 'Arrived on time', h.change >= 0)
     }
@@ -304,6 +324,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   if (!useOverlayStore.getState().passengers) {
     last = undefined
     if (get().here) set({ here: null })
+    holdWaypoints([])
     return
   }
   const flying = f.vehicle != null && f.vehicle < 2
@@ -330,7 +351,13 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     near = touring ? sightsNear(touring, where) : []
     ahead = touring ? sightsAhead(touring, where) : []
     // Away from a world the game sends a heading of zero.
-    bearings = touring ? bearingsOf(touring, where, f.flight?.altitude != null ? f.flight.heading : undefined, driftM) : []
+    const heading = f.flight?.altitude != null ? f.flight.heading : undefined
+    bearings = touring ? bearingsOf(touring, where, heading, driftM) : []
+    holdWaypoints(live?.offer.tour?.sights.flatMap((s, i) => (live!.sights?.[i]?.done ? [] : s.id)) ?? [])
+    if (live?.offer.tour) {
+      live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), where, heading, driftM) : null
+      lookAtWay(live, f)
+    }
     if (live && !cabins) void loadCabins().then((c) => { cabins = c }, () => {})
     limitG = live ? limitOf(cabins, { key: live.ship, name: live.shipName }) : undefined
     lookAtSeat(f, where)
@@ -357,7 +384,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   last = f
 }
 /** What of a flight can be seen, so nothing is drawn again without a reason. */
-const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure, t.sights?.map((s) => s.done ?? Math.floor(s.s)).join('/')].join()
+const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure, t.sights?.map((s) => s.done ?? Math.floor(s.s)).join('/'), t.way && [Math.round(t.way.m / 100), t.way.turn && Math.round(t.way.turn), Math.round(t.way.driftM / 100)].join('/')].join()
 
 /** Boards change every half hour. */
 export const nextBoardMs = (now: number) => SLOT_MS - (now % SLOT_MS)
