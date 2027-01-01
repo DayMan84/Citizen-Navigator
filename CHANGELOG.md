@@ -22,6 +22,7 @@
 
 **Fixed**
 
+- **The card says when to jump again:** with a stop on the way, it told you to fly the rest even when that was billions of metres.
 - **A destination you set in the game shows on the minimap right away, not after the first jump:** the game's log often gives only a number for it. The app now works out the place from the worlds the log names, from the way the game routes round them, and from its fuel estimate, which tells how far it is. Sometimes none of these is enough. Then the card says **Set in the game** until the first jump gives the name.
 - **Old destinations from the game no longer stay:** a new one replaces the last one even while its name is unknown, and once you have been there, the next jump takes it off.
 - **A short freeze of the game during a jump** no longer turns the destination into **Unknown**, and the map keeps your position.

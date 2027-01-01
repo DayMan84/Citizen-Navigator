@@ -454,6 +454,13 @@ test('arriving and opening an inventory give a place from the log, but old lines
   assert.deepEqual(seen.map((e) => [e.type, e.place]), [['location-hint', 'RR_ARC_LEO'], ['arrived', undefined]])
 })
 
+test('a stop that is still a jump away from the destination says to jump again, not to fly there', () => {
+  const here = [6e10, 1e10, 5e6], leg = (id, off) => ({ id, name: id, position: add(here, off), role: id === 'goal' ? 'destination' : 'qt', distanceM: size(off) })
+  const stop = leg('stop', [3e10, 0, 0])
+  const says = (off) => m.steerLeg([stop, leg('goal', off)], here, T, true).jump
+  assert.deepEqual(says([3e10, 5.45e10, 0]), ['JUMP TO STOP', 'THEN JUMP AGAIN'])
+  assert.deepEqual(says([3e10, 379_000, 0]), ['JUMP TO STOP', 'THEN FLY 379 km'])
+})
 test('nothing points to a place that may be on any side of the ship', () => {
   // Straight after a jump to a station from an unknown place, the app only knows the ship is somewhere around it.
   const place = m.getAllPlaces().find((p) => p.name === 'Everus Harbor')

@@ -187,7 +187,7 @@ export function steerLeg(legs: NavLeg[], here: Vec3, now: number, chosen = false
   }
   const far = first.distanceM > JUMP_M
   const leftM = goal === first ? 0 : Math.hypot(...mix(point(goal), 1, point(first), -1))
-  return { leg: first, goal, blocker: firstObstruction(here, point(first)), jump: far ? jumpText(first.name, null, leftM) : [] }
+  return { leg: first, goal, blocker: firstObstruction(here, point(first)), jump: far ? jumpText(first.name, null, leftM, leftM > JUMP_M) : [] }
 }
 
 export type SpaceNav = {
