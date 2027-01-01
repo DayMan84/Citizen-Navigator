@@ -589,7 +589,7 @@ export function costText(before: number, after: number) {
 export const earned = (t: Pick<Trip, 'offer' | 'score'>) => Math.round((t.offer.points * t.score) / 100)
 
 export type Result = { at: number; score: number; points: number; passengers: number; to: string; failure?: Failure
-  /** Lost before it really left, which counts for nothing. */
+  /** For a lost ship: whether it was lost before it really left, which counts for nothing. Missing from losses under the old rule. */
   free?: boolean
   /** The name of the tour, for one. */
   tour?: string
@@ -605,10 +605,25 @@ export type Result = { at: number; score: number; points: number; passengers: nu
 /** What the history keeps of a flight that is over. */
 export const resultOf = (t: Trip, now: number, points: number): Result => ({
   at: now, score: t.failure ? 0 : Math.round(t.score), points, passengers: t.offer.passengers, to: t.offer.to.name, from: t.offer.from.name, ship: t.shipName, ...(t.offer.tour && { tour: t.offer.tour.name }), ...(accuracyOf(t) != null && { accuracy: accuracyOf(t)! }),
-  ...(t.failure ? { failure: t.failure, ...(neverLeft(t, t.failure) && { free: true }) } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
+  ...(t.failure ? { failure: t.failure, ...(t.failure === 'lost' && { free: neverLeft(t, t.failure) }) } : t.offer.etaS ? { flownS: Math.round(t.flownS ?? 0), etaS: t.offer.etaS } : {}),
   // How late it was has a place of its own for a flight that got there.
   notes: complaintsOf(t.failure ? t : { ...t, lateCost: 0 }),
 })
+/**
+ * Losses used to cost five times the flight's pay, even for a ship that had barely lifted off, and the history does not
+ * tell which ones those were. So each is given back in full. A loss says ever since whether it was free, so this finds
+ * nothing the second time.
+ */
+export function forgive(points: number, results: Result[]) {
+  let back = 0
+  const all = results.map((r): Result => {
+    if (r.failure !== 'lost' || r.free !== undefined) return r
+    const lost = Math.max(0, -r.points) || 0
+    back += lost
+    return { ...r, points: 0, free: true, notes: [...(r.notes ?? []), lost ? `The ${lost.toLocaleString('en-US')} rank points for this loss were given back.` : 'This loss no longer counts for your rating.'] }
+  })
+  return { points: points + back, results: all }
+}
 /** The pilot rating: the average of the latest flights, a failed one counting as nothing. One that never left is no flight. */
 export const RATED = 20
 export function ratingOf(results: Result[]) {

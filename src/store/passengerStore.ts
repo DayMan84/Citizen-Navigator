@@ -9,7 +9,7 @@ import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
 import { wayHeading } from '@/nav/spaceNav'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
 import { approaching, bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
-import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, forgive, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
@@ -61,7 +61,7 @@ function load(): Saved {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null
     if (v && isNumber(v.points) && Array.isArray(v.results)) {
       const trip = v.trip && isNumber(v.trip.score) && v.trip.offer?.to?.id ? { ...v.trip, offer: refreshed(v.trip.offer) } : null
-      return { ...EMPTY, ...v, trip, results: v.results.filter((r) => r && isNumber(r.score)).slice(-KEPT), taken: Array.isArray(v.taken) ? v.taken : [] }
+      return { ...EMPTY, ...v, trip, ...forgive(v.points, v.results.filter((r) => r && isNumber(r.score)).slice(-KEPT)), taken: Array.isArray(v.taken) ? v.taken : [] }
     }
   } catch { /* Start a new career. */ }
   return EMPTY

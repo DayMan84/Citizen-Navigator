@@ -183,6 +183,19 @@ test('a ship lost before it has really left costs nothing, and still gets a lett
   const letter = m.letterText({ failure: 'lost', free: true, at: T, to: 'Port Tressler', passengers: 4, before: 127, after: 127, complaints: [] })
   assert.match(letter.body.join(' '), /all 4 passengers died.*costs you no rank points, and you keep your rank of Cadet/)
 })
+test('losses under the old rule are given back once, and nothing else changes', () => {
+  const old = [{ at: 1, score: 98, points: 24, passengers: 4, to: 'A' }, { at: 2, score: 0, points: -48, passengers: 4, to: 'B', failure: 'cancelled' }, { at: 3, score: 0, points: -100, passengers: 2, to: 'C', failure: 'lost', notes: [] }]
+  const once = m.forgive(107, old), twice = m.forgive(once.points, JSON.parse(JSON.stringify(once.results)))
+  assert.deepEqual([once.points, once.results.slice(0, 2)], [207, old.slice(0, 2)])
+  assert.deepEqual([once.results[2].points, once.results[2].notes], [0, ['The 100 rank points for this loss were given back.']])
+  assert.deepEqual([m.ratingOf(old).toFixed(1), m.ratingOf(once.results)], ['32.7', 49])
+  assert.deepEqual(twice, once)
+  // A loss under the new rule stays, also after a restart.
+  const f = fly()
+  f.board(); f.go(60, { sign: true }); m.step(f.t, { dt: 0.1, piloting: true, present: true, died: true })
+  const fresh = JSON.parse(JSON.stringify([m.resultOf(f.t, T, -72)]))
+  assert.deepEqual(m.forgive(500, fresh), { points: 500, results: fresh })
+})
 test('dying on foot beside a parked ship leaves the passengers alive', () => {
   const f = fly()
   f.board(); f.go(60, { sign: true }); f.go(5, { sign: true, landed: true, speed: 0 })
@@ -1129,11 +1142,14 @@ test('the route of a tour is back after the app restarts in the middle of it', (
   m.accept(offer, at)
   // The first sight has been seen.
   const key = 'sc-nav-passengers-v1', kept = JSON.parse(saved.get(key))
+  kept.points = 50
+  kept.results = [{ at, score: 0, points: -100, passengers: 2, to: 'C', failure: 'lost' }]
   kept.trip = { ...kept.trip, stage: 'flying', departed: true, sights: [{ s: 30, done: 'seen' }, { s: 0 }] }
   saved.set(key, JSON.stringify(kept))
   const again = { exports: {} }
   new Function('module', 'exports', 'require', outputFiles[0].text)(again, again.exports, createRequire(import.meta.url))
   const n = again.exports, now = () => n.useNavStore.getState()
+  assert.equal(n.usePassengers.getState().points, 150)
   n.useOverlayStore.setState({ passengers: true, passengerVoice: false, passengerSound: false })
   return n.loadSystemDump('stanton').then(() => {
     // The position is not known yet, and the map may still show another system.
