@@ -2,6 +2,7 @@ import type { Frame } from '../../electron/services/telemetry'
 import { findShip } from '@/data/ships'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
+import { isHostile } from './hostile'
 import { RANKS, gLimitFor, type Offer, type Spot, type Stop } from './passengers'
 import { firstObstruction } from './qtRoute'
 import { REFUEL_S, jumpS, type Drive } from './routePlan'
@@ -58,13 +59,14 @@ export type Port = { place: MapPlace; kind: PortKind }
 let version = -1
 let list: Port[] = []
 let made = new Map<string, { count: number; queue: Route[] }>()
+/** Where flights leave and land. Never in hostile territory, not even when the player is on the way there. */
 export function getPorts(): Port[] {
   if (version !== getDataVersion()) {
     version = getDataVersion()
     made = new Map()
     list = getAllPlaces().flatMap((place) => {
       const kind = portKind(place)
-      return kind ? [{ place, kind }] : []
+      return kind && !isHostile(place) ? [{ place, kind }] : []
     })
   }
   return list

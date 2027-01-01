@@ -2,6 +2,11 @@
 
 ## Not released yet
 
+**Changed**
+
+- **Passenger flights stay out of hostile territory:** no flight or tour leaves from, goes to or passes a place that may shoot at you. That leaves out underground facilities such as the MT DataCenters, Grim HEX, Ruin Station, the outposts of XenoThreat and the Headhunters, and settlements on Nyx I within 5 km of a fort, cache or security post. A flight you have already taken stays as it is.
+- **Fewer tour stops for the same reason:** the First River has pirates on its bank, and the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+
 **Fixed**
 
 - **Quantum jumps no longer sit at 99%:** the percentage on the flight card now shows how much of the time has passed, not of the distance. On a long jump the drive brakes through the last 1% for around 20 seconds. It also keeps its place when telemetry pauses for a moment.

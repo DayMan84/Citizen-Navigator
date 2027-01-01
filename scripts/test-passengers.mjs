@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -255,7 +255,7 @@ test('flights the player’s way come first, whether or not one was on the board
   assert.match(code[0].to.name, /HUR-L2/)
 })
 test('every system has ports, without ruins or places that are gone', async () => {
-  for (const [id, few] of [['stanton', 60], ['pyro', 25], ['nyx', 60]]) {
+  for (const [id, few] of [['stanton', 60], ['pyro', 20], ['nyx', 60]]) {
     system = id
     await m.loadSystemDump(id)
     const list = m.getPorts()
@@ -266,6 +266,30 @@ test('every system has ports, without ruins or places that are gone', async () =
   }
   system = 'stanton'
   await m.loadSystemDump('stanton')
+})
+
+test('no flight or tour goes where passengers may be shot at', async () => {
+  const jump = m.driveFor(ships, 'Origin 600i Touring', null), gone = {}
+  for (system of ['stanton', 'pyro', 'nyx']) {
+    await m.loadSystemDump(system)
+    const names = new Set(m.getPorts().map((p) => p.place.name))
+    const safe = { stanton: ['Lorville', 'Area 18', 'Orison', 'New Babbage', 'Port Tressler', 'HDMS Edmond'], pyro: ['Orbituary', 'Checkmate', "Narena's Rest", "Prophet's Peak"], nyx: ['Levski'] }[system]
+    const hostile = { stanton: ['Grim HEX', 'MT DataCenter E2Q-NSG-Y', 'HDSF Barnabas', 'The Pit', 'Security Post Prashad', 'HDMS Perlman'], pyro: ['Ruin Station', 'Fallow Field', 'The Golden Riviera'], nyx: ['Lone Spur', 'New Hamlet'] }[system]
+    const places = m.getAllPlaces()
+    for (const n of safe) assert(names.has(n), n)
+    for (const n of hostile) assert(places.some((p) => p.name === n) && !names.has(n), n)
+    // Not even when the player is going there.
+    const to = places.find((p) => p.name === hostile[0]), from = m.getPorts()[0]
+    const o = { room: 17, rank: 5, system, now: T, drive: jump, goals: { route: [to.id] } }
+    assert(!m.offersAt(from, o).some((f) => f.to.id === to.id || f.match))
+    for (const t of m.toursAt(from, o)) for (const s of t.tour.sights) assert(!m.isHostile(m.getBody(s.id)), s.id)
+    gone[system] = m.TOURS.filter((t) => t.system === system && !m.safeTours(system).some((s) => s.id === t.id)).map((t) => t.id)
+  }
+  assert.deepEqual(gone, { stanton: ['crusader-clouds', 'wala-crystals'], pyro: ['pyro-iv-arches', 'bloom-retreats'], nyx: [] })
+  system = 'stanton'
+  await m.loadSystemDump('stanton')
+  assert.deepEqual(m.safeTours('stanton')[0].sights.map((s) => s.name), ['The Canyon River', 'Dunboro', "Harper's Point"])
+  assert.equal(m.portHere(undefined, { system, at: T, pos: m.currentGlobalPosition(m.getBody('microtech__mt-datacenter-e2q-nsg-y'), T) }), null)
 })
 
 // ---- the balance and the contract, and a whole flight through the store
@@ -935,7 +959,7 @@ test('every tour passes real places, in a sensible time', async () => {
     }
     for (const port of m.getPorts()) {
       const list = m.toursAt(port, { room: 17, rank: 5, system, now: T, drive: jump })
-      assert.equal(list.length, mine.length, port.place.name)
+      assert.equal(list.length, m.safeTours(system).length, port.place.name)
       if (process.env.SHOW && /^(lorville|new babbage|levski|orbituary|ruin station|everus harbor)$/i.test(port.place.name)) console.log(port.place.name, list.map((o) => `${o.tour.name} ${Math.round(o.etaS / 60)}min ${o.points}`).join(' | '))
       for (const o of list) assert(o.etaS > 300 && o.etaS < 7200 && o.passengers >= 1 && o.passengers <= 17 && o.points > 0, `${port.place.name} ${o.tour.name} ${o.etaS}`)
     }
@@ -1002,7 +1026,7 @@ test('a whole tour, from taking it to the history', () => {
   assert.equal(state().trip, null)
   const [r] = state().results
   assert.deepEqual([r.tour, r.failure, r.notes.at(-1)], [tour.tour.name, undefined, 'You left out 1 sight of the tour.'])
-  // Two sights: one skipped for 45 points, and a perfect pass for 10.
-  assert.deepEqual([ids.length, r.score, r.points], [2, 65, Math.round(tour.points * 0.65)])
+  // Three sights: one skipped for 30 points, and two perfect passes for 7 each.
+  assert.deepEqual([ids.length, r.score, r.points], [3, 84, Math.round(tour.points * 0.84)])
   assert(r.accuracy > 0.99)
 })

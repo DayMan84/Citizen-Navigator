@@ -1,6 +1,7 @@
 import { findShip } from '@/data/ships'
 import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
 import { bearingTo, currentGlobalPosition } from './frames'
+import { isHostile } from './hostile'
 import { toSurfaceM } from './liveNav'
 import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
 import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight, type Way } from './passengers'
@@ -127,12 +128,22 @@ export const tourPay = (sights: number) => 2 + 0.5 * sights
 
 export type ListedTour = Offer & { tour: NonNullable<Offer['tour']>; /** Sights the fog hides, whose names stay secret until the tour is taken. */ hidden: string[]; kind: PortKind }
 
+const SIGHTS_LEAST = 2
+/** A system's tours without the sights in hostile territory. One that has too few left is not offered. */
+export const safeTours = (system: string): Tour[] => TOURS.filter((t) => t.system === system).flatMap((t) => {
+  const sights = t.sights.filter((s) => {
+    const place = getBody(s.id)
+    return !place || !isHostile(place)
+  })
+  return sights.length >= SIGHTS_LEAST ? [{ ...t, sights }] : []
+})
+
 /** The tours that leave from a port, shortest first. Every port offers all of its system. */
 export function toursAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; taken?: string[]; shown?: Shown }): ListedTour[] {
   const slot = slotAt(o.now), at = slot * SLOT_MS
   const limit = Math.min(seatsFor(o.room, o.rank), port.kind === 'outpost' ? OUTPOST_MOST : Infinity)
   if (limit < 1) return []
-  return TOURS.filter((t) => t.system === o.system).flatMap((t) => {
+  return safeTours(o.system).flatMap((t) => {
     const id = `${port.place.id}|${slot}|tour:${t.id}`
     if (o.taken?.includes(id)) return []
     // The other way round when that is shorter, by the place the round starts from.

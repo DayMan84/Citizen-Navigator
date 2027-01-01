@@ -460,7 +460,7 @@ function Tours({ here, ship, room, rank, tours }: ReturnType<typeof useBoard>) {
   const system = useSystemStore((s) => s.systemId)
   const live = useTelemetry((s) => Boolean(s.frame))
   const note = !live && !here ? 'Connect game telemetry to see the tours where you are.'
-    : !here ? 'Land at a station, city, rest stop or outpost to start a tour.'
+    : !here ? 'Land at a station, city, rest stop or safe outpost to start a tour.'
       : !TOURS.some((t) => t.system === system) ? 'There are no tours in this system yet.'
       : !tours.length ? 'No tours here right now. They return on the next half hour.' : null
   return (
@@ -489,7 +489,7 @@ const WHY = { route: 'On your route', contract: 'On your contract' }
 function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) {
   const live = useTelemetry((s) => Boolean(s.frame))
   const note = !live && !here ? 'Connect game telemetry to see the flights where you are.'
-    : !here ? 'Land at a station, city, rest stop or outpost to see its flights.'
+    : !here ? 'Land at a station, city, rest stop or safe outpost to see its flights.'
       : !ship ? 'Take the pilot seat of your ship once, so passengers know what they will fly in.'
         : room === 0 ? `There is no room for passengers in your ${ship.name}. Fly something with seats for them.`
           : room == null ? 'Loading…'
