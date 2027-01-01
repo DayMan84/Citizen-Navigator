@@ -91,7 +91,16 @@ In game mode, the seatbelt sign, how the flight is going and the button for the 
 
 You can leave your seat while people board or leave. They carry on as long as the ship stays where it is and the game and the app are running.
 
-Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
+Bigger ships and higher ranks bring more passengers, longer boarding and more points. Outposts only have small flights. **Flights and tours stay out of places that may be hostile**, such as underground facilities with turrets, Grim HEX, Ruin Station and the outposts of XenoThreat and the Headhunters, and anywhere within 5 km of a place like that. Nobody can rule out pirates or other players on the way. Ships without seats for passengers get none. The FAQ has [the limit of every ship](#how-many-passengers-can-my-ship-carry).
+
+### Through the jump gates
+
+From **Second Officer** on (1,000 points), the list also has flights to the other star systems, such as from Orbituary in Pyro to Port Tressler in Stanton, or on to Nyx. Ships with seats for guests also get tours of the systems behind the gates, and **Three suns**, which passes one sight each in Stanton, Pyro and Nyx.
+
+- **The way:** your route leads to the jump point first. Once you are through, it leads on to your destination or the next sight. If you come out in another system, it leads to the gate from there.
+- **Time and pay:** the expected flight time includes about two minutes to enter the gate and a minute and a half in the tunnel. Each gate adds half of the normal pay.
+- **In the tunnel** the game's g-force reading sticks, so it never counts as a hard turn.
+- These flights only go to cities, stations and rest stops. Your ship needs a quantum drive.
 
 ### Score, mood and rank
 
@@ -110,14 +119,14 @@ The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from
 
 Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
 
-The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
+The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. If your passengers die, an animated skull takes its place, and also shows large on the screen and in the letter. A flight fails, and you get a letter from corporate, if:
 
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,
-- you die and lose the ship in flight, or
+- you die in flight, or at the controls before take-off, which counts as losing the ship, or
 - you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
 
-A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and three times for lost passengers or a lost ship. A ship you lose before it has flown 1 km costs nothing and does not count for your rating, but you still get the letter. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
 ### Flight attendant
 
@@ -127,7 +136,7 @@ A flight attendant welcomes your passengers and speaks up along the way: before 
 
 ![A tour of the rivers of microTech under way, with the next sight and the height, speed and side it asks for](docs/images/tours.jpg)
 
-In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to five sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route if you have none. A tour pays 3 to 4.5 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
+In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to four sights in Stanton, Pyro or Nyx. Fly within 5 km of each, or into the clouds of Pyro V or the air of Nyx I, and stay within 10 km for 30 seconds (a river whose course is unknown counts for 20 km when you fly low and slow along it), or until your flight attendant has told all about it, then land where you started. A sight only counts when it is next on the list, and once you have come down towards its height, so you can fly past a later one without losing it. The app puts the stops on your route. A tour pays 3 to 4 times as much as a standard flight of the same length with as many passengers, and more with each sight and each [jump gate](#through-the-jump-gates). Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
 
 Each sight also asks for a height above ground, a speed and a side of the ship, such as 250 m, 80 m/s and starboard. How well you keep to them while everyone looks changes your score, by up to 20 points either way over the whole tour. Height and speed come straight from the game. The side needs your exact position, so send `/showlocation` a few kilometers before the sight. What the app can't measure costs nothing. In space only the speed counts, and over Crusader the speed and the side.
 
@@ -176,6 +185,14 @@ The icons at the right open windows, and you can have several open at once. Drag
 ![Searching for a place](docs/images/search.png)
 
 Type a name in the search bar and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
+
+Several destinations can be under way at once. One route leads, in cyan, and the others stay marked on the flight card when they are on the same world: your passenger flight in green, your own route in white, and the destination set in the game in violet.
+
+- **A passenger flight** you accept takes the lead. Your own route waits and comes back when the flight is over.
+- **For a detour**, start a route to any place. Once you get there or clear it, the way leads on to the flight's next stop.
+- **A destination you set in the game's star map** takes the lead too. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them. Places your route passes anyway change nothing. If the card says **Set in the game**, the game has not said yet which place it is. The first jump tells.
+
+**Routes → Also under way** lists them, and **Lead here** switches.
 
 ### Route planner
 
@@ -277,12 +294,13 @@ With a destination set, the disc shows the sky ahead of you while you fly in spa
 
 How closely it follows you depends on what the game shares:
 
-- **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. Up is away from the ground, so fly with your wings level.
+- **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. While you hover it follows your turns, but not your nose going up or down. Up is away from the ground, so fly with your wings level.
 - **In open space** the game shares your speed but not where your nose points. The app works out your course from what it does share, and the card says which it used and how old it is:
   - **Lining up a jump.** The quantum drive only calibrates while your nose is on its target, so that shows where you point.
   - **Leaving a jump.** You come out flying along the line of the jump. The app also keeps your position through it, marked as estimated. When it did not know where you started, it can still place you after a jump to a station or Lagrange point, to within about 20 km.
   - **Two `/showlocation` readings** while flying straight. [Press `Ctrl+Alt+L`](#update-your-position-with-one-press) for each one.
-- **After 45 seconds** without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
+- **While you fly straight at 100 m/s or more** away from every world, the course stays on the card. The game does share the g-force, which shows that nothing has pushed you off your line. Once you turn by about 6°, the card stops showing it, because the g-force doesn't say which way you turned. Take two new readings.
+- **After 45 seconds** of slower flight without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
 - **Your roll is never shared.** In open space, up on the card is the north of the star system. If you are rolled another way, go by the number of degrees off course: turn, and see whether it falls.
 
 #### Finding it by two planets or moons

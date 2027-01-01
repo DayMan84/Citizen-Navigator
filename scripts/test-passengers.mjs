@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'store/systemStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry', 'nav/telemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -16,7 +16,7 @@ const { outputFiles } = await build({
 const saved = new Map()
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
 let system = 'stanton'
-globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).includes('cabins') ? 'cabins.json' : `systems/${system}.json`) })
+globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).includes('cabins') ? 'cabins.json' : `systems/${/systems\/(\w+)/.exec(url)[1]}.json`) })
 const titles = []
 globalThis.window = { localStorage, scNav: { showTitle: (t) => titles.push(t) } }
 const mod = { exports: {} }
@@ -169,6 +169,33 @@ test('dying in flight loses everyone, and the letter waits until the pilot is up
   g.board(); g.go(60, {}); m.step(g.t, { dt: 0.1, piloting: true, present: true, died: true })
   assert(g.go(21, gone).some((h) => h.kind === 'over'))
 })
+test('a ship lost before it has really left costs nothing, and still gets a letter', () => {
+  const lose = (fly1) => { const f = fly(); fly1(f); m.step(f.t, { dt: 0.1, piloting: true, present: true, died: true }); return f.t }
+  // Up slowly, into something invisible, and down again.
+  const bumped = lose((f) => { f.board(); f.go(5, { sign: true, speed: 3 }); f.go(58, { sign: true, speed: 0.5 }) })
+  const standing = lose((f) => { f.board() })
+  const away = lose((f) => { f.board(); f.go(60, { sign: true, speed: 100 }) })
+  assert.deepEqual([bumped, standing, away].map((t) => [t.failure, m.neverLeft(t, 'lost'), m.afterFailure(1000, t, 'lost') < 1000]), [['lost', true, false], ['lost', true, false], ['lost', false, true]])
+  const lost = m.resultOf(bumped, T, 0)
+  assert.equal(lost.free, true)
+  assert.equal(m.ratingOf([{ score: 90 }, lost]), 90)
+  assert.equal(m.afterFailure(1000, bumped, 'expired') < 1000, true)
+  const letter = m.letterText({ failure: 'lost', free: true, at: T, to: 'Port Tressler', passengers: 4, before: 127, after: 127, complaints: [] })
+  assert.match(letter.body.join(' '), /all 4 passengers died.*costs you no rank points, and you keep your rank of Cadet/)
+})
+test('losses under the old rule are given back once, and nothing else changes', () => {
+  const old = [{ at: 1, score: 98, points: 24, passengers: 4, to: 'A' }, { at: 2, score: 0, points: -48, passengers: 4, to: 'B', failure: 'cancelled' }, { at: 3, score: 0, points: -100, passengers: 2, to: 'C', failure: 'lost', notes: [] }]
+  const once = m.forgive(107, old), twice = m.forgive(once.points, JSON.parse(JSON.stringify(once.results)))
+  assert.deepEqual([once.points, once.results.slice(0, 2)], [207, old.slice(0, 2)])
+  assert.deepEqual([once.results[2].points, once.results[2].notes], [0, ['The 100 rank points for this loss were given back.']])
+  assert.deepEqual([m.ratingOf(old).toFixed(1), m.ratingOf(once.results)], ['32.7', 49])
+  assert.deepEqual(twice, once)
+  // A loss under the new rule stays, also after a restart.
+  const f = fly()
+  f.board(); f.go(60, { sign: true }); m.step(f.t, { dt: 0.1, piloting: true, present: true, died: true })
+  const fresh = JSON.parse(JSON.stringify([m.resultOf(f.t, T, -72)]))
+  assert.deepEqual(m.forgive(500, fresh), { points: 500, results: fresh })
+})
 test('dying on foot beside a parked ship leaves the passengers alive', () => {
   const f = fly()
   f.board(); f.go(60, { sign: true }); f.go(5, { sign: true, landed: true, speed: 0 })
@@ -178,8 +205,8 @@ test('dying on foot beside a parked ship leaves the passengers alive', () => {
 test('ranks follow the points, and a failure takes some off', () => {
   assert.deepEqual(m.RANKS.map((r) => r.name), ['Cadet', 'Trainee', 'Second Officer', 'First Officer', 'Senior First Officer', 'Captain'])
   assert.deepEqual([0, 249, 250, 15_000, 99_999].map((p) => m.rankAt(p)), [0, 0, 1, 5, 5])
-  const t = { offer: { points: 40 } }
-  for (const [failure, cost] of [['cancelled', 80], ['complaints', 80], ['expired', 200], ['lost', 200]]) assert.equal(m.afterFailure(2000, t, failure), 2000 - cost)
+  const t = { offer: { points: 40 }, awayM: 5000 }
+  for (const [failure, cost] of [['cancelled', 80], ['complaints', 80], ['expired', 120], ['lost', 120]]) assert.equal(m.afterFailure(2000, t, failure), 2000 - cost)
   assert.equal(m.afterFailure(50, t, 'lost'), 0)
   // Only the minimum of the rank decides.
   assert.deepEqual([1080, 1079].map((p) => m.rankAt(m.afterFailure(p, t, 'complaints'))), [2, 1])
@@ -255,7 +282,7 @@ test('flights the player’s way come first, whether or not one was on the board
   assert.match(code[0].to.name, /HUR-L2/)
 })
 test('every system has ports, without ruins or places that are gone', async () => {
-  for (const [id, few] of [['stanton', 60], ['pyro', 25], ['nyx', 60]]) {
+  for (const [id, few] of [['stanton', 60], ['pyro', 20], ['nyx', 60]]) {
     system = id
     await m.loadSystemDump(id)
     const list = m.getPorts()
@@ -266,6 +293,30 @@ test('every system has ports, without ruins or places that are gone', async () =
   }
   system = 'stanton'
   await m.loadSystemDump('stanton')
+})
+
+test('no flight or tour goes where passengers may be shot at', async () => {
+  const jump = m.driveFor(ships, 'Origin 600i Touring', null), gone = {}
+  for (system of ['stanton', 'pyro', 'nyx']) {
+    await m.loadSystemDump(system)
+    const names = new Set(m.getPorts().map((p) => p.place.name))
+    const safe = { stanton: ['Lorville', 'Area 18', 'Orison', 'New Babbage', 'Port Tressler', 'HDMS Edmond'], pyro: ['Orbituary', 'Checkmate', "Narena's Rest", "Prophet's Peak"], nyx: ['Levski'] }[system]
+    const hostile = { stanton: ['Grim HEX', 'MT DataCenter E2Q-NSG-Y', 'HDSF Barnabas', 'The Pit', 'Security Post Prashad', 'HDMS Perlman'], pyro: ['Ruin Station', 'Fallow Field', 'The Golden Riviera'], nyx: ['Lone Spur', 'New Hamlet'] }[system]
+    const places = m.getAllPlaces()
+    for (const n of safe) assert(names.has(n), n)
+    for (const n of hostile) assert(places.some((p) => p.name === n) && !names.has(n), n)
+    // Not even when the player is going there.
+    const to = places.find((p) => p.name === hostile[0]), from = m.getPorts()[0]
+    const o = { room: 17, rank: 5, system, now: T, drive: jump, goals: { route: [to.id] } }
+    assert(!m.offersAt(from, o).some((f) => f.to.id === to.id || f.match))
+    for (const t of m.toursAt(from, o)) for (const s of t.tour.sights) assert(!m.isHostile(m.getBody(s.id)), s.id)
+    gone[system] = m.TOURS.filter((t) => t.system === system && !m.safeTours(system).some((s) => s.id === t.id)).map((t) => t.id)
+  }
+  assert.deepEqual(gone, { stanton: ['crusader-clouds', 'wala-crystals'], pyro: ['pyro-iv-arches', 'bloom-retreats'], nyx: [] })
+  system = 'stanton'
+  await m.loadSystemDump('stanton')
+  assert.deepEqual(m.safeTours('stanton')[0].sights.map((s) => s.name), ['The First River', 'The Canyon River', 'Dunboro', "Harper's Point"])
+  assert.equal(m.portHere(undefined, { system, at: T, pos: m.currentGlobalPosition(m.getBody('microtech__mt-datacenter-e2q-nsg-y'), T) }), null)
 })
 
 // ---- the balance and the contract, and a whole flight through the store
@@ -406,12 +457,14 @@ test('a whole flight, from the board to the rank points, and a crash after it', 
   frames(30, {})
   frames(0.2, { died: true })
   assert.equal(state().trip.failure, 'lost')
+  assert.deepEqual([titles.at(-1).title, titles.at(-1).skull], ['Passengers lost', true])
   m.giveUp()
   assert(state().trip, 'a failed flight cannot be dropped')
   frames(2, { vehicle: undefined, flight: undefined, ship: undefined, shipClass: undefined, lifeSupport: undefined, revived: true })
   assert.deepEqual([state().trip, state().letter.failure, state().points], [null, 'lost', 0])
   assert.equal(titles.at(-1).kicker, 'LETTER FROM CORPORATE')
   assert(titles.at(-1).body.length >= 2)
+  assert.equal(titles.at(-1).skull, true)
   const kept = JSON.parse(saved.get('sc-nav-passengers-v1'))
   assert.equal(kept.letter.failure, 'lost')
   assert(!('here' in kept))
@@ -556,8 +609,20 @@ test('a jump cut short is an interdiction, and one that only leads past another 
   assert.deepEqual(c.go(5), ['interdiction'])
   assert.equal(c.said.at(-1).urgent, true)
   c.go(130)
-  assert.deepEqual(c.go(20, jump(1e10, 1e5)), ['quantum'])
+  assert.deepEqual(c.go(20, jump(1e10, 1e5)), ['quantum-next'])
   assert.deepEqual(c.go(20), [])
+})
+test('only the first jump of a flight gets the whole quantum announcement', () => {
+  const c = cabin(), leap = () => c.go(30, jump(1e10, 1e5)).filter((line) => line.startsWith('quantum'))
+  c.board(); c.go(5)
+  assert.deepEqual(leap(), ['quantum'])
+  c.go(20)
+  assert.deepEqual(leap(), [], 'too soon for another announcement')
+  for (let i = 0; i < 3; i++) { c.go(130); assert.deepEqual(leap(), ['quantum-next']) }
+  // The next flight starts over.
+  const d = cabin()
+  d.board(); d.go(5)
+  assert.deepEqual(d.go(30, jump(1e10, 1e5)), ['quantum'])
 })
 test('halfway through a jump only passengers in a bad mood are told off', () => {
   for (const [score, line] of [[100, []], [60, ['halfway-upset']]]) {
@@ -597,13 +662,14 @@ test('every recording has a moment, and one for a ship or system only plays ther
   for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
   const listed = [...readFileSync(path.join(dir, '../README.md'), 'utf8').matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1])
   assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
-  for (const x of m.MOMENTS) assert(files.some((f) => m.lineOf(f).moment === x), x)
+  // Nobody has recorded a `quantum-next` yet, so `quantum-again` plays.
+  for (const x of m.MOMENTS) if (x !== 'quantum-next') assert(files.some((f) => m.lineOf(f).moment === x), x)
   // A line for one sight has to match it, on the side it is on. The sight decides which line plays.
   const about = files.map(m.lineOf).filter((l) => l.tag && l.moment.startsWith('sight-'))
   assert.deepEqual([...new Set(about.map((l) => l.tag))].sort(), ['canyonriver', 'firstriver', 'pyrov'])
   for (const l of about) {
     const at = m.TOURS.flatMap((t) => t.sights).filter((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(l.tag))
-    assert(at.length && at.every((s) => l.moment === (s.pass.side ? `sight-${s.pass.side}` : 'sight-look')), l.tag)
+    assert(at.length && at.every((s) => l.moment === (s.pass.side ?? s.told ? `sight-${s.pass.side ?? s.told}` : 'sight-look')), l.tag)
   }
   assert.match(m.pickLine(files, { moment: 'sight-look', tags: ['Pyro V', 'Scars and red seas', 'pyro'] }, []), /pyrov/)
   assert.equal(m.pickLine(files, { moment: 'sight-look', tags: ['Benny Henge', 'stanton'] }, []), 'sight-look.mp3')
@@ -615,6 +681,9 @@ test('every recording has a moment, and one for a ship or system only plays ther
   assert.equal(pick('seatbelt-on', ['Origin 600i Explorer', 'stanton']), 'seatbelt-on.600i.mp3')
   assert.equal(pick('jump', ['Origin 600i', 'stanton']), 'jump.stanton.mp3')
   assert.equal(pick('jump', ['Origin 600i', 'terra']), undefined)
+  const next = { moment: 'quantum-next', or: ['quantum-again', 'quantum'], tags: [] }
+  for (const files of [['quantum.mp3'], ['quantum.mp3', 'quantum-again.mp3'], ['quantum.mp3', 'quantum-again.mp3', 'quantum-next.mp3']]) assert.equal(m.pickLine(files, next, []), files.at(-1))
+  assert.equal(m.pickLine(['chat.mp3'], next, []), undefined)
   assert.equal(m.pickLine(['quantum.mp3'], { moment: 'quantum-again', or: 'quantum', tags: [] }, []), 'quantum.mp3')
   assert.equal(pick('chat', [], chats.filter((f) => f !== 'chat-5.mp3')), 'chat-5.mp3')
   assert.equal(pick('chat', [], chats), chats[0])
@@ -731,12 +800,13 @@ test('a tour ends where it began, once every sight was looked at for long enough
   go(5, { atDestination: true }); go(30, down)
   assert.equal(t.stage, 'flying')
   assert.equal(m.goalOf(t).name, 'ONE')
-  assert.deepEqual(go(20, { near: [1] }).filter((h) => h.kind !== 'takeoff'), [{ kind: 'look', sight: 1 }])
-  // Going away does not lose the time spent there, and any order will do.
-  go(10, {})
-  assert.deepEqual(go(11, { near: [1] }), [{ kind: 'seen', sight: 1, change: 0, accuracy: undefined }])
-  assert.equal(m.goalOf(t).name, 'ONE')
-  go(31, { near: [0, 2] })
+  assert.deepEqual(go(20, { near: [0] }).filter((h) => h.kind !== 'takeoff'), [{ kind: 'look', sight: 0 }])
+  // A later one on the way is left alone.
+  assert.deepEqual([go(60, { near: [1, 2], ahead: [1, 2] }), t.sights[1].s, t.sights[2].s], [[], 0, 0])
+  // Going away does not lose the time spent there.
+  assert.deepEqual(go(11, { near: [0] }), [{ kind: 'seen', sight: 0, change: 0, accuracy: undefined }])
+  assert.equal(m.goalOf(t).name, 'TWO')
+  go(62, { near: [1, 2] })
   assert.equal(m.nextSight(t), -1)
   assert.equal(m.goalOf(t).name, A.name)
   const end = go(23, down)
@@ -751,7 +821,7 @@ test('a tour is never late, and coming back early earns nothing', () => {
     assert.deepEqual([end.find((h) => h.kind === 'arrived').change, t.score, m.complaintsOf(t)], [0, 100, []])
   }
   // Failing one costs no more than failing a standard flight that is as long.
-  assert.deepEqual([{ points: 40 }, { points: 160, standard: 40 }].map((offer) => m.afterFailure(1000, { offer }, 'lost')), [800, 800])
+  assert.deepEqual([{ points: 40 }, { points: 160, standard: 40 }].map((offer) => m.afterFailure(1000, { offer, awayM: 5000 }, 'lost')), [880, 880])
   const o = { points: 100, etaS: 600, tour: { sights: [{}, {}] } }
   assert.deepEqual([m.mostPoints(o), m.mostPoints({ points: 100, etaS: 600 })], [100, 110])
 })
@@ -797,7 +867,7 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
   assert.equal(m.resultOf(good.t, T, 1).accuracy.toFixed(3), '1.000')
 
   const bad = flyPast()
-  const h = bad.go(31, { near: [0], height: 900, speed: 100, bearings: [90, null] })
+  const h = bad.go(31, { near: [0], height: 600, speed: 100, bearings: [90, null] })
   // Told once what is most wrong, and never twice.
   assert.deepEqual(h.map((x) => x.what ?? x.kind), ['look', 'high', 'seen'])
   assert.deepEqual([h[2].change, bad.t.score], [-3, 97])
@@ -807,6 +877,112 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
   low.t.score = 12
   low.go(31, { near: [0], height: 5, speed: 400, bearings: [90] })
   assert.deepEqual([low.t.score, low.t.failure], [10, undefined])
+})
+test('a sight counts by its best stretch, and can get better until the ship leaves', () => {
+  // John's flight over The First River: a mountain at the waypoint, and the right height only well past it.
+  const river = flyPast()
+  river.go(8, { near: [0], height: 590, bearings: [0, null] })
+  river.go(10, { near: [0], height: 300, bearings: [270, null] })
+  const [seen] = river.go(13, { near: [0], height: 30, speed: 10, bearings: [180, null] })
+  assert.deepEqual([seen.kind, seen.accuracy.toFixed(2), river.t.score], ['seen', '1.00', 110])
+
+  const late = flyPast({ height: 300 })
+  assert.equal(late.go(31, { near: [0], height: 600 }).at(-1).change, -10)
+  assert.deepEqual(late.go(11, { near: [0], height: 300 }), [])
+  assert.deepEqual([late.t.score, late.t.sights[0].accuracy.toFixed(2)], [110, '1.00'])
+  late.go(60, { near: [0], height: 900 })
+  assert.equal(late.t.score, 110)
+  // A lucky moment is not a stretch.
+  const short = flyPast({ height: 300 })
+  short.go(20, { near: [0], height: 600 }); short.go(2, { near: [0], height: 300 })
+  assert(short.go(10, { near: [0], height: 900 }).at(-1).accuracy < 0.25)
+})
+test('a river counts along its whole length', () => {
+  const s = m.TOURS[0].sights[0], o = { from: { system: 'stanton' }, tour: { sights: [s, { id: s.id }] } }
+  const a = m.currentGlobalPosition(m.getBody(s.id), T), b = m.currentGlobalPosition(m.getBody(s.to), T)
+  const at = (share) => ({ system: 'stanton', pos: a.map((v, i) => v + (b[i] - v) * share), at: T })
+  assert.deepEqual([0, 0.7, 1.3, 2].map((x) => m.sightsNear(o, at(x))), [[0, 1], [0], [0], []])
+  assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
+})
+test('a river goes on past its point for a ship that flies low and slow along it', () => {
+  const s = m.TOURS[1].sights[1], world = m.getBody('hurston'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
+  const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
+  const at = (km) => ({ system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, T), at: T })
+  const see = (km, flight, begun = false) => m.sightsAt(o, at(km), () => begun, flight)
+  const low = { radar: 200, speed: 90 }
+  assert.deepEqual([see(17.6, low), see(21, low), see(4, { radar: 8500, speed: 900 }), see(17.6, { radar: 8500, speed: 90 }), see(17.6, { radar: 200, speed: 400 }), see(17.6, { radar: -1, speed: 90 }), see(17.6)], [[0], [], [0, 1], [], [], [], []])
+  assert.deepEqual([see(17.6, { radar: 2000, speed: 400 }, true), see(9, undefined, true)], [[0], [0, 1]])
+  const canyon = m.TOURS[0].sights[1], fly = flyPast(canyon.pass)
+  // A tour that is under way gets the new rules too.
+  const old = { id: 'microtech-rivers', name: 'X', sights: [{ id: 'microtech__river-2-the-canyon-river', name: 'Old', pass: { height: 400, side: 'starboard' } }, { id: 'gone', name: 'Gone' }] }
+  assert.deepEqual(m.refreshed({ tour: old }).tour.sights, [canyon, old.sights[1]])
+  assert.deepEqual(m.refreshed({ id: 'plain' }), { id: 'plain' })
+  // It asks for no side, and its recording still plays.
+  Object.assign(fly.t.offer.tour.sights[0], { name: canyon.name, told: canyon.told })
+  assert.equal(fly.go(31, { near: [0], height: 400, bearings: [270, null] }).at(-1).accuracy, 1)
+  const cue = fly.said.find((c) => c.moment === 'sight-starboard')
+  assert.match(m.pickLine(readdirSync(new URL('../src/sounds/crew/attendant-1', import.meta.url)), cue, []), /canyonriver/)
+})
+test('a sight is not over while the ship is still on its way there', () => {
+  const s = m.TOURS[0].sights[3], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s, { id: 'microtech' }] } }
+  const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
+  const fly = flyPast(s.pass), seenAt = []
+  let last, at = T
+  // From 4.9 km out at 80 m/s, so half a minute is over long before.
+  for (let km = -4.9; km < 2; km += 0.08) {
+    at += 1000
+    const where = { system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, at), at }
+    last = m.approaching(o, where, last)
+    if (fly.go(1, { near: m.sightsNear(o, where).filter((i) => !i), coming: last.coming, height: 250, speed: 80 }).some((h) => h.kind === 'seen')) seenAt.push(km)
+  }
+  assert(seenAt.length === 1 && seenAt[0] > -0.4 && seenAt[0] < 0.3, String(seenAt))
+  // Hovering, or flying away, is not on the way. Nor is anything known without a position or an earlier look.
+  const still = { system: 'stanton', pos: [0, 0, 0], at }
+  assert.deepEqual([m.approaching(o, still, { at: at - 1000, m: m.approaching(o, still).m }).coming, m.approaching(o, still).coming, m.approaching(o, { ...still, pos: null }, last).coming], [[], [], []])
+})
+test('The Canyon River counts from the old point to the lake, and its point is in the canyon', () => {
+  const s = m.TOURS[0].sights[1], p = m.getBody(s.id), world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s] } }
+  const old = [-671.595, 741.266, 19.689], flat = Math.hypot(old[0], old[1])
+  const near = (e, n, up = 0.2) => m.sightsNear(o, { system: 'stanton', pos: m.localKmToGlobal(old.map((v, i) => v * (1 + up / 1000) + [-old[1] / flat, old[0] / flat, 0][i] * e + (i === 2 ? n : 0)), world, T), at: T }).length
+  // Over the old point, where John was along the river in two pictures, in the canyon and over the lake.
+  assert.deepEqual([near(0, 0), near(17.5, 1.8), near(7.5, 1.5), near(8.7, 1.1), near(17.5, 2.5), near(13, 2)], [1, 1, 1, 1, 1, 1])
+  assert.deepEqual([near(-6, 0), near(24, 2.5), near(10, 9)], [0, 0, 0])
+  assert(s.course.some((c) => c.every((v, i) => v === p.localKm[i])))
+  assert(p.localKm.every((v, i) => Math.abs(world.position[i] + v * 1000 - p.position[i]) < 2))
+})
+test('a sight starts once the ship has come down, and high over it costs nothing', () => {
+  // John's flight: 8.5 km over Dunboro while another sight was next.
+  const { t, go, lines } = flyPast()
+  assert.deepEqual(go(60, { near: [0], height: 8500, speed: 337, bearings: [90, null] }), [{ kind: 'descend', sight: 0 }])
+  assert.deepEqual([t.sights[0].s, t.score, lines()], [0, 100, ['tour-welcome']])
+  assert.deepEqual(go(31, { near: [0], height: 300, bearings: [270, null] }).map((h) => h.kind), ['look', 'seen'])
+  assert.deepEqual([t.score, 'highS' in t.sights[0]], [110, false])
+  // Seen on an older version, which did not keep what it paid. Back there, it can still get better.
+  const old = flyPast({ height: 300 })
+  Object.assign(old.t.sights[0], { s: 30, done: 'seen', accuracy: 0.05 }); old.t.score = 91
+  old.go(11, { near: [0], height: 300 })
+  assert.equal(old.t.score, 110)
+})
+test('The First River gets full marks along the way John measured in the game', () => {
+  const s = m.TOURS[0].sights[0], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s] } }
+  const a = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(a[0], a[1]), r = Math.hypot(...a)
+  const east = [-a[1] / flat, a[0] / flat, 0], north = [-a[2] * a[0] / (flat * r), -a[2] * a[1] / (flat * r), flat / r]
+  const at = (e, n) => ({ system: 'stanton', pos: m.localKmToGlobal(a.map((v, i) => v + e * east[i] + n * north[i]), world, T), at: T })
+  const rad = (d) => d * Math.PI / 180
+  const line = m.bearingTo(at(0, 0).pos, m.currentGlobalPosition(m.getBody(s.to), T), world, T)
+  assert(Math.abs(line - 284) < 6, String(line))
+  // From each side first, then along the river: above it, or with it 300 m to port.
+  for (const from of [194, 14, 284]) for (const off of [0, 0.3]) {
+    const fly = flyPast(s.pass), said = []
+    const leg = (km, heading, e, n, height) => { for (let d = 0; d < km; d += 0.12) {
+      const where = at(e + Math.sin(rad(heading)) * d, n + Math.cos(rad(heading)) * d), near = m.sightsNear(o, where, fly.t.sights[0].s ? m.STAY_M : m.SIGHT_M)
+      said.push(...fly.go(1, { near, height: height(d), speed: 120, bearings: [m.bearingsOf(o, where, heading, 50)[0], null] }))
+    } }
+    leg(5, from, -Math.sin(rad(from)) * 5, -Math.cos(rad(from)) * 5, () => 900)
+    leg(9, 284, Math.sin(rad(14)) * off, Math.cos(rad(14)) * off, (d) => (d < 1 ? 355 : 300))
+    assert.equal(fly.t.sights[0].accuracy?.toFixed(2), '1.00', `from ${from}, ${off} km off: ${JSON.stringify(fly.t.sights[0])}`)
+    assert(said.some((h) => h.kind === 'seen'))
+  }
 })
 test('a sight is only seen once the recording about it is over', () => {
   const { t, go } = tour()
@@ -830,8 +1006,8 @@ test('what can not be measured at a sight costs nothing', () => {
   assert.deepEqual([seen.kind, seen.change, seen.accuracy, none.t.score], ['seen', 0, undefined, 100])
   const some = flyPast()
   assert.equal(some.go(31, { near: [0], bearings: [null] }).at(-1).change, 10)
-  assert.deepEqual([m.closeness(330, 300), m.closeness(30, 300), m.closeness(600, 300)], [1, 0, 0])
-  assert.deepEqual([90, 270, 5, 175, 355, -90].map(m.sideOf), ['starboard', 'port', null, null, null, 'port'])
+  assert.deepEqual([m.closeness(390, 300), m.closeness(210, 300), m.closeness(0, 300), m.closeness(600, 300)], [1, 1, 0, 0])
+  assert.deepEqual([90, 270, 5, 175, 355, -90].map((b) => m.sideOf(b)), ['starboard', 'port', null, null, null, 'port'])
 })
 test('the side of a sight is only known with a heading and a good position', () => {
   const place = m.getBody('microtech__harper-s-point'), world = m.getBody(place.containerId)
@@ -894,6 +1070,12 @@ test('on the world of the next sight, an unknown or old position is pointed out 
   assert.deepEqual(notes, [])
   const { way } = m.usePassengers.getState().trip
   assert(way.m > 1e4 && way.turn != null && way.driftM === 0, JSON.stringify(way))
+  // Tracking gave up, but the ship has not gone far from where it was.
+  frames(20, {}, null)
+  assert.deepEqual(notes, [])
+  assert(Math.abs(m.usePassengers.getState().trip.way.driftM - 4000) < 300)
+  // A jump could have ended anywhere.
+  m.passengerFrame({ sequence: ++n, at: at += 200, gameAt: at, actor: true, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true, locations: [], qt: { state: 4 } }, 'stanton', null)
   frames(20, {}, null)
   assert.deepEqual(notes, ["Use /showlocation to find Harper's Point · your position is unknown"])
   frames(60, {}, 9000, 20_000)
@@ -901,6 +1083,194 @@ test('on the world of the next sight, an unknown or old position is pointed out 
   frames(60, {}, 9000, 20_000)
   assert.deepEqual(notes.slice(1), ["Use /showlocation to find Harper's Point · your position is only a rough guess"])
   m.giveUp(at)
+})
+/** John's tour: a Constellation from a data center on microTech, and a river 800 km away. */
+function riverTour() {
+  const dump = m.getAllPlaces().filter((p) => p.containerId === 'microtech' && p.localKm)
+  const river = m.getBody('microtech__harper-s-point'), home = { place: dump.find((p) => p.name === 'MT DataCenter E2Q-NSG-Y') }
+  const stop = { id: home.place.id, name: home.place.name, system: 'stanton' }
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false })
+  m.usePassengers.setState({ trip: null, here: null, ship: { key: 'RSI_Constellation_Phoenix', name: 'RSI Constellation Mk IV Phoenix' } })
+  m.useNavStore.setState({ interactive: false, player: null, track: [], destination: null, waypoints: [], chosen: null, qtPlan: null, arrivedId: null, lead: 'own', aside: null, gameGoal: null, flightOff: false })
+  return { river, home: home.place, other: dump.find((p) => p.id !== river.id && p.id !== home.place.id), far: m.getBody('hurston'),
+    offer: { id: 'river' + Math.random(), from: stop, to: stop, passengers: 2, loadS: 1, unloadS: 1, points: 10, metres: 1e6, etaS: 600, tour: { id: 'x', name: 'Rivers', sights: [{ id: river.id, name: river.name, about: '' }] } } }
+}
+const nav = () => m.useNavStore.getState()
+const route = () => [nav().lead, ...nav().waypoints.map((w) => w.id), nav().destination?.id]
+const quiet = (at, place) => { const p = m.currentGlobalPosition(place, at); return [{ sequence: at, at, gameAt: at, actor: true, vehicle: 1, ship: 'RSI Constellation Mk IV Phoenix', shipClass: 'RSI_Constellation_Phoenix', lifeSupport: true,
+  locations: [{ id: 'StantonSolarSystem', name: 'Stanton' }, { id: 'Stanton4', name: 'microTech' }], flight: { landed: false, speed: 100, g: 1, altitude: 3000, heading: 0 } }, 'stanton', { x: p[0], y: p[1], z: p[2], at, source: 'telemetry' }, 0] }
+test('a new flight leads the way, whatever the last one left behind', () => {
+  const { river, home, offer } = riverTour()
+  // The last flight came here, and its destination stayed.
+  nav().setDestinationFromPlace(home)
+  m.accept(offer, T + 3e7)
+  assert.deepEqual([...route(), nav().aside], ['flight', river.id, home.id, null])
+  m.giveUp(T + 3e7)
+  assert.deepEqual(route(), ['own', undefined])
+})
+test('the route of a flight, one of the player and the one in the game stand side by side', () => {
+  const { river, home, other, far, offer } = riverTour(), at = T + 4e7
+  nav().setDestinationFromPlace(far)
+  m.accept(offer, at)
+  assert.deepEqual([route(), nav().aside.destination.id], [['flight', river.id, home.id], far.id])
+  // The game's navigation neither replaces the route nor takes it away.
+  nav().setGameRoute([other])
+  assert.deepEqual([route(), nav().gameGoal.id], [['flight', river.id, home.id], other.id])
+  nav().endGameRoute()
+  assert.deepEqual([route(), nav().gameGoal], [['flight', river.id, home.id], null])
+  // A detour leads until the player gets there.
+  nav().setDestinationFromPlace(other)
+  m.passengerFrame(...quiet(at + 2000, river))
+  assert.deepEqual(route(), ['own', other.id])
+  const p = m.currentGlobalPosition(other, at + 4000)
+  nav().setPlayer({ x: p[0], y: p[1], z: p[2], at: at + 4000, source: 'telemetry' })
+  m.passengerFrame(...quiet(at + 4000, other))
+  assert.deepEqual([route(), nav().aside.destination.id], [['flight', river.id, home.id], far.id])
+  // Cleared by hand, it stays off.
+  nav().clearRoute()
+  m.passengerFrame(...quiet(at + 6000, other))
+  assert.deepEqual(route(), ['own', undefined])
+  m.routeFlight()
+  // With the flight over, the player's own route is back.
+  m.giveUp(at + 7000)
+  assert.deepEqual([route(), nav().aside], [['own', far.id], null])
+})
+test('a destination picked in the game leads at once, and what was under way comes after it', () => {
+  const { river, home, far, offer } = riverTour(), at = T + 4.5e7, other = m.getBody('microtech__dunboro')
+  const moveTo = (place, t) => { const p = m.currentGlobalPosition(place, t); nav().setPlayer({ x: p[0], y: p[1], z: p[2], at: t, source: 'telemetry' }) }
+  // An old route of the player's own used to keep it off the minimap.
+  nav().setDestinationFromPlace(far)
+  nav().setGameRoute([other], true)
+  assert.deepEqual([route(), nav().aside.destination.id, nav().gameGoal], [['game', other.id], far.id, null])
+  nav().setGameRoute([river], true)
+  assert.deepEqual([route(), nav().aside.destination.id], [['game', river.id], far.id])
+  nav().endGameRoute()
+  nav().resumeAside()
+  assert.deepEqual(route(), ['own', far.id])
+  // The same during a tour, until the player gets there.
+  nav().clearRoute()
+  m.accept(offer, at)
+  nav().setGameRoute([other], true)
+  m.passengerFrame(...quiet(at + 2000, river))
+  assert.deepEqual(route(), ['game', other.id])
+  moveTo(other, at + 4000)
+  m.passengerFrame(...quiet(at + 4000, other))
+  assert.deepEqual(route(), ['flight', river.id, home.id])
+  // Going where the flight goes anyway, or to a marker on the way, changes nothing.
+  for (const place of [home, river, m.getPois().find((p) => p.kind === 'orbital-marker' && p.containerId === 'microtech')]) {
+    nav().setGameRoute([place], true)
+    assert.deepEqual(route(), ['flight', river.id, home.id])
+  }
+  m.giveUp(at + 5000)
+})
+test('the next jump of a route set in the game is not a new destination', () => {
+  const { river, home, other, far, offer } = riverTour(), at = T + 4.7e7
+  m.accept(offer, at)
+  nav().setGameRoute([other, far])
+  nav().setGameRoute([other])
+  assert.deepEqual([route(), nav().gameGoal.id], [['flight', river.id, home.id], far.id])
+  m.giveUp(at + 1000)
+  nav().endGameRoute()
+  nav().setGameRoute([other, far], true)
+  nav().setGameRoute([far])
+  assert.deepEqual(route(), ['game', other.id, far.id])
+})
+test('the route of a tour is back after the app restarts in the middle of it', () => {
+  const { river, home, offer } = riverTour(), at = Date.now()
+  const canyon = m.getBody('microtech__river-2-the-canyon-river')
+  offer.tour.sights.push({ id: canyon.id, name: 'The Canyon River', about: '' })
+  m.accept(offer, at)
+  // The first sight has been seen.
+  const key = 'sc-nav-passengers-v1', kept = JSON.parse(saved.get(key))
+  kept.points = 50
+  kept.results = [{ at, score: 0, points: -100, passengers: 2, to: 'C', failure: 'lost' }]
+  kept.trip = { ...kept.trip, stage: 'flying', departed: true, sights: [{ s: 30, done: 'seen' }, { s: 0 }] }
+  saved.set(key, JSON.stringify(kept))
+  const again = { exports: {} }
+  new Function('module', 'exports', 'require', outputFiles[0].text)(again, again.exports, createRequire(import.meta.url))
+  const n = again.exports, now = () => n.useNavStore.getState()
+  assert.equal(n.usePassengers.getState().points, 150)
+  n.useOverlayStore.setState({ passengers: true, passengerVoice: false, passengerSound: false })
+  return n.loadSystemDump('stanton').then(() => {
+    // The position is not known yet, and the map may still show another system.
+    n.passengerFrame(quiet(at + 1000, river)[0], null, null)
+    assert.equal(now().destination, null)
+    n.passengerFrame(quiet(at + 2000, river)[0], 'stanton', null)
+    assert.deepEqual([now().lead, now().waypoints.map((w) => [w.id, w.name]), now().destination.id], ['flight', [[canyon.id, 'The Canyon River']], home.id])
+    // A new session in the game, or a change of system, empties the map again.
+    now().setRouteFromPlaces([])
+    n.passengerFrame(quiet(at + 4000, river)[0], 'stanton', null)
+    assert.equal(now().waypoints[0]?.id, canyon.id)
+    m.giveUp(at + 5000)
+    n.giveUp(at + 5000)
+  })
+})
+test('without another route the one in the game leads, and its end leaves nothing', () => {
+  const { far, other } = riverTour()
+  nav().setGameRoute([other, far])
+  assert.deepEqual(route(), ['game', other.id, far.id])
+  nav().endGameRoute()
+  assert.deepEqual(route(), ['own', undefined])
+  nav().setDestinationFromPlace(far)
+  nav().endGameRoute()
+  assert.deepEqual(route(), ['own', far.id])
+  // Clearing the app's route makes way for it.
+  nav().setGameRoute([other])
+  nav().clearRoute()
+  assert.deepEqual([route(), nav().gameGoal], [['game', other.id], null])
+})
+test('/showlocation finds the next sight in a ship that flies decoupled, where tracking gives up at once', () => {
+  const { river, home, offer } = riverTour(), tracker = new m.Tracker()
+  let at = T + 5e7, player = null
+  m.accept(offer, at)
+  const fly = (seconds) => { for (let i = 0; i < seconds * 10; i++) {
+    const [f] = quiet(at += 100, home)
+    f.flight = { ...f.flight, coupled: false, climb: 0, radar: 3000, density: 1 }
+    const r = tracker.update(f, player)
+    if (r.confidence !== 'FIXED') player = r.pos ? { x: r.pos[0], y: r.pos[1], z: r.pos[2], at, source: 'telemetry', label: r.confidence } : player && { ...player, label: 'LAST KNOWN' }
+    m.passengerFrame(f, 'stanton', player, r.confidence === 'FIXED' ? 0 : r.drift)
+  } }
+  fly(3)
+  const p = m.currentGlobalPosition(home, at)
+  player = { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' }
+  fly(0.5)
+  assert.equal(player.label, 'LAST KNOWN')
+  fly(5)
+  const { way } = m.usePassengers.getState().trip
+  assert(way && m.findable(way) && Math.abs(way.driftM - 550) < 150 && way.turn != null, JSON.stringify(way))
+  m.giveUp(at)
+})
+test('in space above the world, /showlocation shows the way until the ship has flown a tenth of it', () => {
+  const { river, home, offer } = riverTour(), tracker = new m.Tracker()
+  const far = m.distanceMeters(m.currentGlobalPosition(river, T), m.currentGlobalPosition(home, T))
+  let at = T + 7e7, player = null
+  m.accept(offer, at)
+  const fly = (seconds) => { for (let i = 0; i < seconds * 10; i++) {
+    const [f] = quiet(at += 100, home)
+    f.flight = { landed: false, speed: 1020, g: 0, coupled: false, climb: 0, radar: -1, density: 0, heading: 0 }
+    const r = tracker.update(f, player)
+    if (r.confidence !== 'FIXED') player = r.pos ? { x: r.pos[0], y: r.pos[1], z: r.pos[2], at, source: 'telemetry', label: r.confidence } : player && { ...player, label: 'LAST KNOWN' }
+    m.passengerFrame(f, 'stanton', player, r.confidence === 'FIXED' ? 0 : r.drift)
+  } }
+  fly(3)
+  const p = m.currentGlobalPosition(home, at)
+  player = { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' }
+  const lasts = far * 0.1 / 1020, way = () => m.usePassengers.getState().trip.way
+  fly(lasts * 0.8)
+  assert(m.findable(way()) && way().turn === null, JSON.stringify(way()))
+  fly(lasts * 0.5)
+  assert(way() && !m.findable(way()))
+  m.giveUp(at)
+})
+test('a /showlocation taken while the game stood still counts', () => {
+  const { home } = riverTour(), tracker = new m.Tracker()
+  const frame = (at) => { const [f] = quiet(at, home); return { ...f, flight: { ...f.flight, coupled: true, climb: 0, radar: 3000, density: 1 } } }
+  const fix = (at) => { const p = m.currentGlobalPosition(home, at); return { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' } }
+  const at = T + 6e7
+  tracker.update(frame(at), null)
+  assert.equal(tracker.update(frame(at + 4000), fix(at + 3000)).confidence, 'FIXED')
+  // One from before the gap does not.
+  assert.notEqual(tracker.update(frame(at + 8000), fix(at + 3000)).confidence, 'FIXED')
 })
 test('a sight that is a whole world counts in its clouds, and needs no position', () => {
   const o = { from: { system: 'stanton' }, tour: { sights: [{ id: 'crusader' }, { id: 'crusader__empyrean-park' }] } }
@@ -917,7 +1287,7 @@ test('luxury, touring and exploration ships fly tours, and others do not', () =>
 })
 test('every tour passes real places, in a sensible time', async () => {
   const jump = m.driveFor(ships, 'Origin 600i Touring', null)
-  for (system of ['stanton', 'pyro']) {
+  for (system of ['stanton', 'pyro', 'nyx']) {
     await m.loadSystemDump(system)
     const mine = m.TOURS.filter((t) => t.system === system)
     assert(mine.length)
@@ -931,11 +1301,11 @@ test('every tour passes real places, in a sensible time', async () => {
       assert(s.pass?.speed && (up < 100 || !s.pass.side) && (up < 30 || !s.pass.height), s.id)
       // Nobody can find a place on a world whose rotation is unknown.
       const { containerId } = m.getBody(s.id), host = containerId && m.getBody(containerId)
-      assert(!host || host.rotationSpeedHours, s.id)
+      assert(!host || host.rotationSpeedHours || m.getBody(s.id).qtMarker, s.id)
     }
     for (const port of m.getPorts()) {
       const list = m.toursAt(port, { room: 17, rank: 5, system, now: T, drive: jump })
-      assert.equal(list.length, mine.length, port.place.name)
+      assert.equal(list.length, m.safeTours(system).length, port.place.name)
       if (process.env.SHOW && /^(lorville|new babbage|levski|orbituary|ruin station|everus harbor)$/i.test(port.place.name)) console.log(port.place.name, list.map((o) => `${o.tour.name} ${Math.round(o.etaS / 60)}min ${o.points}`).join(' | '))
       for (const o of list) assert(o.etaS > 300 && o.etaS < 7200 && o.passengers >= 1 && o.passengers <= 17 && o.points > 0, `${port.place.name} ${o.tour.name} ${o.etaS}`)
     }
@@ -992,7 +1362,7 @@ test('a whole tour, from taking it to the history', () => {
       const { height, speed, side } = tour.tour.sights[i].pass
       frames(33, { flight: { landed: false, speed, g: 1, radar: height ?? -1, altitude: 5000, heading: side === 'port' ? 180 : 0 } }, id, west)
       assert.equal(state().trip.sights[i].accuracy.toFixed(3), '1.000')
-      assert.equal(Boolean(state().trip.sights[i].got.side), Boolean(side))
+      assert.equal(Boolean(state().trip.sights[i].flown.side), Boolean(side))
     }
     assert.equal(state().trip.sights[i].done, i === 1 ? 'skipped' : 'seen')
     assert.deepEqual(nav().waypoints.map((w) => w.id), ids.slice(i + 1))
@@ -1002,7 +1372,159 @@ test('a whole tour, from taking it to the history', () => {
   assert.equal(state().trip, null)
   const [r] = state().results
   assert.deepEqual([r.tour, r.failure, r.notes.at(-1)], [tour.tour.name, undefined, 'You left out 1 sight of the tour.'])
-  // Two sights: one skipped for 45 points, and a perfect pass for 10.
-  assert.deepEqual([ids.length, r.score, r.points], [2, 65, Math.round(tour.points * 0.65)])
+  // Three sights: one skipped for 30 points, and two perfect passes for 7 each.
+  assert.deepEqual([ids.length, r.score, r.points], [3, 84, Math.round(tour.points * 0.84)])
   assert(r.accuracy > 0.99)
+})
+
+// ---- through the jump gates
+const jumper = m.driveFor(ships, 'Origin 600i Touring', null)
+const goTo = (system) => { m.useSystemStore.getState().setSystem(system); return m.loadSystemDump(system) }
+test('each system keeps its own ports, also when its map is asked for twice at once', async () => {
+  await Promise.all([m.loadOthers(['pyro', 'nyx']), m.loadOthers(['nyx', 'pyro'])])
+  for (const s of ['stanton', 'pyro', 'nyx']) m.inSystem(s, () => {
+    assert(m.getPorts().length > 15, s)
+    for (const p of m.getPorts()) assert.equal(m.getBody(p.place.id), p.place, `${p.place.name} in ${s}`)
+  })
+})
+test('flights through jump gates go to both other systems, for a Second Officer with a quantum drive', async () => {
+  const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper, goals: { route: [] } }
+  assert.equal(m.RANKS[m.GATE_RANK].name, 'Second Officer')
+  const version = m.getDataVersion(), list = m.gateOffersAt(at, o)
+  assert.equal(m.getDataVersion(), version, 'the map on screen is back')
+  assert.equal(m.getBody('pyro-v'), undefined)
+  assert.deepEqual([...new Set(list.map((f) => f.to.system))].sort(), ['nyx', 'pyro'])
+  const local = board('Lorville', { ...o, goals: { route: [] } })
+  for (const f of list) {
+    assert.deepEqual([f.from.system, f.gates, f.kind === 'outpost'], ['stanton', 1, false])
+    assert(f.etaS > 400 && f.etaS < 3600, `${f.to.name} ${f.etaS}`)
+    assert.equal(m.etaIn(f, jumper, m.slotAt(T) * m.SLOT_MS), f.etaS)
+    const same = local.find((l) => l.passengers >= f.passengers)
+    if (same) assert(f.points / Math.sqrt(f.passengers) > same.points / Math.sqrt(same.passengers), f.to.name)
+    if (process.env.SHOW) console.log(f.to.name, f.to.system, f.passengers, Math.round(f.etaS / 60), (f.metres / 1e9).toFixed(0), f.points)
+  }
+  if (process.env.SHOW) for (const l of local) console.log('  local', l.to.name, l.passengers, Math.round(l.etaS / 60), (l.metres / 1e9).toFixed(0), l.points)
+  assert.deepEqual(m.gateOffersAt(at, o), list)
+  assert.deepEqual(m.gateOffersAt(at, { ...o, rank: m.GATE_RANK - 1 }), [])
+  assert.deepEqual(m.gateOffersAt(at, { ...o, drive: m.driveFor(ships, 'Argo MPUV Personnel', null) }), [])
+  assert(!m.gateOffersAt(at, { ...o, taken: [list[0].id] }).some((f) => f.id === list[0].id))
+  assert.deepEqual(m.gateOffersAt(at, { ...o, shownIn: (s, p) => s === 'pyro' && m.getBody(p.id) === p }).map((f) => f.to.system).filter((s) => s !== 'pyro'), [])
+  const wanted = m.gateOffersAt(at, { ...o, goals: { route: [], contract: { title: 'Delivery', objective: 'Take it to Orbituary' } } })
+  assert.deepEqual([wanted[0].to.name, wanted[0].match], ['Orbituary', 'contract'])
+  // Never into hostile territory, from any port at any time.
+  for (const p of m.getPorts()) for (let i = 0; i < 4; i++) for (const f of m.gateOffersAt(p, { ...o, now: T + i * m.SLOT_MS })) assert(m.inSystem(f.to.system, () => !m.isHostile(m.getBody(f.to.id))), f.to.name)
+})
+test('tours lead through the gates to Pyro and Nyx, and pay for it', () => {
+  const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper }
+  const all = m.toursAt(at, o), far = all.filter((t) => t.gates)
+  assert.deepEqual(all.filter((t) => !t.gates).map((t) => t.tour.id).sort(), m.safeTours('stanton').map((t) => t.id).sort())
+  assert.deepEqual(far.map((t) => t.tour.id).sort(), ['nyx-free', 'pyro-i-stone', 'pyro-v-moons', 'three-stars'])
+  for (const t of far) {
+    if (process.env.SHOW) console.log(t.tour.name, t.gates, t.passengers, Math.round(t.etaS / 60), t.points, t.tour.sights.map((s) => s.name).join(' > '))
+    assert.equal(t.gates, t.tour.id === 'three-stars' ? 3 : 2)
+    assert.equal(m.etaFor(t, at, jumper, m.slotAt(T) * m.SLOT_MS), t.etaS)
+  }
+  assert(m.toursAt(at, { ...o, rank: 0 }).every((t) => !t.gates))
+})
+/** Frames in one system, at a place or anywhere. */
+function pilot() {
+  let at = Date.now(), n = 5e6
+  const fly = (seconds, name, extra = {}, place) => { for (let i = 0; i < seconds * 5; i++) {
+    at += 200
+    const pos = place && m.currentGlobalPosition(place, at)
+    m.passengerFrame({
+      sequence: ++n, at, gameAt: at, actor: true, died: false, revived: false, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true,
+      locations: [{ id: `${name}SolarSystem`, name: `${name} System` }, ...(place ? [{ id: place.id, name: place.name }] : [])], flight: { landed: false, speed: 200, g: 1, quantum: 0.8 }, ...extra,
+    }, name.toLowerCase(), pos ? { x: pos[0], y: pos[1], z: pos[2], at, source: 'telemetry' } : null, 20)
+  } }
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false, passengerVoice: false })
+  m.useNavStore.setState({ interactive: false, destination: null, waypoints: [], lead: 'own', aside: null, flightOff: false })
+  m.usePassengers.setState({ points: 5000, results: [], letter: null, taken: [] })
+  return { fly, now: () => at, down: { flight: { landed: true, speed: 0, g: 1, quantum: 0.8 } } }
+}
+const flightNow = () => m.usePassengers.getState().trip, wayNow = () => { const s = m.useNavStore.getState(); return [...s.waypoints, s.destination].map((w) => w?.id) }
+test('a flight from Pyro to Stanton leads to the gate, and after the jump on to its port', async () => {
+  await goTo('pyro')
+  await m.loadOthers(['stanton', 'nyx'])
+  const p = pilot(), from = port('Orbituary')
+  const offer = m.gateOffersAt(from, { room: 17, rank: 3, system: 'pyro', now: p.now(), drive: jumper, goals: { route: [] } }).find((o) => o.to.system === 'stanton')
+  p.fly(3, 'Pyro', p.down, from.place)
+  m.accept(offer, p.now())
+  assert.deepEqual([wayNow(), flightNow().gate], [['jump-stanton'], { id: 'jump-stanton', name: 'Stanton Jump Point', system: 'pyro', to: 'stanton' }])
+  p.fly(offer.loadS + 2, 'Pyro', p.down, from.place)
+  m.setSign(true); p.fly(20, 'Pyro'); m.setSign(false)
+  const gate = m.getBody('jump-stanton')
+  p.fly(20, 'Pyro', {}, gate)
+  assert.equal(flightNow().stage, 'flying')
+  // The tunnel, where the g reading hangs on a high value.
+  const inside = (left) => ({ locations: [{ id: 'PyroSolarSystem', name: 'Pyro System' }, { id: 'RR_JP_PyroStanton', name: 'Stanton Gateway' }], flight: { landed: false, speed: 1.0376, g: 203.9, quantum: left } })
+  p.fly(6, 'Pyro', inside(0.7)); p.fly(60, 'Pyro', inside(0.6))
+  assert.deepEqual([flightNow().score, flightNow().turns], [100, 0])
+  await goTo('stanton')
+  assert.deepEqual(wayNow(), [undefined])
+  p.fly(5, 'Stanton')
+  assert.deepEqual([wayNow(), flightNow().gate, m.useNavStore.getState().lead], [[offer.to.id], null, 'flight'])
+  // The wrong way: another gate leads back.
+  await goTo('nyx')
+  p.fly(3, 'Nyx')
+  assert.deepEqual([wayNow(), flightNow().gate.to], [['jump-castra'], 'stanton'])
+  await goTo('stanton')
+  m.setSign(true)
+  p.fly(offer.unloadS + 6, 'Stanton', p.down, m.getBody(offer.to.id))
+  assert.equal(flightNow(), null)
+  assert.deepEqual([wayNow(), m.usePassengers.getState().results.at(-1).failure], [[undefined], undefined])
+})
+test('giving up before the gate takes the gate off the map too', async () => {
+  const p = pilot(), from = port('Lorville')
+  const offer = m.gateOffersAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper, goals: { route: [] } })[0]
+  p.fly(3, 'Stanton', p.down, from.place)
+  m.accept(offer, p.now())
+  assert.equal(wayNow().length, 1)
+  m.giveUp(p.now())
+  assert.deepEqual(wayNow(), [undefined])
+})
+test('a tour of Nyx from Stanton: through the gate, past its sights, and home again', async () => {
+  const p = pilot(), from = port('Lorville')
+  await m.loadOthers(['pyro', 'nyx'])
+  p.fly(3, 'Stanton', p.down, from.place)
+  const { hidden, kind, ...offer } = m.toursAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper }).find((t) => t.tour.id === 'nyx-free')
+  m.accept(offer, p.now())
+  assert.deepEqual(wayNow(), ['jump-magnus'])
+  m.setSign(true)
+  p.fly(offer.loadS + 2, 'Stanton', p.down, from.place); p.fly(20, 'Stanton')
+  // Home again too early ends nothing.
+  p.fly(10, 'Stanton', p.down, from.place)
+  assert.equal(flightNow().stage, 'flying')
+  await goTo('nyx')
+  p.fly(3, 'Nyx')
+  const ids = offer.tour.sights.map((s) => s.id)
+  assert.deepEqual(wayNow(), [...ids, 'jump-castra'])
+  for (const [i, s] of offer.tour.sights.entries()) {
+    if (s.id.startsWith('space__')) m.skipNext()
+    else p.fly(34, 'Nyx', { flight: { landed: false, speed: s.pass.speed, g: 1, quantum: 0.8, density: 0.2 } }, m.getBody(s.id))
+    assert.equal(flightNow().sights[i].done, s.id.startsWith('space__') ? 'skipped' : 'seen', s.id)
+    assert.deepEqual(wayNow(), [...ids.slice(i + 1), 'jump-castra'])
+  }
+  p.fly(2, 'Nyx')
+  assert.equal(flightNow().gate.to, 'stanton')
+  // The tour goes on after a restart: what its sights ask for now still says where they are.
+  assert(m.refreshed(offer).tour.sights.every((s) => s.system === 'nyx'))
+  await goTo('stanton')
+  p.fly(3, 'Stanton')
+  assert.deepEqual(wayNow(), [from.place.id])
+  p.fly(offer.unloadS + 4, 'Stanton', p.down, from.place)
+  assert.equal(flightNow(), null)
+  assert.deepEqual([m.usePassengers.getState().results.at(-1).tour, m.usePassengers.getState().results.at(-1).failure], ['Free worlds of Nyx', undefined])
+})
+test('skipping the only sights behind a gate leads straight home', async () => {
+  const p = pilot(), from = port('Lorville')
+  p.fly(3, 'Stanton', p.down, from.place)
+  const { hidden, kind, ...offer } = m.toursAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper }).find((t) => t.tour.id === 'pyro-i-stone')
+  m.accept(offer, p.now())
+  p.fly(offer.loadS + 2, 'Stanton', p.down, from.place); p.fly(5, 'Stanton')
+  m.skipNext()
+  assert.deepEqual(wayNow(), ['jump-pyro'])
+  m.skipNext()
+  assert.deepEqual([wayNow(), flightNow().gate], [[from.place.id], null])
+  m.giveUp(p.now())
 })

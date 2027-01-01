@@ -210,7 +210,18 @@ function orbitalMarkers(body) {
   }))
 }
 
+/**
+ * Places the sources have off, in km from the middle of their world.
+ * The Canyon River: its point was on a hill. This is /showlocation by DayMan84 between the canyon walls, 9 km further east.
+ * The app noted when it was taken, and a fraction of a second late there is 100 m or so along the river.
+ */
+const CORRECTED = { 'microtech__river-2-the-canyon-river': [-677.816, 735.36, 20.787] }
+
 function writeDump(id, name, bodies, pois, extra = {}) {
+  for (const p of pois) {
+    const localKm = CORRECTED[p.id], body = localKm && bodies.find((b) => b.id === p.containerId)
+    if (body) Object.assign(p, { localKm, position: localKm.map((v, i) => Math.round(body.position[i] + v * KM)) })
+  }
   const dump = {
     meta: {
       system: name,

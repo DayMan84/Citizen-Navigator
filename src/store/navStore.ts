@@ -31,6 +31,10 @@ export type Waypoint = {
   qtMarker?: boolean
 }
 
+/** Whose route leads: one the player picked, the passenger flight's, or the one set in the game. */
+export type Lead = 'own' | 'flight' | 'game'
+type Route = { destination: Waypoint | null; waypoints: Waypoint[]; chosen: QtRoutePlan | null }
+
 type NavState = {
   ready: boolean
   player: PlayerFix | null
@@ -55,6 +59,19 @@ type NavState = {
   autoAdvance: boolean
   /** Destination id the player has arrived at (cleared when destination changes). */
   arrivedId: string | null
+  lead: Lead
+  /** The player's own route, which comes back once the passenger flight no longer needs the way. */
+  aside: Route | null
+  /** Where the game's own navigation goes, while another route leads. */
+  gameGoal: Waypoint | null
+  /** All stops of the route last set in the game. Its quantum target moves along these by itself. */
+  gameStops: string[]
+  /** A destination was set in the game, and it has not said yet which. */
+  gameUnknown: boolean
+  /** The last jump to the game's destination is over, so the next one goes somewhere else. */
+  gameDone: boolean
+  /** The player took the passenger flight's route off the map. */
+  flightOff: boolean
   setAutoAdvance: (v: boolean) => void
   clearTrack: () => void
   setReady: (v: boolean) => void
@@ -73,7 +90,22 @@ type NavState = {
   setDataNote: (msg: string | null) => void
   setDestinationFromPlace: (place: MapPlace) => void
   /** Replace the active route: last place is destination, earlier ones are waypoints. */
-  setRouteFromPlaces: (places: MapPlace[]) => void
+  setRouteFromPlaces: (places: MapPlace[], lead?: Lead) => void
+  /**
+   * The route set in the game. One the player has just `picked` there leads, and a route of their own waits. Otherwise
+   * it leads only when nothing else does, and is marked beside the other route.
+   */
+  setGameRoute: (places: MapPlace[], picked?: boolean) => void
+  /** The old destination from the game is no longer where the player goes. */
+  setGameUnknown: () => void
+  /** The game has no route any more. The player's own one stays. */
+  endGameRoute: () => void
+  /** The passenger flight leads. A route of the player's own that is still under way waits. `from` is where the flight starts. */
+  leadFlight: (places: MapPlace[], from?: string) => void
+  /** The route that waits leads again. */
+  resumeAside: () => void
+  /** The flight is over: its stops go, and the player's own ones stay. `ids` are all the places of the flight. */
+  endFlight: (ids: string[]) => void
   appendPlaceAsWaypoint: (place: MapPlace) => void
   recomputeQtPlan: () => void
   /** Follow a route from the planner, or null for the app's own plan. */
@@ -133,6 +165,26 @@ function remaining(plan: QtRoutePlan, { player, destination, waypoints, autoAdva
     plan: { ...plan, computedAt: player.at, hops: [{ ...plan.hops[0], position: here }, ...hops], totalDistance: hops.reduce((sum, h) => sum + h.distanceFromPrev, 0) },
   }
 }
+
+/** Nothing of its own, for a route that replaces all others. */
+const NO_ROUTE = { destination: null, waypoints: [], qtPlan: null, chosen: null, arrivedId: null, lead: 'own' as Lead }
+
+/** Whether the player is right at the last stop of the route. The arrival radius is too wide to call off the way to a landing pad. */
+const CLOSE_M = 1500
+export function atEnd({ player, destination, waypoints }: Pick<NavState, 'player' | 'destination' | 'waypoints'>) {
+  if (!player || !destination || waypoints.length || player.label === 'LAST KNOWN' || player.label === 'QUANTUM' || player.label === 'APPROXIMATE') return false
+  const place = getBody(destination.id), world = place?.kind === 'planet' || place?.kind === 'moon'
+  const there = place ? currentGlobalPosition(place, player.at) : destination.position
+  return distanceMeters([player.x, player.y, player.z], there) <= (world ? arrivalRadiusM(place) : Math.min(CLOSE_M, arrivalRadiusM(place)))
+}
+/** With no route left in the app, the one in the game leads. */
+const followGame = (s: NavState): Partial<NavState> => (s.gameGoal
+  ? { ...NO_ROUTE, destination: s.gameGoal, lead: 'game', gameGoal: null, ...recompute({ ...s, ...NO_ROUTE, destination: s.gameGoal }) }
+  : NO_ROUTE)
+/** A place the route passes anyway, so going there in the game is no change of plan. */
+const onTheWay = ({ waypoints, destination, qtPlan }: NavState, goal: MapPlace) =>
+  goal.kind === 'orbital-marker' || [...waypoints, ...(destination ? [destination] : []), ...(qtPlan?.hops.slice(1) ?? [])].some((p) => p.id === goal.id)
+export const isOver = (s: Pick<NavState, 'player' | 'destination' | 'waypoints' | 'arrivedId'>) => (!s.destination && !s.waypoints.length) || (!s.waypoints.length && s.arrivedId === s.destination?.id) || atEnd(s)
 
 function recompute(state: NavState): Partial<NavState> {
   if (!state.destination) return { qtPlan: null, chosen: null }
@@ -222,12 +274,22 @@ export const useNavStore = create<NavState>((set, get) => ({
   track: [],
   autoAdvance: true,
   arrivedId: null,
+  lead: 'own',
+  aside: null,
+  gameGoal: null,
+  gameStops: [],
+  gameUnknown: false,
+  gameDone: false,
+  flightOff: false,
   setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
   clearTrack: () => set((s) => ({ track: s.track.slice(-1) })),
   setReady: (ready) => set({ ready }),
   setPlayer: (player) => set((s) => applyFix(s, player)),
   setDestination: (destination) =>
-    set((s) => ({ destination, arrivedId: null, ...recompute({ ...s, destination }) })),
+    set((s) => ({
+      destination, arrivedId: null, ...recompute({ ...s, destination }),
+      ...(destination ? { lead: 'own' as Lead } : !s.waypoints.length && s.lead === 'flight' ? { flightOff: true } : {}),
+    })),
   addWaypoint: (wp) =>
     set((s) => {
       const waypoints = [...s.waypoints.filter((w) => w.id !== wp.id), wp]
@@ -237,7 +299,8 @@ export const useNavStore = create<NavState>((set, get) => ({
     set((s) => {
       const waypoints = s.waypoints.filter((w) => w.id !== id)
       const destination = s.destination?.id === id ? null : s.destination
-      return { waypoints, destination, ...recompute({ ...s, waypoints, destination }) }
+      const off = s.lead === 'flight' && !waypoints.length && !destination
+      return { waypoints, destination, ...recompute({ ...s, waypoints, destination }), ...(off ? { flightOff: true } : {}) }
     }),
   moveWaypoint: (id, dir) =>
     set((s) => {
@@ -251,7 +314,7 @@ export const useNavStore = create<NavState>((set, get) => ({
       waypoints[next] = tmp
       return { waypoints, ...recompute({ ...s, waypoints }) }
     }),
-  clearRoute: () => set({ destination: null, waypoints: [], qtPlan: null, chosen: null, arrivedId: null }),
+  clearRoute: () => set((s) => ({ ...followGame(s), flightOff: s.flightOff || s.lead === 'flight' })),
   setSelectedBodyId: (selectedBodyId) => set({ selectedBodyId }),
   requestFocus: (id, opts) => {
     set((s) => {
@@ -349,11 +412,47 @@ export const useNavStore = create<NavState>((set, get) => ({
         destination,
         waypoints,
         arrivedId: null,
+        lead: 'own',
         selectedBodyId: place.id,
         ...recompute({ ...s, destination, waypoints }),
       }
     }),
-  setRouteFromPlaces: (places) =>
+  setGameRoute: (places, picked = false) => {
+    const s = get(), over = isOver(s)
+    // The next jump of a route that is known already says nothing new.
+    const known = !picked && places.length === 1 && s.gameStops.includes(places[0].id)
+    if (known && s.lead === 'game' && !over) return
+    const goal = known ? getBody(s.gameStops.at(-1)!) : places.at(-1)
+    if (!goal) return
+    set({ gameUnknown: false, gameDone: false })
+    if (!known) set({ gameStops: places.map((p) => p.id) })
+    if (s.lead !== 'game' && !over && !(picked && !onTheWay(s, goal))) return set({ gameGoal: toWaypoint(goal) })
+    const { destination, waypoints, chosen } = s
+    s.setRouteFromPlaces(known ? [goal] : places, 'game')
+    set({ gameGoal: null, ...(s.lead === 'own' && !over ? { aside: { destination, waypoints, chosen } } : {}) })
+  },
+  setGameUnknown: () => set((s) => ({ gameUnknown: true, gameDone: false, gameGoal: null, gameStops: [], ...(s.lead === 'game' ? NO_ROUTE : {}) })),
+  endGameRoute: () => set((s) => ({ gameUnknown: false, gameDone: false, gameGoal: null, gameStops: [], ...(s.lead === 'game' ? NO_ROUTE : {}) })),
+  leadFlight: (places, from) => {
+    const s = get(), goal = places.at(-1)
+    if (!goal) return
+    const keep = s.lead === 'own' && !isOver(s) && s.destination?.id !== goal.id && (s.waypoints.length || s.destination?.id !== from)
+    const gameGoal = s.lead === 'game' && !isOver(s) ? s.destination : s.gameGoal
+    const { destination, waypoints, chosen } = s
+    s.setRouteFromPlaces(places, 'flight')
+    set({ flightOff: false, gameGoal, aside: keep ? { destination, waypoints, chosen } : s.aside })
+  },
+  resumeAside: () => set((s) => (s.aside ? { ...NO_ROUTE, ...s.aside, aside: null, ...recompute({ ...s, ...s.aside }) } : s)),
+  endFlight: (ids) => set((s) => {
+    const off = { flightOff: false }
+    // A route set in the game goes on, and the player's own one still waits for it.
+    if (s.lead !== 'flight') return s.lead === 'game' ? off : { ...off, aside: null }
+    const own = [...s.waypoints, ...(s.destination ? [s.destination] : [])].filter((w) => !ids.includes(w.id))
+    const back: Route | null = own.length ? { destination: own.at(-1)!, waypoints: own.slice(0, -1), chosen: null } : s.aside
+    if (!back) return { ...off, ...followGame(s) }
+    return { ...off, ...NO_ROUTE, ...back, aside: null, ...recompute({ ...s, ...back }) }
+  }),
+  setRouteFromPlaces: (places, lead = 'own') =>
     set((s) => {
       if (!places.length) {
         return {
@@ -362,6 +461,7 @@ export const useNavStore = create<NavState>((set, get) => ({
           qtPlan: null,
           chosen: null,
           arrivedId: null,
+          lead: 'own',
           selectedBodyId: null,
         }
       }
@@ -376,6 +476,7 @@ export const useNavStore = create<NavState>((set, get) => ({
         destination,
         waypoints,
         arrivedId: null,
+        lead,
         selectedBodyId: destination.id,
         ...recompute({ ...s, destination, waypoints }),
       }
@@ -387,6 +488,7 @@ export const useNavStore = create<NavState>((set, get) => ({
       if (!s.destination) {
         return {
           destination: wp,
+          lead: 'own',
           selectedBodyId: place.id,
           ...recompute({ ...s, destination: wp }),
         }

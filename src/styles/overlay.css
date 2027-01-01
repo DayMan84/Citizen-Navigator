@@ -1073,6 +1073,12 @@ body,
   cursor: pointer;
 }
 
+.leg-actions .leg-lead {
+  width: auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
 .leg-actions button:hover {
   color: var(--text);
   border-color: var(--accent);

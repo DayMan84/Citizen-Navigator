@@ -304,7 +304,7 @@ export class Closing {
     if (!id || metres == null) { this.seen = []; return 0 }
     const last = this.seen.at(-1)
     if (last && (last.id !== id || at - last.at > 1500 || at < last.at)) this.seen = []
-    if (last?.at !== at) this.seen.push({ at, id, metres })
+    if (!this.seen.length || last?.at !== at) this.seen.push({ at, id, metres })
     while (this.seen.length > 2 && at - this.seen[1].at >= 1000) this.seen.shift()
     const first = this.seen[0]
     return at - first.at >= 800 ? ((first.metres - metres) * 1000) / (at - first.at) : 0

@@ -124,12 +124,13 @@ export function stepScale(scale: number, radiusKm: number, zoomIn: boolean) {
 }
 
 /** Clamp a distant waypoint to the rim without changing its bearing. */
-export function discGoal(point: ReturnType<typeof toCard> | null) {
+export function discGoal(point: ReturnType<typeof toCard> | null, /** Not on this world, so only the way to it counts. */ beyond = false) {
   if (!point) return null
   const dx = point.x - DISC.x, dy = point.y - DISC.y
   const distance = Math.hypot(dx, dy)
   const rim = DISC.r - 14
-  if (point.front && distance <= rim) return { ...point, edge: false }
+  if (beyond && point.front && distance < 30) return null
+  if (!beyond && point.front && distance <= rim) return { ...point, edge: false }
   if (distance < 1e-6) return null
   return { x: DISC.x + dx * rim / distance, y: DISC.y + dy * rim / distance, edge: true }
 }

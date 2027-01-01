@@ -4,7 +4,7 @@ import { RING } from '../../electron/services/cardPlacement'
 import { BandButton, BandSign, useBandCabin } from '@/components/CardPassengers'
 import { fit, useInfoCells } from '@/components/InfoStrip'
 import { lerp } from '@/nav/cardFold'
-import { bandArc, bandPath, onBand, shares, textAt, type RingPose } from '@/nav/ringFold'
+import { aroundFoot, bandArc, bandPath, onBand, shares, textAt, type RingPose } from '@/nav/ringFold'
 import { STANDARD, type Theme } from '@/nav/themes'
 import type { Row } from '@/nav/mode'
 import { ZoneIcons, type Zone } from '@/components/ZoneMarks'
@@ -26,15 +26,21 @@ export function Band({ pose, rows, about, fill, width, preview, zone, mood, them
     return { key: `row-${i}`, title: r.title, value: (goal && about ? '≈ ' : '') + r.value, unit: r.unit ?? '', colour: r.colour ?? (goal ? '#2ff3f0' : theme.value), main: true, weight: WEIGHT.main }
   })
   // The large readouts take the top of the ring. Cut at the top, the same ring runs the other way round from there.
-  const left = Math.ceil(info.length / 2)
   // Across from them, the passengers get the foot of the ring.
   const cabin = useBandCabin(), aboard = usePassengers((s) => Boolean(s.trip))
   const sign = passengers && aboard ? [{ key: 'sign', title: '', value: '', unit: '', colour: '', main: false, weight: WEIGHT.sign }] : []
   const flight = passengers ? [{ key: 'cabin', ...cabin, main: false, weight: WEIGHT.cabin }] : []
-  const cells = pose.up
-    ? [...[...info.slice(0, left), ...main.slice(0, 2)].reverse(), ...sign, ...flight, ...[...main.slice(2), ...info.slice(left)].reverse()]
-    : [...flight, ...info.slice(0, left), ...main, ...info.slice(left), ...sign]
-  const spans = shares(cells.map((c) => c.weight))
+  // The sign is in the middle of the foot, so the readouts on its two sides should take about the same room.
+  const weigh = (list: { weight: number }[]) => list.reduce((sum, c) => sum + c.weight, 0)
+  const halves = (left: number) => pose.up
+    ? [[...info.slice(0, left), ...main.slice(0, 2)].reverse(), [...flight, ...[...main.slice(2), ...info.slice(left)].reverse()]]
+    : [[...flight, ...info.slice(0, left), ...main.slice(0, 2)], [...main.slice(2), ...info.slice(left)]]
+  const uneven = (left: number) => { const [a, b] = halves(left); return Math.abs(weigh(a) - weigh(b)) }
+  const even = Math.ceil(info.length / 2)
+  const [before, after] = halves(sign.length ? [...info.keys(), info.length].reduce((a, b) => (uneven(b) < uneven(a) ? b : a), even) : even)
+  const cells = pose.up ? [...before, ...sign, ...after] : [...before, ...after, ...sign]
+  const weights = (list: { weight: number }[]) => list.map((c) => c.weight)
+  const spans = sign.length ? aroundFoot(pose, weights(before), WEIGHT.sign, weights(after)) : shares(weights(cells))
   const edge = pose.thickness / 2
   // Opened out there is no minimap, so the zone icons sit at the right hand end of the line, on the side facing the screen.
   const ends = [onBand(pose, 0, 0), onBand(pose, 1, 0)]

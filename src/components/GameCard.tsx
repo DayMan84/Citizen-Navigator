@@ -1,5 +1,5 @@
 import { CabinMark, useAboard } from '@/components/Passengers'
-import { moodOf } from '@/nav/passengers'
+import { goalOf as flightGoal, moodOf } from '@/nav/passengers'
 import { QuantumWarp } from './QuantumWarp'
 import { ZoneIcons, useZone } from './ZoneMarks'
 import { WormholeTunnel } from './WormholeTunnel'
@@ -22,12 +22,13 @@ import { BrakeCue } from '@/components/BrakeCue'
 import { useWindowStore } from '@/store/windowStore'
 import { ringPose } from '@/nav/ringFold'
 import { ShipMark, useMarkerIcon } from '@/components/ShipMark'
-import { getBody, type MapPlace } from '@/data/stanton'
+import { distanceMeters, getBody, type MapPlace } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useMiniZoom } from '@/hooks/useMiniZoom'
 import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
+import { useBeside } from '@/hooks/useBeside'
 import { PassengerColumn } from '@/components/CardPassengers'
 import { usePassengers } from '@/store/passengerStore'
 import { cardMove, withPassengers, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
@@ -46,11 +47,11 @@ import { CardDanger, LOW, useCancellable, useDangerAlert } from '@/components/Da
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { useSurvey } from '@/store/surveyStore'
-import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset } from '@/nav/frames'
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
 import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
 import { dropOutIn } from '@/nav/dropOut'
-import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg } from '@/nav/spaceNav'
+import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg, straightTo, wayHeading } from '@/nav/spaceNav'
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
@@ -92,12 +93,14 @@ function useCard() {
   const track = useNavStore((s) => s.track)
   const destination = useNavStore((s) => s.destination)
   const waypoints = useNavStore((s) => s.waypoints)
+  const gameUnknown = useNavStore((s) => s.gameUnknown)
   const qtPlan = useNavStore((s) => s.qtPlan)
   const current = useTelemetry((s) => s.frame)
   const live = useHub((s) => s.held) ?? current
   const confidence = useTelemetry((s) => s.confidence)
   const measuredAt = useTelemetry(s => s.measuredAt)
   const way = useTelemetry((s) => s.way)
+  const drift = useTelemetry((s) => s.drift)
   const fixes = useTrail((s) => s.fixes)
   const fix = useNavStore(s => s.player)
   const autoMode = useOverlayStore((s) => s.autoMode)
@@ -107,13 +110,17 @@ function useCard() {
   const steady = useRef(new Settled<Mode | null>(800))
   const sky = useRef(new SkyGate())
   const now = useTick(200)
+  const beside = useBeside()
+  // The passenger flight keeps count of the way to its next sight for longer than the map keeps a position.
+  const sightId = usePassengers((s) => (s.trip?.way ? flightGoal(s.trip).id : undefined))
+  const sightM = usePassengers((s) => s.trip?.way?.m)
 
   return useMemo(() => {
     const status = computeNavStatus(track, remainingTargets(waypoints, destination, qtPlan), now)
-    const active = status?.active
+    // Without a position there are no legs yet, and the next stop is still the first one.
+    const next = waypoints[0] ?? destination
     const wormhole = trip?.wormhole
     const quantum = live?.qt?.state === 4 || Boolean(wormhole)
-    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (destination ? getBody(destination.id) : undefined)
     const last = track[track.length - 1]
     const motion = last ? estimateMotion(track) : null
     const here = last ? extrapolate(last, motion, now) : null
@@ -121,6 +128,15 @@ function useCard() {
     const fixWorld = here ? containerForPoint(here) : null
     // In a jump, the place being left no longer matters.
     const world = quantum ? null : (live && currentWorld(live)) ?? fixWorld
+    // Away from the ground, a waypoint is steered for by eye instead of over a map.
+    const stop = goalOf(status?.legs ?? [])
+    const grounded = Boolean(world && stop?.place?.localKm && stop.place.containerId === world.id && world.id === fixWorld?.id && isSurfaceOffset(stop.place.localKm, world))
+    const low = here && !quantum ? sky.current.update(live, world, here, grounded) : true
+    // Over the map the way to a place on the same world is the way over its ground. The stops of a jump hang in the sky, and the arrow turned to those as soon as the last stop was reached.
+    // To another world it is the destination that counts, as the way round this one is the game's to work out.
+    const away = Boolean(world && stop?.place && stop.place.id !== world.id && stop.place.containerId !== world.id && status?.active?.place?.kind === 'orbital-marker')
+    const active = here && stop && low && (grounded || away) && !quantum && !qtPlan?.chosen ? straightTo(stop, here, now) : status?.active
+    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (next ? getBody(next.id) : undefined)
     const station = quantum ? null : live?.locations.length ? currentStation(live) : here ? stationNear(here, now) : null
 
     // With no world underfoot, show the one being flown to.
@@ -129,12 +145,27 @@ function useCard() {
     const body: MapPlace | undefined = world ?? hostWorld
     const local = here && world && world.id === fixWorld?.id ? globalToLocalKm(here, world, now) : null
     const player = local ? toGlobe(local) : null
-    const target = body && place && hostWorld?.id === body.id && place.id !== body.id
+    // Just after a jump the place may be on any side of the ship, so no arrow leads to it. The last stretch to a landing is flown by eye.
+    const gapM = here && active?.place && low && !quantum && live && drift ? distanceMeters(here, currentGlobalPosition(active.place, now)) : null
+    const within = gapM != null && drift! > 1000 && gapM <= drift! ? gapM + drift! : null
+    const target = within == null && body && place && hostWorld?.id === body.id && place.id !== body.id
       ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), body, now))
       : null
 
+    // A place on another world has no spot on this one, but the way to it still has a direction over the ground.
+    const beyond = !target && world && player && place && !quantum && low && hostWorld?.id !== world.id && place.kind !== 'star'
+      ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), world, now)) : null
+
+    // The other ways the player is going, on the same world.
+    const others = body && player ? beside.flatMap(({ place: p, name, colour }) => {
+      if (p.containerId !== body.id || p.id === place?.id) return []
+      const there = currentGlobalPosition(p, now)
+      return [{ id: p.id, name, colour, point: toGlobe(globalToLocalKm(there, body, now)), metres: distanceMeters(here!, there) }]
+    }) : []
+
     const flight = live?.flight
-    const heading = flight?.heading ?? (last?.localKm && local && motion ? headingOf(local, motion.velocity) : null)
+    // Above the air the game sends a heading of zero.
+    const heading = flight && flight.altitude == null ? (here && fixWorld ? wayHeading(here, fixWorld, way, now) : null) : flight?.heading ?? (last?.localKm && local && motion ? headingOf(local, motion.velocity) : null)
     const speed = quantum ? trip?.speed ?? null : flight?.speed ?? motion?.speedMps ?? null
     const fresh = fix?.label !== 'LAST KNOWN' && (live
       ? confidence === 'FIXED' || confidence === 'TRACKING' || confidence === 'QUANTUM'
@@ -144,17 +175,15 @@ function useCard() {
     const mode = steady.current.update(live ? (wormhole ? 'wormhole' : modeOf(live, Boolean(station))) : null, now)
     const inSystem = live && currentSystem(live)
     const elsewhere = Boolean(inSystem && inSystem !== systemId)
-    // Away from the ground, a waypoint is steered for by eye instead of over a map.
-    const low = here && !quantum ? sky.current.update(live, world, here) : true
     const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now, qtPlan?.chosen) : null
     // Reaching the station you were going to shows the station itself.
     const arrived = Boolean(station && steer?.leg.place && stationAt(steer.leg.place)?.name === station.name)
     let space = null
     if (here && steer && !arrived) {
       const course = !flight ? fixCourse(fixes, steer.leg.place, now)
-        : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now)
-        : way ? lineCourse(way.dir, way.at, way.by) : null
-      space = spaceNav(here, steer, course, now)
+        : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now, true)
+        : way ? { ...lineCourse(way.dir, way.at, way.by)!, held: way.until != null && now - way.until < 2000 } : null
+      space = spaceNav(here, steer, course, now, live ? drift : 0)
     }
     const leg = space ? steer!.leg : active
     // On a jump that passes a destination in open space, count down to the moment to leave it.
@@ -174,16 +203,21 @@ function useCard() {
     else if (status?.altitudeKm != null) height = row('ALTITUDE', metres(status.altitudeKm * 1000))
     else height = world ? row('HEIGHT AGL', ['—']) : row('ETA', [formatEta(status?.etaSeconds ?? null)])
     // Settled in at a station or city, the way to the next place can wait until leaving.
-    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled ? null : shownDistanceM(leg, world?.id, live?.flight?.radar)
+    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null || within != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar) ?? (!here && next && next.id === sightId ? sightM ?? null : null)
 
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
+      body, player, target: target ?? beyond, beyond: Boolean(beyond), others, heading,
+      /** Flying high over the map, where only readings tell the direction. */
+      blind: Boolean(flight && flight.altitude == null && !flight.landed && player && target && heading == null),
+      speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
+      /** Metres it is away at most, when it can't be said in which direction. */
+      within,
       unplaced: world && !player ? world.name : null,
-      name: quantum ? trip?.name ?? undefined : leg?.name ?? destination?.name,
+      name: quantum ? trip?.name ?? undefined : leg?.name ?? next?.name ?? (gameUnknown ? 'Set in the game' : undefined),
       trip,
       /** What to slow down for. Not on a jump, nor for a world as a whole from far off. */
       ahead: quantum || !leg ? null : { id: leg.id, metres: distance },
@@ -196,7 +230,7 @@ function useCard() {
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, fixes])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside, sightId, sightM, gameUnknown])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */
@@ -407,6 +441,40 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
         <text key={r.rocks} className="card-signature" x={x} y={y[2] + i * (corner ? -13 : 13)} fontSize={11} fontWeight={600} fill="#c9d2da">×{r.rocks} {r.reading}</text>
       ))}
     </>
+  )
+}
+
+type OtherPlace = CardData['others'][number] & { at: NonNullable<ReturnType<typeof discGoal>> }
+type NameBox = { /** Middle of the text. */ x: number; y: number; /** Half its width and height. */ half: number; high: number }
+/** Gives the other places a name beside their mark, clear of the names that are there already. */
+function placeNames(places: OtherPlace[], taken: NameBox[]) {
+  const boxes = [...taken]
+  return places.map((o) => {
+    const [value, unit] = far(o.metres)
+    const text = `${o.name.length > 16 ? o.name.slice(0, 15) + '…' : o.name} ${value} ${unit}`
+    const half = text.length * 3.7
+    const at = (y: number): NameBox => {
+      // The disc is narrower away from its middle.
+      const room = Math.max(0, Math.sqrt(Math.max(0, DISC.r ** 2 - (Math.abs(y - DISC.y) + 8) ** 2)) - 6 - half)
+      return { x: THREE.MathUtils.clamp(o.at.x, DISC.x - room, DISC.x + room), y, half, high: 8 }
+    }
+    const free = (b: NameBox) => boxes.every((t) => Math.abs(t.x - b.x) >= t.half + b.half || Math.abs(t.y - b.y) >= t.high + b.high)
+    const inward = o.at.y < DISC.y ? 1 : -1
+    const box = [20, 38, 56, 74, 92].map((d) => at(o.at.y + inward * d)).find(free) ?? at(o.at.y + inward * 20)
+    boxes.push(box)
+    return { ...o, text, label: box }
+  })
+}
+
+/** Somewhere else the player is going, smaller than the place the route leads to. */
+function OtherMark({ colour, at, text, label }: ReturnType<typeof placeNames>[number]) {
+  return (
+    <g className="card-other">
+      {at.edge
+        ? <path d="M0 -9L7 6L0 3L-7 6Z" fill={colour} stroke="#06222b" strokeWidth={2} transform={`translate(${at.x} ${at.y}) rotate(${Math.atan2(at.y - DISC.y, at.x - DISC.x) * 180 / Math.PI + 90})`} />
+        : <rect x={at.x - 6} y={at.y - 6} width={12} height={12} transform={`rotate(45 ${at.x} ${at.y})`} fill="#06222b" fillOpacity={0.75} stroke={colour} strokeWidth={2.5} />}
+      <text x={label.x} y={label.y + 4.5} textAnchor="middle" fontSize={13} fontWeight={600} fill={colour} stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">{text}</text>
+    </g>
   )
 }
 
@@ -647,10 +715,11 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const zoomByHeight = useOverlayStore(s => s.zoomByHeight)
   const radiusKm = card.body?.radiusKm ?? 1000
   const normal = useMemo(() => {
-    const frame = frameFor(visual.player, card.target, radiusKm)
-    if (visual.player && !card.target) frame.scale = trailScale(visual.player, recent, radiusKm)
+    const spot = card.beyond ? null : card.target
+    const frame = frameFor(visual.player, spot, radiusKm)
+    if (visual.player && !spot) frame.scale = trailScale(visual.player, recent, radiusKm)
     return frame
-  }, [visual.player, card.target, radiusKm, recent])
+  }, [visual.player, card.target, card.beyond, radiusKm, recent])
   const canZoom = Boolean(!preview && !placing && !station && !space && !card.trip?.travelling &&
     fold === 0 && visual.player && bodyId && card.body?.radiusKm)
   const { scale, mode: zoomMode } = useMiniZoom(bodyId, radiusKm, normal.scale,
@@ -698,10 +767,13 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const dots = useMemo(() => spots.map((p) => toCard(view, p)).filter((p) => p.front), [spots, view])
 
   const label = card.name && card.name.length > 20 ? card.name.slice(0, 19) + '…' : card.name
-  const labelWidth = (label?.length ?? 0) * 8.6 + 20
-  const pinned = discGoal(goal)
+  const pinned = discGoal(goal, card.beyond)
+  const labelText = label && !pinned ? `◇ ${label}` : label
+  const labelWidth = (labelText?.length ?? 0) * 8.6 + 20
   const labelX = THREE.MathUtils.clamp(pinned ? pinned.x + 10 : DISC.x, DISC.x - 150 + labelWidth / 2, DISC.x + 156 - labelWidth / 2)
   const labelY = pinned ? (pinned.y > DISC.y - 105 ? pinned.y - 44 : pinned.y + 18) : DISC.y + 118
+  const others = placeNames(card.others.flatMap((o) => { const at = discGoal(toCard(view, o.point)); return at ? { ...o, at } : [] }),
+    pinned ? [{ x: labelX, y: labelY + 14, half: labelWidth / 2, high: 16 }, { x: pinned.x, y: pinned.y, half: 10, high: 10 }] : [])
   const dot = card.position.color
   const travelling = card.trip?.travelling
   const message = travelling || space ? null : card.signal === 'none'
@@ -812,6 +884,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
               <path d={path} fill="none" stroke="#2ff3f0" strokeWidth={5} strokeLinecap="round" strokeDasharray="0.1 10.5" />
             </>
           )}
+          {others.map((o) => <OtherMark key={o.id} {...o} />)}
           {pinned?.edge ? (
             <path d="M0 -11L9 8L0 4L-9 8Z" fill="#2ff3f0" stroke="#06222b" strokeWidth={2}
               transform={`translate(${pinned.x} ${pinned.y}) rotate(${Math.atan2(pinned.y - DISC.y, pinned.x - DISC.x) * 180 / Math.PI + 90})`} />
@@ -852,11 +925,17 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         {label && !station && !space && !approach && !heading && (
           <g key={label} className="card-swap">
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />
-            <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill="#fff" textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{label}</text>
+            <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill={pinned ? '#fff' : '#2ff3f0'} textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{labelText}</text>
           </g>
         )}
+        {card.blind && !travelling && !station && !space && !approach && (
+          <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Send /showlocation twice for direction</text>
+        )}
+        {card.within != null && !travelling && !station && !space && !approach && (
+          <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Within {Math.ceil(card.within / 1000)} km, send /showlocation</text>
+        )}
         {card.unplaced && !travelling && !station && !space && (
-          <g textAnchor="middle">
+          <g textAnchor="middle" transform={pinned ? 'translate(0 72)' : undefined /* Clear of the next stop, which is in the middle then. */}>
             <rect x={DISC.x - 122} y={DISC.y - 27} width={244} height={56} rx={6} fill="#0a0f15" fillOpacity={0.82} />
             <text x={DISC.x} y={DISC.y - 4} fontSize={18} fontWeight={600} letterSpacing={1} fill="#fff">{card.unplaced.toUpperCase()}</text>
             <text x={DISC.x} y={DISC.y + 18} fontSize={14} fill="#c3ced8">Use /showlocation to place you</text>

@@ -4,19 +4,20 @@ import { BELT_BOX, BeltSign } from '@/components/BeltSign'
 import { GameWindow } from '@/components/GameWindow'
 import { FloatingPanel } from '@/components/FloatingPanel'
 import { Tip } from '@/components/Tip'
-import { formatDistance } from '@/data/stanton'
+import { formatDistance, loadOthers } from '@/data/stanton'
+import { SYSTEM_IDS, systemName } from '@/data/systems'
 import { useTelemetry } from '@/hooks/useTelemetry'
-import { useShown } from '@/map/known'
-import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, stayS, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
-import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
-import { TOURS, findable, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
+import { useShown, useShownIn } from '@/map/known'
+import { AIR_LEFT_S, GATE_RANK, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_BEST_S, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, STAY_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, stayS, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
+import { PORT_NAMES, canJump, gateOffersAt, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
+import { findable, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
 import { resolve } from '@/nav/telemetry'
 import { say } from '@/store/dangerStore'
 import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { closeWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, routeTour, setSign, skipNext, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, routeFlight, setSign, skipNext, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
 import { driveOf, loadFigures } from '@/store/routeStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useWindowStore } from '@/store/windowStore'
@@ -48,6 +49,7 @@ export function schedule(t: Trip): { label: string; /** Where there is little ro
     if (!t.departed && (t.stage === 'boarding' || t.stage === 'ready')) return { label: 'FLIGHT TIME', short: 'TIME', value: `${Math.round(etaS / 60)}+ min` }
     // Nobody is in a hurry, so the way to the next sight takes the place of the clock.
     if (t.stage !== 'flying' || nextSight(t) < 0) return null
+    if (t.gate) return { label: 'NEXT: GATE TO', short: 'GATE', value: systemName(t.gate.to) }
     const { way } = t, unsure = !findable(way ?? null)
     return { label: `NEXT${way?.turn == null ? '' : ` ${way.turn < 0 ? '◀' : '▶'} ${Math.abs(Math.round(way.turn))}°`}`, short: 'NEXT', value: way ? `${unsure ? '~' : ''}${formatDistance(way.m)}` : 'NO FIX', ...(unsure && { colour: '#ffd24a' }) }
   }
@@ -88,6 +90,19 @@ function useCabins() {
   return cabins
 }
 
+/** True once the maps of the other systems are there, which flights through the jump gates need. */
+function useOthers(system: string) {
+  const on = useOverlayStore((s) => s.passengers)
+  const [ready, setReady] = useState('')
+  useEffect(() => {
+    if (!on) return
+    let gone = false
+    loadOthers(SYSTEM_IDS.filter((s) => s !== system)).then(() => { if (!gone) setReady(system) }, () => { /* Flights in this system go on without them. */ })
+    return () => { gone = true }
+  }, [on, system])
+  return ready === system
+}
+
 /** The flights on offer where the player is. Places the fog hides stay out of the list. */
 function useBoard() {
   const cabins = useCabins()
@@ -101,7 +116,8 @@ function useBoard() {
   const target = useTelemetry((s) => resolve(s.frame?.qt?.target)?.id)
   const title = useTelemetry((s) => s.wallet?.contract?.title)
   const objective = useTelemetry((s) => s.wallet?.contract?.objective)
-  const shown = useShown()
+  const shown = useShown(), shownIn = useShownIn()
+  const others = useOthers(system)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setTimeout(() => setNow(Date.now()), nextBoardMs(Date.now()) + 50)
@@ -109,13 +125,15 @@ function useBoard() {
   }, [now])
   const room = cabins && ship ? roomOf(cabins, ship) : null
   const offers = useMemo<Listed[]>(() => {
+    void others
     if (!here || !ship || room == null) return []
     const route = [destination, ...waypoints.map((w) => w.id), target].filter((id): id is string => !!id)
     const goals = { route, contract: title || objective ? { title: title ?? '', objective: objective ?? '' } : undefined }
-    return offersAt(here, { room, rank, system, now, drive: driveOf(ship.key, ship.name), goals, taken, shown })
-  }, [here, ship, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown])
+    const o = { room, rank, system, now, drive: driveOf(ship.key, ship.name), goals, taken }
+    return [...offersAt(here, { ...o, shown }), ...gateOffersAt(here, { ...o, shownIn })]
+  }, [here, ship, room, rank, system, now, destination, waypoints, target, title, objective, taken, shown, shownIn, others])
   const touring = Boolean(cabins && ship && isTourer(cabins, ship))
-  const tours = useMemo<ListedTour[]>(() => (touring && here && ship && room ? toursAt(here, { room, rank, system, now, drive: driveOf(ship.key, ship.name), taken, shown }) : []), [touring, here, ship, room, rank, system, now, taken, shown])
+  const tours = useMemo<ListedTour[]>(() => (touring && here && ship && room ? toursAt(here, { room, rank, system, now, drive: driveOf(ship.key, ship.name), taken, shown, shownIn }) : []), [touring, here, ship, room, rank, system, now, taken, shown, shownIn, others])
   return { here, ship, room, rank, offers, touring, tours }
 }
 
@@ -363,18 +381,20 @@ function Flight({ trip }: { trip: Trip }) {
   const [asking, setAsking] = useState(false)
   const points = usePassengers((s) => s.points)
   const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip), other = usePassengers((s) => s.other)
+  const leads = useNavStore((s) => s.lead === 'flight')
   const under = Boolean(trip.departed) || trip.stage === 'flying'
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
     : other ? `Your passengers wait in your ${trip.shipName}. Take its pilot seat to go on.`
     : trip.stage === 'boarding' ? (!trip.parked || trip.astray ? `Land ${trip.board ? 'where you changed ships' : `at ${offer.from.name}`} again, so everyone can come aboard.` : 'Keep the ship on the ground until everyone is aboard. You can leave your seat.')
       : trip.stage === 'ready' ? 'Everyone is aboard. Switch the seatbelt sign on, then take off.'
         : trip.stage === 'unloading' ? 'Keep the ship on the ground until everyone has left. You can leave your seat.'
+          : trip.gate ? `Fly through the ${trip.gate.name} to ${systemName(trip.gate.to)}. ${offer.tour ? 'The tour' : 'The flight'} goes on there${nextSight(trip) < 0 ? `, to ${offer.to.name}` : ''}.`
           : nextSight(trip) >= 0 ? null
             : `Fly ${offer.tour ? 'back ' : ''}to ${offer.to.name}. Switch the seatbelt sign on before landing.`
   return (
     <section className="pax-flight">
       {other && <Transfer trip={trip} />}
-      <h3>{offer.tour ? `${offer.tour.name}, from ${offer.from.name}` : `${offer.from.name} to ${offer.to.name}`}</h3>
+      <h3>{offer.tour ? `${offer.tour.name}, from ${offer.from.name}` : `${offer.from.name} to ${offer.to.name}`}{offer.to.system !== offer.from.system && ` in ${systemName(offer.to.system)}`}</h3>
       <p>{people(offer.passengers)}{offer.party && ', a party group,'} in your {trip.shipName}</p>
       <dl>
         <div><dt>{trip.stage === 'boarding' || trip.stage === 'unloading' ? 'Now' : 'Mood'}</dt><dd style={{ color: now.colour }}>{now.text}</dd></div>
@@ -394,6 +414,7 @@ function Flight({ trip }: { trip: Trip }) {
       {next && <p>{next}</p>}
       <footer>
         <SignSwitch on={sign} />
+        {!leads && <button type="button" className="ovl-chip" onClick={routeFlight}>Route on the map</button>}
         {!trip.failure && (asking
           ? <><span>{counts(trip) ? `End this flight? It counts as a failed flight. ${costText(points, afterFailure(points, trip, 'cancelled'))}` : 'End this flight? Before take-off this costs nothing.'}</span><button type="button" className="ovl-chip" onClick={() => giveUp()}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
           : <button type="button" className="ovl-chip" onClick={() => setAsking(true)}>Give up flight</button>)}
@@ -402,7 +423,7 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds, or until your attendant has told all about it. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight, then stay within ${STAY_M / 1000} km of it for ${LOOK_S} seconds, or until your attendant has told all about it. It is never over while you are still on your way there. A sight only counts when it is next on the list, and once you have come down towards its height. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. Your best ${PASS_BEST_S} seconds of each count, so a mountain in the way is no problem, and they can still get better while you stay around. Together they change your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
 
 /** How to get to the next sight, and whether to trust it. */
 function Lead({ trip: { way } }: { trip: Trip }) {
@@ -410,7 +431,7 @@ function Lead({ trip: { way } }: { trip: Trip }) {
   const turn = way.turn == null ? null : Math.round(way.turn)
   return (
     <small className="pax-ask">
-      <span>{[`${formatDistance(way.m)} away`, turn != null && (Math.abs(turn) < 3 ? 'straight ahead' : `${Math.abs(turn)}° to the ${turn < 0 ? 'left' : 'right'}`)].filter(Boolean).join(', ')}</span>
+      <span>{[`${way.driftM > 1000 ? 'About ' : ''}${formatDistance(way.m)} away`, turn != null && (Math.abs(turn) < 3 ? 'straight ahead' : `${Math.abs(turn)}° to the ${turn < 0 ? 'left' : 'right'}`)].filter(Boolean).join(', ')}</span>
       {!findable(way) && <span className="fair">Off by up to {formatDistance(way.driftM)}. Send /showlocation.</span>}
     </small>
   )
@@ -430,8 +451,7 @@ function Ask({ pass, seen }: { pass: NonNullable<Sight['pass']>; seen: Seen }) {
 
 /** The sights of the tour under way, with what is left to see. */
 function Sights({ trip }: { trip: Trip }) {
-  const { sights } = trip.offer.tour!, next = nextSight(trip)
-  const routed = useNavStore((s) => next < 0 || s.destination?.id === sights[next].id || s.waypoints.some((w) => w.id === sights[next].id))
+  const { offer } = trip, { sights } = offer.tour!, next = nextSight(trip)
   return (
     <>
       <ol className="pax-sights">
@@ -439,15 +459,14 @@ function Sights({ trip }: { trip: Trip }) {
           const seen = trip.sights![i], { done, s: spent } = seen
           return (
             <li key={s.id} className={done ?? (i === next ? 'next' : '')}>
-              <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}{i === next && trip.stage === 'flying' && !done && <Lead trip={trip} />}</div>
-              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.max(1, Math.ceil(stayS(seen) - spent))} s to stay` : ''}</span>
+              <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}{s.system && s.system !== offer.from.system && !done && <small className="pax-ask"><span>In {systemName(s.system)}</span></small>}{i === next && trip.stage === 'flying' && !done && !trip.gate && <Lead trip={trip} />}</div>
+              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : seen.coming ? 'Fly on to it' : spent > 0 ? `${Math.max(1, Math.ceil(stayS(seen) - spent))} s to stay` : seen.highS && i === next ? 'Too high' : ''}</span>
             </li>
           )
         })}
       </ol>
       {next >= 0 && !trip.failure && (
         <div className="pax-sight-tools">
-          {!routed && <button type="button" className="ovl-chip" onClick={routeTour}>Route on the map</button>}
           {trip.stage === 'flying' && <button type="button" className="ovl-chip" onClick={skipNext}>Skip {sights[next].name} (−{skipCost(sights.length)})</button>}
           <Tip about="the sights" tip={TOUR_TIP} />
         </div>
@@ -457,21 +476,21 @@ function Sights({ trip }: { trip: Trip }) {
 }
 
 function Tours({ here, ship, room, rank, tours }: ReturnType<typeof useBoard>) {
-  const system = useSystemStore((s) => s.systemId)
   const live = useTelemetry((s) => Boolean(s.frame))
   const note = !live && !here ? 'Connect game telemetry to see the tours where you are.'
-    : !here ? 'Land at a station, city, rest stop or outpost to start a tour.'
-      : !TOURS.some((t) => t.system === system) ? 'There are no tours in this system yet.'
+    : !here ? 'Land at a station, city, rest stop or safe outpost to start a tour.'
       : !tours.length ? 'No tours here right now. They return on the next half hour.' : null
   return (
     <section className="pax-board">
       <h3><Tip about="tours" tip={<>{TOUR_TIP} For your {ship?.name}, with up to {seatsFor(room ?? 0, rank)} seats as {RANKS[rank].name}.</>}>{here ? `Round trips from ${here.place.name.replace(/^R&R /, '')}` : 'Scenic tours'}</Tip></h3>
       {note ? <p>{note}</p> : (
+        <>
         <ul>
           {tours.map(({ hidden, kind: _, ...o }) => (
             <li key={o.id}>
               <div>
                 <strong>{o.tour.name}</strong>
+                {o.gates && <span><Gates n={o.gates} /> {[...new Set(o.tour.sights.map((s) => s.system!))].filter((s) => s !== o.from.system).map(systemName).join(' and ')}</span>}
                 <span className="pax-stops">{o.tour.sights.filter((s) => !hidden.includes(s.id)).map((s) => <Tip key={s.id} about={s.name} tip={s.about}>{s.name}</Tip>)}{hidden.length > 0 && <i>{hidden.length} undiscovered place{hidden.length === 1 ? '' : 's'}</i>}</span>
                 <span>{people(o.passengers)} · at least {Math.round(o.etaS! / 60)} min · up to {mostPoints(o)} points</span>
               </div>
@@ -479,6 +498,8 @@ function Tours({ here, ship, room, rank, tours }: ReturnType<typeof useBoard>) {
             </li>
           ))}
         </ul>
+        <GateNote ship={ship} rank={rank} what="Tours" />
+        </>
       )}
     </section>
   )
@@ -486,10 +507,19 @@ function Tours({ here, ship, room, rank, tours }: ReturnType<typeof useBoard>) {
 
 const WHY = { route: 'On your route', contract: 'On your contract' }
 
+/** Marks what leads through jump gates. */
+const Gates = ({ n }: { n: number }) => <em>{n === 1 ? 'Through a jump gate' : `Through ${n} jump gates`}</em>
+/** Why there is nothing through the jump gates, if so. */
+function GateNote({ ship, rank, what }: { ship: { key: string; name: string } | null; rank: number; what: string }) {
+  const text = rank < GATE_RANK ? `${what} through jump gates open at ${RANKS[GATE_RANK].name}, from ${RANKS[GATE_RANK].from.toLocaleString('en-US')} points.`
+    : ship && !canJump(driveOf(ship.key, ship.name)) ? `Your ${ship.name} can't fly through jump gates.` : null
+  return text && <p>{text}</p>
+}
+
 function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) {
   const live = useTelemetry((s) => Boolean(s.frame))
   const note = !live && !here ? 'Connect game telemetry to see the flights where you are.'
-    : !here ? 'Land at a station, city, rest stop or outpost to see its flights.'
+    : !here ? 'Land at a station, city, rest stop or safe outpost to see its flights.'
       : !ship ? 'Take the pilot seat of your ship once, so passengers know what they will fly in.'
         : room === 0 ? `There is no room for passengers in your ${ship.name}. Fly something with seats for them.`
           : room == null ? 'Loading…'
@@ -504,7 +534,8 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
             {offers.map((o) => (
               <li key={o.id} className={o.match ? 'match' : ''}>
                 <div>
-                  <strong>{o.to.name}</strong>
+                  <strong>{o.to.name}{o.gates ? `, ${systemName(o.to.system)}` : ''}</strong>
+                  {o.gates && <span><Gates n={o.gates} /></span>}
                   <span>{o.match && <em>{WHY[o.match]}</em>}{PORT_NAMES[o.kind]} · {formatDistance(o.metres)}</span>
                   <span>{people(o.passengers)}{o.party && ', a party group'} · boarding {clock(o.loadS)} · up to {mostPoints(o)} points</span>
                   <span>Expected flight time {clock(o.etaS!)}, arriving about {oclock(Date.now() + (o.loadS + o.etaS!) * 1000)}</span>
@@ -513,6 +544,7 @@ function Board({ here, ship, room, rank, offers }: ReturnType<typeof useBoard>) 
               </li>
             ))}
           </ul>
+          <GateNote ship={ship} rank={rank} what="Flights" />
         </>
       )}
     </section>

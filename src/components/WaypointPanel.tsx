@@ -3,8 +3,28 @@ import { RoutePlanner } from '@/components/RoutePlanner'
 import { currentGlobalPosition } from '@/nav/frames'
 import { toSurfaceM } from '@/nav/liveNav'
 import { getBody, distanceMeters, formatDistance } from '@/data/stanton'
+import { useBeside } from '@/hooks/useBeside'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
+
+/** The other ways the player is going, each with a button that lets it lead. */
+function BesideList() {
+  const beside = useBeside()
+  if (!beside.length) return null
+  return (
+    <PanelSection title="Also under way" tip="These stay marked on the flight card while the route above leads. Lead here switches to one of them.">
+      <ol className="leg-list">
+        {beside.map((b) => (
+          <li key={b.place.id} className="leg-item">
+            <span className="leg-idx" style={{ color: b.colour }}>◆</span>
+            <div className="leg-main"><strong>{b.name}</strong><span className="muted">{b.label}</span></div>
+            <div className="leg-actions"><button type="button" className="leg-lead" onClick={b.lead}>Lead here</button></div>
+          </li>
+        ))}
+      </ol>
+    </PanelSection>
+  )
+}
 
 export function WaypointPanel() {
   const player = useNavStore((s) => s.player)
@@ -29,6 +49,7 @@ export function WaypointPanel() {
         >
           <p className="muted">No active route.</p>
         </PanelSection>
+        <BesideList />
       </div>
     )
   }
@@ -122,6 +143,8 @@ export function WaypointPanel() {
           })}
         </ol>
       </PanelSection>
+
+      <BesideList />
 
       {destination && <RoutePlanner />}
 

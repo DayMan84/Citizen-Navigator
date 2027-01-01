@@ -1,7 +1,7 @@
 import type { Frame } from '../../electron/services/telemetry'
 import type { MapPlace } from '@/data/stanton'
-import { containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
-import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
+import { bearingTo, containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
+import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type NavTarget, type TrackPoint } from './liveNav'
 import type { Mode } from './mode'
 import { dropOutPlan } from './dropOut'
 import { finder, sightsFrom, type Finder, type Sight } from './landmarks'
@@ -21,8 +21,12 @@ export type Course = {
    */
   source: 'live' | SpaceWay['by']
   at: number
+  /** The ship has kept to this line up to now. */
+  held?: boolean
   /** Decoupled, the nose need not point the way the ship is drifting. */
   rough?: boolean
+  /** Standing still, only the compass tells where the nose points, not how far up or down. */
+  level?: boolean
 }
 
 /** Slower than this, the climb rate says too little about where the ship is going. */
@@ -46,20 +50,22 @@ function unit(v: Vec3): Vec3 | null {
 /**
  * Near a world the game gives a compass heading and a climb rate, which together are a direction in all three
  * dimensions. Up is away from the ground, so it matches the view of a pilot whose wings are level.
+ * `standing` also gives the compass heading of a ship that hovers, to line up with a place before leaving.
  */
-export function compassCourse(here: Vec3, body: MapPlace, flight: { heading: number; speed: number; climb: number; coupled?: boolean }, at: number): Course | null {
-  if (flight.speed < MOVING_MPS) return null
+export function compassCourse(here: Vec3, body: MapPlace, flight: { heading: number; speed: number; climb: number; coupled?: boolean }, at: number, standing = false): Course | null {
+  const level = flight.speed < MOVING_MPS
+  if (level && !standing) return null
   const radial = unit(globalToLocalKm(here, body, at))
   const east = radial && unit([-radial[1], radial[0], 0])
   if (!radial || !east) return null
   const north = cross(radial, east)
   const h = (flight.heading * Math.PI) / 180
-  const level = mix(north, Math.cos(h), east, Math.sin(h))
-  const pitch = Math.asin(Math.max(-1, Math.min(1, flight.climb / flight.speed)))
-  const forward = mix(level, Math.cos(pitch), radial, Math.sin(pitch))
-  const up = mix(level, -Math.sin(pitch), radial, Math.cos(pitch))
+  const flat = mix(north, Math.cos(h), east, Math.sin(h))
+  const pitch = level ? 0 : Math.asin(Math.max(-1, Math.min(1, flight.climb / flight.speed)))
+  const forward = mix(flat, Math.cos(pitch), radial, Math.sin(pitch))
+  const up = mix(flat, -Math.sin(pitch), radial, Math.cos(pitch))
   const turn = (v: Vec3) => directionToGlobal(v, body, at)
-  return { forward: turn(forward), up: turn(up), right: turn(cross(forward, up)), source: 'live', at, rough: flight.coupled === false }
+  return { forward: turn(forward), up: turn(up), right: turn(cross(forward, up)), source: 'live', at, rough: !level && flight.coupled === false, level }
 }
 
 /** In open space only the line flown is known, never the ship's roll, so up is the system's north. */
@@ -92,17 +98,25 @@ export function fixCourse(fixes: TrackPoint[], target: MapPlace | undefined, now
 /** Below this the ground matters more than the sky, also on worlds without air. */
 const lowKm = (radiusKm: number) => Math.min(30, radiusKm * 0.03)
 
+/** In a low orbit, below the orbital markers, a place on the ground is found over the map. Seen from there it is often behind the world itself. */
+const orbitKm = ({ radiusKm = 0, omRadiusKm }: MapPlace) => (omRadiusKm ?? radiusKm * 1.45) - radiusKm
+
+/** Above the air the game gives no heading, so there the way over the ground comes from the direction flown, in degrees. Null once that is old. */
+export function wayHeading(here: Vec3, body: MapPlace, way: SpaceWay | undefined, now: number): number | null {
+  return way && now - way.at <= OLD_MS ? bearingTo(here, mix(here, 1, way.dir, 10_000), body, now) : null
+}
+
 /** Tells space from the air or ground of a world. It takes a clear change to switch back, so skimming the edge doesn't flicker. */
 export class SkyGate {
   private down?: boolean
-  /** True while the top-down view of the world fits best. */
-  update(f: Frame | undefined, world: MapPlace | null, here: Vec3): boolean {
+  /** True while the top-down view of the world fits best. `grounded` is on the way to a place on the ground of this world. */
+  update(f: Frame | undefined, world: MapPlace | null, here: Vec3, grounded = false): boolean {
     const flight = f?.flight
     const density = flight?.density ?? 0
-    const heightKm = flight
+    const heightKm = flight && (flight.altitude != null || !grounded)
       ? flight.altitude == null ? Infinity : flight.altitude / 1000
       : world ? Math.hypot(...here.map((v, k) => v - world.position[k])) / 1000 - (world.radiusKm ?? 0) : Infinity
-    const low = world?.radiusKm ? lowKm(world.radiusKm) : 0
+    const low = world?.radiusKm ? grounded ? orbitKm(world) : lowKm(world.radiusKm) : 0
     if (density >= 0.002 || heightKm < low) this.down = true
     else if (this.down === undefined || (density < 0.0005 && heightKm > low * 1.2)) this.down = false
     return this.down
@@ -132,6 +146,21 @@ export type Steer = {
 }
 
 /**
+ * The stop to lead to over the map: a place on the ground of the world the player is over, below its orbital markers.
+ * The stops of a jump hang in the sky, so over the map they would lead the wrong way.
+ */
+export function groundStop<T extends NavTarget>(stops: T[], here: Vec3 | null | undefined): T | null {
+  const stop = goalOf(stops), world = here && containerForPoint(here)
+  if (!stop?.place?.localKm || !world?.radiusKm || stop.place.containerId !== world.id || !isSurfaceOffset(stop.place.localKm, world)) return null
+  const heightKm = Math.hypot(...here!.map((v, k) => v - world.position[k])) / 1000 - world.radiusKm
+  return heightKm < orbitKm(world) ? stop : null
+}
+
+/** The leg to a place without the stops in between. */
+export const straightTo = (goal: NavLeg, here: Vec3, now: number): NavLeg =>
+  ({ ...goal, distanceM: toSurfaceM(goal.place, distanceToPlace(trackPointFor(here, now), goal.place, goal.position)) })
+
+/**
  * What to steer for. Quantum stops lead the way, until the destination is at the world you are at and nothing
  * is in between. Then it can be flown to directly.
  */
@@ -153,8 +182,7 @@ export function steerLeg(legs: NavLeg[], here: Vec3, now: number, chosen = false
     const world = containerForPoint(here)
     const there = goal.place && (goal.place.id === world?.id || goal.place.containerId === world?.id)
     if (world && there && !firstObstruction(here, point(goal))) {
-      const metres = distanceToPlace(trackPointFor(here, now), goal.place, goal.position)
-      return { leg: { ...goal, distanceM: toSurfaceM(goal.place, metres) }, goal, blocker: null, jump: [] }
+      return { leg: straightTo(goal, here, now), goal, blocker: null, jump: [] }
     }
   }
   const far = first.distanceM > JUMP_M
@@ -177,21 +205,29 @@ export type SpaceNav = {
   sights: Sight[]
   /** Where to look by two landmarks. Set while it is not known which way the ship points. */
   finder: Finder | null
+  /** Metres it is away at most. Set when the position is too rough to say in which direction, so nothing points to it. */
+  near: number | null
 }
 
-export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number): SpaceNav | null {
+/** `spreadM` is how far out the position may be. */
+export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number, spreadM = 0): SpaceNav | null {
   const { leg, blocker, jump } = steer
-  if (course && course.source !== 'live' && now - course.at > OLD_MS) course = null
+  if (course && course.source !== 'live' && !course.held && now - course.at > OLD_MS) course = null
   const goal = leg.place ? currentGlobalPosition(leg.place, now) : leg.position
   const gap = mix(goal, 1, here, -1)
   const toward = unit(gap)
+  const via = steer.goal.id === leg.id ? null : steer.goal.name
+  // After a jump the ship is somewhere around where it came out. A place inside that area can be on any side.
+  if (spreadM > 0 && Math.hypot(...gap) <= spreadM) {
+    return { name: leg.name, via, toward: toward ?? [0, 1, 0], course: null, off: null, onCourse: false, blocker: null, jump: [], sights: [], finder: null, near: Math.hypot(...gap) + spreadM }
+  }
   if (!toward) return null
   const sights = sightsFrom(here).filter((s) => s.id !== leg.id)
   const off = course && (Math.acos(Math.max(-1, Math.min(1, dot(toward, course.forward)))) * 180) / Math.PI
   // Heading for any part of a large target counts, but not flying right past it.
   const reach = Math.min(10, (Math.atan2(arrivalRadiusM(leg.place), Math.hypot(...gap)) * 180) / Math.PI)
   return {
-    name: leg.name, via: steer.goal.id === leg.id ? null : steer.goal.name, toward, course, off,
+    name: leg.name, via, toward, course, off, near: null,
     onCourse: off != null && off <= Math.max(ON_COURSE_DEG, reach),
     blocker: blocker?.name ?? null, jump, sights,
     finder: course ? null : finder(toward, sights),

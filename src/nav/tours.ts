@@ -1,32 +1,54 @@
 import { findShip } from '@/data/ships'
-import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
-import { bearingTo, currentGlobalPosition } from './frames'
+import { getBody, getDataVersion, getQtMarkers, distanceMeters, inSystem } from '@/data/stanton'
+import { bearingTo, currentGlobalPosition, localKmToGlobal } from './frames'
+import { isHostile } from './hostile'
 import { toSurfaceM } from './liveNav'
-import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
-import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight, type Way } from './passengers'
-import { REFUEL_S, type Drive } from './routePlan'
+import { OUTPOST_MOST, SLOT_MS, canJump, dice, etaIn, fuelStopsS, gatePay, gentleS, loadS, pathOf, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Node, type Port, type PortKind, type Shown } from './passengerFlights'
+import { AHEAD_M, DOWN_TO, GATE_RANK, LOOK_S, SIGHT_M, STAY_M, type Offer, type Sight, type Way } from './passengers'
+import type { Drive } from './routePlan'
 
 /**
  * Sightseeing flights: from a port past a few sights and back to it. Every sight is a place that is already on the
  * map, so its position is the map's. What is said of it comes from the notes of starmap.space or the sightseeing guide
- * of the Star Citizen Wiki, in our own words. A sight known by its name alone says no more than that. Nyx has none yet: the angle of Nyx I is unknown, and no jump ends in the Glaciem Ring.
+ * of the Star Citizen Wiki, in our own words. A sight known by its name alone says no more than that.
+ * In Nyx only whole worlds and places a jump leads to are sights: the angle of Nyx I is unknown, so no place on its ground can be found.
  *
  * How to fly past each sight is ours to choose, and not tried in the game. Over Crusader there is no ground to measure
  * a height from, and out in space the game gives no heading either, so nothing is asked there that can't be told.
  */
-export type Tour = { id: string; name: string; system: string; sights: Sight[] }
+export type Tour = { id: string; name: string; /** Where its sights are, unless one names another system. Empty for a tour of several. */ system: string; sights: Sight[] }
 
-export const TOURS: Tour[] = [
+/** From below the hill its point used to be on (by eye), along the canyon to the lake. All but the first are /showlocation by DayMan84, with the time the app noted for each. */
+const CANYON_RIVER: Sight['course'] = [
+  [-672.008, 740.669, 20.393],
+  [-675.08, 737.921, 21.172],
+  [-675.177, 737.863, 21.274],
+  [-676.133, 737.017, 21.532],
+  [-676.901, 736.305, 21.155],
+  [-677.816, 735.36, 20.787],
+  [-678.742, 734.591, 20.818],
+  [-679.481, 733.935, 21.216],
+  [-680.276, 733.133, 21.859],
+  [-681.083, 732.391, 21.928],
+  [-681.964, 731.565, 21.758],
+  [-682.54, 731.022, 21.974],
+  [-683.32, 730.32, 21.848],
+  [-684.166, 729.432, 22.222],
+]
+/** Ours to choose. Nothing says on which side such a river is, so none is asked for. */
+const RIVER_M = 20_000
+
+const LIST: Tour[] = [
   { id: 'microtech-rivers', name: 'Rivers of microTech', system: 'stanton', sights: [
-    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
-    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100, side: 'starboard' } },
+    { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
+    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', course: CANYON_RIVER, told: 'starboard', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100 } },
     { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.', pass: { height: 250, speed: 80, side: 'starboard' } },
   ] },
   { id: 'hurston-waters', name: 'Coast and rivers of Hurston', system: 'stanton', sights: [
     { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island, with the old rig Ocean Forge 2 km away.', pass: { height: 300, speed: 100, side: 'starboard' } },
-    { id: 'hurston__river-13', name: 'The Northern Rivers', about: 'One of a group of rivers in the north of Hurston.', pass: { height: 300, speed: 120, side: 'port' } },
-    { id: 'hurston__river-1', name: 'The Polar River', about: 'A river close to the south pole.', pass: { height: 300, speed: 100, side: 'starboard' } },
+    { id: 'hurston__river-13', name: 'The Northern Rivers', wide: RIVER_M, about: 'One of a group of rivers in the north of Hurston.', pass: { height: 300, speed: 120 } },
+    { id: 'hurston__river-1', name: 'The Polar River', wide: RIVER_M, about: 'A river close to the south pole.', pass: { height: 300, speed: 100 } },
   ] },
   { id: 'daymar-canyons', name: 'Canyons of Daymar', system: 'stanton', sights: [
     { id: 'daymar__javelin-wreck', name: 'UEES Flyssa', about: 'The wreck of a Javelin destroyer that came down in 2862. Players searched two weeks for it.', pass: { height: 250, speed: 80, side: 'port' } },
@@ -52,7 +74,7 @@ export const TOURS: Tour[] = [
     { id: 'magda__sketto-rock', name: 'Sketto Rock', about: 'A natural platform on a mountain top of Magda with a wide view. Players liked it so much that the developers made it permanent.', pass: { height: 400, speed: 120, side: 'starboard' } },
     { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela.', pass: { speed: 60 } },
     { id: 'wala__samson-son-s-salvage-yard', name: 'Crystal Fields of Wala', about: 'Blue-green crystals grow out of the ground all over this moon.', pass: { height: 200, speed: 80, side: 'port' } },
-    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
+    { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
   ] },
   { id: 'pyro-iv-arches', name: 'Arches of Pyro IV', system: 'pyro', sights: [
     { id: 'pyro-iv__fallow-field', name: 'The Stone Arches', about: 'Huge arches of stone around Fallow Field, in the red mountains. Nobody knows what made them.', pass: { height: 300, speed: 80, side: 'starboard' } },
@@ -72,7 +94,26 @@ export const TOURS: Tour[] = [
     { id: 'bloom__the-golden-riviera', name: 'The Golden Riviera', about: 'An outpost on Bloom with the name of a holiday coast.', pass: { height: 250, speed: 100, side: 'starboard' } },
     { id: 'bloom__bueno-ravine', name: 'Bueno Ravine', about: 'An outpost named after a ravine.', pass: { height: 400, speed: 100, side: 'port' } },
   ] },
+  { id: 'nyx-free', name: 'Free worlds of Nyx', system: 'nyx', sights: [
+    { id: 'nyx-i', name: 'Nyx I', about: 'The green world of Nyx. Dive into its air and stay there, high above the ground.', pass: { speed: 150 } },
+    { id: 'delamar__levski', name: 'Levski', about: 'A free city in an old mine, dug into Delamar, the largest asteroid of the Glaciem Ring.', pass: { speed: 80 } },
+    { id: 'space__people-s-service-station-alpha', name: 'People’s Service Station Alpha', about: 'A service station far out in the Keeger Belt.', pass: { speed: 60 } },
+  ] },
+  { id: 'three-stars', name: 'Three suns', system: '', sights: [
+    { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', system: 'stanton', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech in Stanton. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
+    { id: 'pyro-v', system: 'pyro', name: 'Pyro V', about: 'The largest planet of Pyro, all gas and no ground. Dive into its clouds and stay there.', pass: { speed: 150 } },
+    { id: 'delamar__levski', system: 'nyx', name: 'Levski', about: 'A free city in an old mine on Delamar, in the Glaciem Ring of Nyx.', pass: { speed: 80 } },
+  ] },
 ]
+/** Every sight says which system it is in. */
+export const TOURS: Tour[] = LIST.map((t) => ({ ...t, sights: t.sights.map((s) => ({ ...s, system: s.system ?? t.system })) }))
+const systemOf = (o: Pick<Offer, 'from'>, s: Pick<Sight, 'system'>) => s.system ?? o.from.system
+
+/** A tour taken on an older version, with what its sights ask for now. */
+export function refreshed(o: Offer): Offer {
+  const now = TOURS.find((t) => t.id === o.tour?.id)?.sights
+  return o.tour && now ? { ...o, tour: { ...o.tour, sights: o.tour.sights.map((s) => now.find((n) => n.id === s.id) ?? s) } } : o
+}
 
 /** Whether a ship is a luxury, touring or exploration ship with seats for guests. */
 export const isTourer = (cabins: Cabin[], ship: { key: string; name: string }) => Boolean((findShip(cabins, ship.key) ?? findShip(cabins, ship.name))?.touring)
@@ -82,44 +123,41 @@ const DOWN_S = 90
 const UP_S = 60
 
 type Point = [number, number, number]
-let version = -1
 const nearest = new Map<string, number>()
 /** How far the player has to fly by hand from the last marker a jump can end at. */
 function handM(sight: string, at: number) {
-  if (version !== getDataVersion()) {
-    version = getDataVersion()
-    nearest.clear()
-  }
-  let m = nearest.get(sight)
+  const key = `${getDataVersion()}|${sight}`
+  let m = nearest.get(key)
   if (m == null) {
     const place = getBody(sight)
     if (!place) return 0
     const here = currentGlobalPosition(place, at)
-    m = place.qtMarker ? 0 : Math.min(...getQtMarkers().map((p) => Math.max(0, distanceMeters(here, currentGlobalPosition(p, at)) - (p.kind === 'planet' || p.kind === 'moon' ? (p.radiusKm ?? 0) * 1000 : 0))))
-    nearest.set(sight, m)
+    // The game's star map leads to every station, also where our data does not say so.
+    m = place.qtMarker || place.poiType === 'RestStop' ? 0 : Math.min(...getQtMarkers().map((p) => Math.max(0, distanceMeters(here, currentGlobalPosition(p, at)) - (p.kind === 'planet' || p.kind === 'moon' ? (p.radiusKm ?? 0) * 1000 : 0))))
+    if (nearest.size > 500) nearest.clear()
+    nearest.set(key, m)
   }
   return m
 }
 
 /** The whole round in metres and in seconds, take-off to landing. Null when the map lacks a sight. */
-export function roundOf(port: Port, sights: Pick<Sight, 'id'>[], drive: Drive, at: number): { metres: number; etaS: number } | null {
-  const places = sights.map((s) => getBody(s.id))
-  if (!places.length || places.some((p) => !p)) return null
-  const home = currentGlobalPosition(port.place, at)
-  const stops: Point[] = [home, ...places.map((p) => currentGlobalPosition(p!, at)), home]
-  let metres = 0, s = 0
-  for (let i = 1; i < stops.length; i++) {
-    metres += distanceMeters(stops[i - 1], stops[i])
-    s += hopS(stops[i - 1], stops[i], drive, i <= sights.length ? handM(sights[i - 1].id, at) : 0)
-  }
-  if (drive.fullM) s += Math.floor(metres / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss)
+export function roundOf(port: Port, sights: Pick<Sight, 'id' | 'system'>[], drive: Drive, at: number, home: string): { metres: number; etaS: number; gates: number } | null {
+  const places = sights.flatMap((s): Node[] => {
+    const system = s.system ?? home
+    return inSystem(system, () => { const place = getBody(s.id); return place && [{ system, place, handM: handM(s.id, at) }] }) ?? []
+  })
+  if (!places.length || places.length < sights.length) return null
+  const start = { system: home, place: port.place }, way = pathOf([start, ...places, start], drive, at)
+  if (!way) return null
+  const { metres, gates } = way
+  let s = way.s + fuelStopsS(metres, drive, gates)
   s += (LEAVE_S[port.kind] + LAND_S[port.kind] + sights.length * (DOWN_S + UP_S)) * (TYPICAL_CRUISE / drive.cruise) + sights.length * LOOK_S
-  return { metres, etaS: Math.ceil((s + gentleS(s)) / 10) * 10 }
+  return { metres, gates, etaS: Math.ceil((s + gentleS(s)) / 10) * 10 }
 }
 
 /** The flight time of a flight already taken, in another ship. */
 export function etaFor(o: Offer, port: Port | undefined, drive: Drive, at: number) {
-  return o.tour ? port && roundOf(port, o.tour.sights, drive, at)?.etaS : etaIn(o, drive, at)
+  return o.tour ? port && roundOf(port, o.tour.sights, drive, at, o.from.system)?.etaS : etaIn(o, drive, at)
 }
 
 /** John wants tours to pay a lot more than standard flights. How much is ours: 3 times as much with two sights, and half as much again for each one more. */
@@ -127,31 +165,48 @@ export const tourPay = (sights: number) => 2 + 0.5 * sights
 
 export type ListedTour = Offer & { tour: NonNullable<Offer['tour']>; /** Sights the fog hides, whose names stay secret until the tour is taken. */ hidden: string[]; kind: PortKind }
 
-/** The tours that leave from a port, shortest first. Every port offers all of its system. */
-export function toursAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; taken?: string[]; shown?: Shown }): ListedTour[] {
+const SIGHTS_LEAST = 2
+/** Tours without the sights in hostile territory. One that has too few left is not offered. */
+const safe = (tours: Tour[]) => tours.flatMap((t) => {
+  const sights = t.sights.filter((s) => inSystem(s.system!, () => {
+    const place = getBody(s.id)
+    return !place || !isHostile(place)
+  }))
+  return sights.length >= SIGHTS_LEAST && (t.system || sights.length === t.sights.length) ? [{ ...t, sights }] : []
+})
+/** The tours that stay in a system. */
+export const safeTours = (system: string): Tour[] => safe(TOURS.filter((t) => t.system === system))
+
+/** The orders in which a round can go. In one system that is there and back, and through gates it may also begin anywhere. */
+const ordersOf = (t: Tour) => (t.system ? [t.sights] : t.sights.map((_, i) => [...t.sights.slice(i), ...t.sights.slice(0, i)])).flatMap((s) => [s, [...s].reverse()])
+
+/** The tours that leave from a port, shortest first. Every port offers all of its system, and with the rank for it those of the others, behind the jump gates. */
+export function toursAt(port: Port, o: { room: number; rank: number; system: string; now: number; drive: Drive; taken?: string[]; shown?: Shown; /** Asked with the map of that system in place. */ shownIn?: (system: string, p: Parameters<Shown>[0]) => boolean }): ListedTour[] {
   const slot = slotAt(o.now), at = slot * SLOT_MS
   const limit = Math.min(seatsFor(o.room, o.rank), port.kind === 'outpost' ? OUTPOST_MOST : Infinity)
   if (limit < 1) return []
-  return TOURS.filter((t) => t.system === o.system).flatMap((t) => {
+  const far = o.rank >= GATE_RANK && canJump(o.drive) ? safe(TOURS.filter((t) => t.system !== o.system)) : []
+  const seen = (s: Sight) => inSystem(s.system!, () => (s.system === o.system ? o.shown?.(getBody(s.id)!) : o.shownIn?.(s.system!, getBody(s.id)!)) ?? true)
+  return [...safeTours(o.system), ...far].flatMap((t) => {
     const id = `${port.place.id}|${slot}|tour:${t.id}`
     if (o.taken?.includes(id)) return []
     // The other way round when that is shorter, by the place the round starts from.
-    const ways = [t.sights, [...t.sights].reverse()].flatMap((sights) => {
-      const round = roundOf(port, sights, o.drive, at)
+    const ways = ordersOf(t).flatMap((sights) => {
+      const round = roundOf(port, sights, o.drive, at, o.system)
       return round ? [{ sights, ...round }] : []
     }).sort((a, b) => a.etaS - b.etaS)
     if (!ways.length) return []
-    const { sights, metres, etaS } = ways[0]
+    const { sights, metres, etaS, gates } = ways[0]
     const passengers = Math.max(1, Math.round(limit * (0.4 + 0.6 * dice(id)())))
-    const standard = pointsFor(passengers, metres)
+    const standard = pointsFor(passengers, metres) * gatePay(gates)
     const home = stopOf(port, o.system)
     return [{
       id, from: home, to: home, passengers, metres, etaS, loadS: loadS(passengers), unloadS: unloadS(passengers),
       points: Math.round(standard * tourPay(sights.length)), standard: Math.round(standard),
-      tour: { id: t.id, name: t.name, sights }, kind: port.kind,
-      hidden: sights.filter((s) => !(o.shown?.(getBody(s.id)!) ?? true)).map((s) => s.id),
+      tour: { id: t.id, name: t.name, sights }, kind: port.kind, ...(gates ? { gates } : {}),
+      hidden: sights.filter((s) => !seen(s)).map((s) => s.id),
     }]
-  }).sort((a, b) => a.etaS! - b.etaS!)
+  }).sort((a, b) => Number(Boolean(a.gates)) - Number(Boolean(b.gates)) || a.etaS! - b.etaS!)
 }
 
 /** Kilograms in a cubic meter. A guess: with this much air around it, a ship is in the clouds of a world. */
@@ -165,13 +220,53 @@ export function worldsAround(o: Offer, worldId: string | undefined, density = 0)
   return (o.tour?.sights ?? []).flatMap((s, i) => (s.id === worldId && isWorld(getBody(s.id)) ? [i] : []))
 }
 
+/** The part of a sight that is closest to the ship: somewhere along a long one, or its only point. */
+function closest(s: Pick<Sight, 'id' | 'to' | 'course'>, pos: Point, at: number): Point | null {
+  const place = getBody(s.id), end = s.to ? getBody(s.to) : undefined, world = place?.containerId ? getBody(place.containerId) : undefined
+  if (!place) return null
+  const points = s.course && world ? s.course.map((km) => localKmToGlobal(km, world, at)) : [place, ...(end ? [end] : [])].map((p) => currentGlobalPosition(p, at))
+  let best = points[0]
+  for (const [i, b] of points.slice(1).entries()) {
+    const a = points[i], way = b.map((v, k) => v - a[k])
+    const along = way.reduce((sum, v, k) => sum + v * (pos[k] - a[k]), 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1)
+    const share = Math.min(1, Math.max(0, along)), there = a.map((v, k) => v + way[k] * share) as Point
+    if (distanceMeters(pos, there) < distanceMeters(pos, best)) best = there
+  }
+  return best
+}
+
 /** The sights a ship is close enough to look at, by their number on the tour. */
 export function sightsNear(o: Offer, where: { system: string; pos: Point | null; at: number }, within = SIGHT_M): number[] {
-  if (!o.tour || !where.pos || where.system !== o.from.system) return []
+  if (!o.tour || !where.pos) return []
   return o.tour.sights.flatMap((s, i) => {
-    const place = getBody(s.id)
-    return place && distanceMeters(where.pos!, currentGlobalPosition(place, where.at)) < within ? [i] : []
+    const there = where.system === systemOf(o, s) && closest(s, where.pos!, where.at)
+    return there && distanceMeters(where.pos!, there) < within ? [i] : []
   })
+}
+/**
+ * The sights a ship is at. One that was begun holds on for longer. A river goes on past its point, and who flies low and
+ * slow in its reach has found it.
+ */
+export function sightsAt(o: Offer, where: Parameters<typeof sightsNear>[1], begun: (i: number) => boolean, flight?: { radar?: number; speed?: number }): number[] {
+  const sights = o.tour?.sights ?? [], { radar = -1, speed = Infinity } = flight ?? {}
+  return sights.flatMap((s, i) => {
+    const low = s.wide && radar >= 0 && radar <= (s.pass?.height ?? 0) * DOWN_TO && speed <= (s.pass?.speed ?? 0) * DOWN_TO
+    const within = Math.max(SIGHT_M, begun(i) ? STAY_M : 0, s.wide && (begun(i) || low) ? s.wide : 0)
+    return sightsNear(o, where, within).includes(i) ? [i] : []
+  })
+}
+/** Ours to choose: closer than this a ship is there, and slower than this it is not on its way. In metres, and metres a second. */
+const THERE_M = 300
+const COMING_MS = 10
+/** How far each sight is, and which of them the ship is still getting closer to since the last look. A whole world is left out. */
+export function approaching(o: Offer, where: Parameters<typeof sightsNear>[1], last?: { at: number; m: (number | null)[] }) {
+  const m = (o.tour?.sights ?? []).map((s) => {
+    const there = where.pos && where.system === systemOf(o, s) && !isWorld(getBody(s.id)) ? closest(s, where.pos, where.at) : null
+    return there && distanceMeters(where.pos!, there)
+  })
+  const seconds = last ? (where.at - last.at) / 1000 : 0
+  const coming = m.flatMap((d, i) => { const was = last?.m[i]; return d != null && was != null && d > THERE_M && seconds > 0 && (was - d) / seconds > COMING_MS ? [i] : [] })
+  return { at: where.at, m, coming }
 }
 export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => [...sightsNear(o, where, AHEAD_M),
   ...(o.tour?.sights ?? []).flatMap((s, i) => (isWorld(getBody(s.id)) && (wayTo(o, i, where, undefined, 0)?.m ?? Infinity) < WORLD_AHEAD_M ? [i] : []))]
@@ -187,8 +282,8 @@ const SURE = 0.2
 export function bearingsOf(o: Offer, where: Parameters<typeof sightsNear>[1], heading: number | undefined, driftM: number | undefined): (number | null)[] {
   return (o.tour?.sights ?? []).map((s) => {
     const place = getBody(s.id), world = place?.containerId ? getBody(place.containerId) : undefined
-    if (!world || !where.pos || where.system !== o.from.system || heading == null || driftM == null) return null
-    const there = currentGlobalPosition(place!, where.at)
+    if (!world || !where.pos || where.system !== systemOf(o, s) || heading == null || driftM == null) return null
+    const there = closest(s, where.pos, where.at)!
     if ((driftM + POINT_M) > SURE * distanceMeters(where.pos, there)) return null
     const to = bearingTo(where.pos, there, world, where.at)
     return to == null ? null : (to - heading + 360) % 360
@@ -197,8 +292,8 @@ export function bearingsOf(o: Offer, where: Parameters<typeof sightsNear>[1], he
 
 /** The way to one sight of a tour. Null while the position is unknown. */
 export function wayTo(o: Offer, i: number, where: Parameters<typeof sightsNear>[1], heading: number | undefined, driftM: number | undefined): Way | null {
-  const place = getBody(o.tour?.sights[i]?.id ?? '')
-  if (!place || !where.pos || driftM == null || where.system !== o.from.system) return null
+  const sight = o.tour?.sights[i], place = getBody(sight?.id ?? '')
+  if (!sight || !place || !where.pos || driftM == null || where.system !== systemOf(o, sight)) return null
   const there = currentGlobalPosition(place, where.at), m = toSurfaceM(place, distanceMeters(where.pos, there))
   const world = place.containerId ? getBody(place.containerId) : undefined
   const bearing = world && heading != null && driftM < m / 2 ? bearingTo(where.pos, there, world, where.at) : null

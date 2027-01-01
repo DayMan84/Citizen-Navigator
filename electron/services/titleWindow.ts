@@ -43,7 +43,7 @@ export function showTitle(input: unknown, pageUrl: string, near: Electron.Rectan
     clearTimeout(timer)
     if (current === window) current = null
   })
-  void window.loadURL(`${pageUrl}#title=${encodeURIComponent(JSON.stringify({ ...text, exit, ...(letter && { body }) }))}`).catch(() => {})
+  void window.loadURL(`${pageUrl}#title=${encodeURIComponent(JSON.stringify({ ...text, exit, ...(given.skull === true && { skull: true }), ...(letter && { body }) }))}`).catch(() => {})
 }
 
 export function closeTitle() {

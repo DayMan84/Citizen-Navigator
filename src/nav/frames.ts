@@ -74,7 +74,8 @@ export function localKmToGlobal(localKm: Vec3, body: MapPlace, atMs = Date.now()
   return [body.position[0] + x * 1000, body.position[1] + y * 1000, body.position[2] + z * 1000]
 }
 
-// Orbitals are fixed offsets in the map catalog. Only near-surface coordinates spin.
+// Stations are fixed offsets in the map catalog. Near-surface coordinates spin, and so do the orbital markers:
+// the game hangs those over the same ground all the time, which is why distances to them tell where you stand.
 export const SURFACE_HEIGHT_FRAC = 0.03
 export function isSurfaceOffset(km: Vec3, body: MapPlace) {
   return !!body.radiusKm && Math.hypot(...km) <= body.radiusKm * (1 + SURFACE_HEIGHT_FRAC)
@@ -85,12 +86,16 @@ export function mapOffsetKm(globalM: Vec3, body: MapPlace, atMs: number): Vec3 {
   return isSurfaceOffset(offset, body) ? globalToLocalKm(globalM, body, atMs) : offset
 }
 
+/** True for what turns with its world: places on the ground, and the orbital markers. */
+export const turnsWith = (place: MapPlace, body: MapPlace) =>
+  place.kind === 'orbital-marker' || isSurfaceOffset(place.localKm!, body)
+
 /** Match the same rotating surface and fixed orbital frames as the rendered catalog. */
 export function currentGlobalPosition(place: MapPlace, atMs = Date.now()): Vec3 {
   if (place.localKm && place.containerId) {
     const container = getBody(place.containerId)
     if (container && (container.kind === 'planet' || container.kind === 'moon')) {
-      if (!isSurfaceOffset(place.localKm, container)) {
+      if (!turnsWith(place, container)) {
         return place.localKm.map((km,i) => container.position[i] + km * 1000) as Vec3
       }
       return localKmToGlobal(place.localKm, container, atMs)

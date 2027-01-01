@@ -61,7 +61,7 @@ function Notes({ notes, y }: { notes: Note[]; y: number }) {
   })
 }
 
-const AGO = { fixes: 'COURSE FROM', jump: 'LEFT THE JUMP', aligned: 'LINED UP' }
+const AGO = { fixes: 'COURSE FROM', jump: 'LEFT THE JUMP', aligned: 'LINED UP', climb: 'COURSE FROM' }
 
 /** Worlds in the sky, as symbols and not to scale. A hollow one is too far to see without its marker. */
 function Sights({ nav, view, x, y }: { nav: SpaceNav; view: Pick<Course, 'right' | 'up' | 'forward'>; x: number; y: number }) {
@@ -115,14 +115,16 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
   const room = Math.max(0, Math.sqrt(Math.max(0, (DISC.r - 8) ** 2 - (Math.abs(labelY - 5 - DISC.y) + 9) ** 2)) - half)
   const labelX = Math.max(DISC.x - room, Math.min(DISC.x + room, x))
   const colour = nav.onCourse ? GREEN : BLUE
-  const age = course && course.source !== 'live' ? Math.max(0, Math.round((now - course.at) / 1000)) : null
+  const age = course && course.source !== 'live' && !course.held ? Math.max(0, Math.round((now - course.at) / 1000)) : null
   const way: Note[] = nav.jump.map((text) => ({ text, size: 13, fill: '#ffd479' }))
   if (nav.blocker) way.push({ text: `${nav.blocker.toUpperCase()} IS IN THE WAY`, size: 13, fill: AMBER })
   else if (nav.via) way.push({ text: `ON THE WAY TO ${(nav.via.length > 18 ? nav.via.slice(0, 17) + '…' : nav.via).toUpperCase()}`, size: 12, fill: GREY })
   const state: Note[] = []
   if (nav.off != null) state.push({ text: nav.onCourse ? 'ON COURSE' : point.behind ? 'BEHIND YOU' : `${Math.round(nav.off)}° OFF COURSE`, size: 15, fill: nav.onCourse ? GREEN : '#fff' })
+  if (course?.held) state.push({ text: 'FOR AS LONG AS YOU FLY STRAIGHT', size: 11.5, fill: GREY })
+  if (course?.level) state.push({ text: 'LEFT AND RIGHT ONLY UNTIL YOU MOVE', size: 11.5, fill: GREY })
   if (course?.rough) state.push({ text: 'DECOUPLED, ROUGH COURSE', size: 11.5, fill: AMBER })
-  if (age != null && course && course.source !== 'live') state.push({ text: `${AGO[course.source]} ${age} s AGO`, size: 11.5, fill: age > 30 ? AMBER : GREY })
+  if (age != null && course && course.source !== 'live') state.push({ text: `${AGO[course.source]} ${age} s AGO`, size: 11.5, fill: age > 30 ? AMBER : GREY }, { text: 'NOT FOLLOWING YOUR TURNS', size: 11.5, fill: GREY })
   const notes = [...way, ...state]
   // The notes keep out of the marker's way.
   const noteY = point.y > 0.25 ? DISC.y - 112 : DISC.y + 128 - (notes.length - 1) * NOTE_GAP
@@ -133,7 +135,14 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
       <path d={stars[0]} stroke="#c9d6e4" strokeOpacity={0.65} strokeWidth={1.4} strokeLinecap="round" />
       <path d={stars[1]} stroke="#fff" strokeWidth={2.3} strokeLinecap="round" />
       {(course || finder) && <Sights nav={nav} view={view} x={x} y={y} />}
-      {course ? (
+      {nav.near != null ? (
+        <g textAnchor="middle" stroke="#000" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">
+          <text x={DISC.x} y={DISC.y - 26} fontSize={18} fontWeight={600} fill={BLUE}>{label}</text>
+          <text x={DISC.x} y={DISC.y + 2} fontSize={16} fontWeight={600} letterSpacing={0.8} fill="#dbe4ec">WITHIN {Math.ceil(nav.near / 1000)} KM</text>
+          <text x={DISC.x} y={DISC.y + 24} fontSize={13} fill="#a9b7c3">Look for its marker in the game.</text>
+          <text x={DISC.x} y={DISC.y + 41} fontSize={13} fill="#a9b7c3">/showlocation gives the direction</text>
+        </g>
+      ) : course ? (
         <>
           {/* Dashed when the course is only as fresh as the last reading. */}
           <g className="card-space-aim" fill="none" stroke={nav.onCourse ? GREEN : '#dfe6ec'} strokeOpacity={nav.onCourse ? 1 : 0.6} strokeWidth={1.6}>
@@ -144,7 +153,7 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
             <path className="card-space-marker" d="M0 -13L11 9L0 4L-11 9Z" fill={BLUE} stroke="#00131f" strokeWidth={2}
               transform={`translate(${x} ${y}) rotate(${(Math.atan2(point.y, point.x) * 180) / Math.PI + 90})`} />
           ) : (
-            <path className="card-space-marker" d="M0 -21L21 0L0 21L-21 0Z" fill="none" stroke={colour} strokeWidth={4.5} strokeLinejoin="miter"
+            <path className="card-space-marker" d="M0 -21L21 0L0 21L-21 0Z" fill="none" stroke={colour} strokeWidth={4.5} strokeLinejoin="miter" strokeDasharray={age == null ? undefined : '6 5'}
               transform={`translate(${x} ${y})`} />
           )}
           <text className="card-space-name" x={labelX} y={labelY} textAnchor="middle" fontSize={16} fontWeight={600} fill={colour}
@@ -152,7 +161,7 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
         </>
       ) : finder ? (
         <>
-          <path className="card-space-marker" d="M0 -21L21 0L0 21L-21 0Z" fill="none" stroke={BLUE} strokeWidth={4.5} transform={`translate(${x} ${y})`} />
+          <path className="card-space-marker" d="M0 -21L21 0L0 21L-21 0Z" fill="none" stroke={BLUE} strokeWidth={4.5} strokeDasharray="6 5" transform={`translate(${x} ${y})`} />
           <text className="card-space-name" x={DISC.x} y={y - 29} textAnchor="middle" fontSize={16} fontWeight={600} fill={BLUE}
             stroke="#000" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">{label}</text>
         </>
@@ -169,7 +178,7 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
           <>
             <Notes notes={way} y={DISC.y - 112} />
             {finder && <Notes y={DISC.y + 92} notes={[
-              { text: 'TURN UNTIL YOU SEE THIS', size: 11.5, fill: AMBER },
+              { text: 'NO HEADING FROM THE GAME. TURN TO SEE THIS', size: 11.5, fill: AMBER },
               { text: finder.text[0], size: 13, fill: '#fff' },
               { text: finder.text[1], size: 13, fill: '#fff' },
             ]} />}

@@ -165,6 +165,7 @@ import { useMarkerIcon } from '@/components/ShipMark'
 import { drawIcon } from '@/map/shipIcons'
 import { FramePace } from '@/map/framePace'
 import { useLiveConditions, useTelemetry } from '@/hooks/useTelemetry'
+import { groundStop } from '@/nav/spaceNav'
 import { useNavStore } from '@/store/navStore'
 import { usePlaces } from '@/store/placeStore'
 import { useOverlayStore, type RenderStyle } from '@/store/overlayStore'
@@ -1153,11 +1154,11 @@ function SurfaceMarker({
   }, [place, orbital, picked])
   useFrame(({controls}) => {
     if (!group.current) return
-    // Surface sites track the body's true spin; orbitals stay on their fixed offset.
-    if (!orbital) {
+    // Surface sites and orbital markers track the body's true spin; stations stay on their fixed offset.
+    if (!orbital || place.kind === 'orbital-marker') {
       const p = displayPoiPos(place)
       group.current.position.set(p[0], p[1], p[2])
-      const container = place.containerId ? getBody(place.containerId) : undefined
+      const container = !orbital && place.containerId ? getBody(place.containerId) : undefined
       if (container) {
         const [cx, cy, cz] = displayPos(container)
         _poiNormal.set(p[0] - cx, p[1] - cy, p[2] - cz)
@@ -2359,7 +2360,7 @@ function CameraController({
           _followFlat.set(0, 0, 0)
           if (overlay.followHeading === 'waypoint') {
             const targets = remainingTargets(nav.waypoints, nav.destination, nav.qtPlan)
-            const next = targets[0]
+            const next = (nav.qtPlan?.chosen || useTelemetry.getState().frame?.qt?.state === 4 ? null : groundStop(targets, nav.track.at(-1)?.global)) ?? targets[0]
             if (next) {
               const place = getBody(next.id)
               const wpPos = place

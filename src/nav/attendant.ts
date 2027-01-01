@@ -3,13 +3,13 @@ import { PASS_GOOD, PASS_POOR, moodOf, nextSight, type Happening, type Trip } fr
 /** The moments a flight attendant has something to say. `src/sounds/crew/README.md` tells what each one is. */
 export const MOMENTS = [
   'welcome', 'transfer', 'boarded', 'seatbelt-on', 'seatbelt-off', 'seatbelt-again', 'takeoff-no-sign', 'landing-no-sign', 'hard-turn',
-  'quantum', 'quantum-again', 'halfway-upset', 'interdiction', 'jump', 'approach', 'hard-landing', 'disembark', 'early', 'late',
+  'quantum', 'quantum-next', 'quantum-again', 'halfway-upset', 'interdiction', 'jump', 'approach', 'hard-landing', 'disembark', 'early', 'late',
   'air-off', 'air-on', 'complaints', 'cabin-clear', 'chat',
   'tour-welcome', 'sight-ahead', 'sight-look', 'sight-port', 'sight-starboard', 'pass-high', 'pass-low', 'pass-fast', 'pass-slow', 'pass-side', 'pass-good', 'pass-poor', 'tour-home',
 ] as const
 export type Moment = (typeof MOMENTS)[number]
 /** A line to say. It is dropped if others keep it waiting for longer than `forS` seconds. */
-export type Cue = { moment: Moment; tags: string[]; forS: number; /** Said instead by an attendant without a line for it. */ or?: Moment; /** Cuts off whatever is being said. */ urgent?: boolean; /** What it tells about, by its number on the tour. */ sight?: number }
+export type Cue = { moment: Moment; tags: string[]; forS: number; /** Said instead by an attendant without a line for it, the first there is. */ or?: Moment | Moment[]; /** Cuts off whatever is being said. */ urgent?: boolean; /** What it tells about, by its number on the tour. */ sight?: number }
 
 export type Look = {
   at: number
@@ -135,9 +135,9 @@ export class Attendant {
       const { name, sights } = t.offer.tour
       for (const h of happened) {
         if (!('sight' in h)) continue
-        const { name: sight, pass } = sights[h.sight], tags = [sight, name]
+        const { name: sight, pass, told } = sights[h.sight], side = pass?.side ?? told, tags = [sight, name]
         if (h.kind === 'ahead') cue('sight-ahead', 20, {}, tags)
-        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 20, { or: 'sight-look', sight: h.sight }, tags) : cue('sight-look', 20, { sight: h.sight }, tags)
+        if (h.kind === 'look') side ? cue(`sight-${side}`, 20, { or: 'sight-look', sight: h.sight }, tags) : cue('sight-look', 20, { sight: h.sight }, tags)
         if (h.kind === 'off') cue(`pass-${h.what}`, 12, {}, tags)
         if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', LONG_S, {}, tags)
       }
@@ -169,7 +169,9 @@ export class Attendant {
         this.jump.told = true
         if ((now.eta ?? Infinity) < HOP_LEFT_S) { /* Over before the line is. */ }
         else if (recently('interdiction')) cue('quantum-again', 5, { or: 'quantum' })
-        else if (!recently('quantum')) cue('quantum', 5)
+        // The whole announcement is for the first jump of a flight.
+        else if (!this.said.has('quantum')) cue('quantum', 5)
+        else if (!recently('quantum') && !recently('quantum-next')) cue('quantum-next', 5, { or: ['quantum-again', 'quantum'] })
       }
       if (now.left != null && now.left >= 0) {
         // A new leg has further to go than the end of the one before.
@@ -227,7 +229,10 @@ export function pickLine(files: string[], cue: Pick<Cue, 'moment' | 'tags' | 'or
   const usual = all.filter((l) => !l.rare), rare = all.filter((l) => l.rare)
   const choice = (rare.length && (!usual.length || random() < RARE_CHANCE) ? rare : usual).map((l) => l.file)
   const fresh = choice.filter((f) => !used.includes(f))
-  if (!choice.length && cue.or) return pickLine(files, { moment: cue.or, tags: cue.tags }, used, random)
+  if (!choice.length && cue.or) {
+    const [moment, ...or] = [cue.or].flat()
+    return moment && pickLine(files, { moment, tags: cue.tags, or }, used, random)
+  }
   if (fresh.length) return fresh[Math.floor(random() * fresh.length)]
   // All were heard: the one that is longest ago.
   return choice.sort((a, b) => used.lastIndexOf(a) - used.lastIndexOf(b))[0]

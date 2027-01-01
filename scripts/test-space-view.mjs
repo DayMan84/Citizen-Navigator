@@ -113,6 +113,16 @@ test('without telemetry two readings give the course, over turning ground for a 
   assert.equal(m.fixCourse(fixes, spot, T + 120_000), null)
   assert.equal(m.fixCourse(fixes.slice(1), spot, T + 20_000), null)
 })
+test('a ship that hovers can line up with the waypoint by its compass', () => {
+  const here = m.localKmToGlobal([R * 1.1, 0, 0], world, T), flight = { speed: 0, climb: 0, coupled: true }
+  const east = m.directionToGlobal([0, 1, 0], world, T)
+  assert.equal(m.compassCourse(here, world, { ...flight, heading: 90 }, T), null)
+  const at = (heading) => m.skyPoint(east, m.compassCourse(here, world, { ...flight, heading }, T, true))
+  assert(Math.abs(at(90).x) < 1e-6 && Math.abs(at(90).y) < 1e-6)
+  assert(at(60).x > 0.1 && at(120).x < -0.1 && at(270).behind)
+  // Which way a slow climb points means nothing.
+  assert(Math.abs(angle(m.compassCourse(here, world, { speed: 1, climb: 1, heading: 90 }, T, true).forward, east)) < 0.01)
+})
 test('air or the ground nearby brings back the view from above, without flicker at the edge', () => {
   const here = m.localKmToGlobal([R + 120, 0, 0], world, T)
   const gate = new m.SkyGate(), see = (flight) => gate.update(ship(flight), world, here)
@@ -131,6 +141,80 @@ test('air or the ground nearby brings back the view from above, without flicker 
   assert.equal(alone.update(undefined, world, m.localKmToGlobal([R + 10, 0, 0], world, T)), true)
   assert(m.flying('space') && m.flying('flight') && m.flying(null) && !m.flying('landed') && !m.flying('foot-planet') && !m.flying('quantum'))
 })
+test('in a low orbit the way to a place on the ground stays on the map, with the direction flown', () => {
+  const up = (km) => m.localKmToGlobal([R + km, 0, 0], world, T), gate = new m.SkyGate()
+  const see = (km, flight, grounded = true) => gate.update(ship(flight), world, up(km), grounded)
+  // At 45 km the game may already leave the altitude out.
+  assert.deepEqual([see(45, { altitude: 45_000 }), see(45, { altitude: undefined }), see(300, { altitude: undefined })], [true, true, true])
+  assert.equal(see(3 * R, { altitude: undefined }), false)
+  // On the way to anywhere else it is open space, as before.
+  assert.equal(new m.SkyGate().update(ship({ altitude: undefined }), world, up(45)), false)
+
+  // Flying north, then east, along the line between two readings.
+  for (const [to, heading] of [[[R + 45, 0, 10], 0], [[R + 45, 10, 0], 90]]) {
+    const dir = add(m.localKmToGlobal(to, world, T), up(45), -1), way = { dir: dir.map((v) => v / size(dir)), at: T, by: 'fixes' }
+    const turn = Math.abs(((m.wayHeading(up(45), world, way, T + 1000) - heading + 540) % 360) - 180)
+    assert(turn < 0.5, String(turn))
+    assert.equal(m.wayHeading(up(45), world, way, T + 60_000), null)
+  }
+})
+/** Flies through open space by the clock, and returns what the tracker knows at the end. */
+function coast(tracker, from, dir, { at, seconds, speed = 1000, g = 0, grow = 0 }) {
+  let result, v = speed
+  for (let t = 0; t <= seconds; t += 0.2) { v = speed + grow * t; result = tracker.update(ship({ speed: v, g, altitude: undefined }, at + t * 1000), null) }
+  return { result, at: at + seconds * 1000, speed: v, pos: add(from, dir, seconds * (speed + v) / 2) }
+}
+test('in deep space the course holds for as long as nothing pushes the ship off it', () => {
+  const tracker = new m.Tracker(), dir = unit([1, 2, 0.3]), from = [3e9, -2.7e10, -2.6e9]
+  const fix = (pos, at, speed = 1000) => tracker.update(ship({ speed, g: 0, altitude: undefined }, at), { x: pos[0], y: pos[1], z: pos[2], at, source: 'clipboard' })
+  fix(from, T)
+  let leg = coast(tracker, from, dir, { at: T + 200, seconds: 9.8 })
+  fix(add(from, dir, 10_000), T + 10_200)
+  assert(angle(tracker.spaceWay.dir, dir) < 0.01)
+  // Five minutes of coasting, longer than a course or a position used to last.
+  leg = coast(tracker, leg.pos, dir, { at: T + 10_400, seconds: 300 })
+  assert(leg.result.pos && leg.at - tracker.spaceWay.until < 1000)
+  // Speeding up straight ahead keeps it too.
+  leg = coast(tracker, leg.pos, dir, { at: leg.at + 200, seconds: 10, g: 2, grow: 2 * 9.81 })
+  assert(tracker.spaceWay)
+  // The same push without more speed is a turn.
+  leg = coast(tracker, leg.pos, dir, { at: leg.at + 200, seconds: 10, g: 2, speed: leg.speed })
+  assert.equal(tracker.spaceWay, undefined)
+  assert(leg.result.pos, 'where the ship is stays good enough to point to other worlds')
+})
+test('a course held up to now is shown however old it is, and one that is only remembered is not', () => {
+  const here = [2e10, 1e10, 5e6], goal = { id: 'g', name: 'Far', position: add(here, [0, 5e9, 0]), role: 'destination', distanceM: 5e9 }
+  const steer = { leg: goal, goal, blocker: null, jump: [] }, course = m.lineCourse([0.2, 1, 0], T)
+  assert.equal(m.spaceNav(here, steer, course, T + 60_000).course, null)
+  assert(m.spaceNav(here, steer, { ...course, held: true }, T + 60_000).course)
+})
+test('a jump across the system from a world shows its line, also without a position before it', () => {
+  const to = m.getAllPlaces().find((p) => p.name === 'Pyro Gateway'), moon = m.getBodies().find((b) => b.name === 'Wala'), tracker = new m.Tracker()
+  const end = m.currentGlobalPosition(to, T), gap = add(end, moon.position, -1), far = size(gap), at = (locations, qt, ms) => tracker.update({ ...ship({ speed: 0 }, T + ms), locations, qt }, null, to)
+  const near = [{ id: 'Stanton3b', name: 'Wala' }]
+  at(near, undefined, 0)
+  for (let i = 1; i <= 20; i++) at([], { state: 4, target: to.name, remaining: far * (1 - i / 20.001) }, i * 500)
+  const out = at([], { state: 0 }, 10_500)
+  assert(size(add(out.pos, end, -1)) < 1)
+  assert.equal(tracker.spaceWay.by, 'jump')
+  assert(angle(tracker.spaceWay.dir, gap) < 0.01)
+})
+test('a climb out of reach of the ground goes on in the direction it had', () => {
+  const tracker = new m.Tracker(), start = m.localKmToGlobal([R + 40, 0, 0], world, T)
+  const fly = (at, flight) => tracker.update(ship({ coupled: true, landed: false, speed: 1000, climb: 200, heading: 90, radar: 40_000, ...flight }, at), at === T ? { x: start[0], y: start[1], z: start[2], at: T, source: 'clipboard' } : null)
+  let out
+  for (let t = 0; t <= 5000; t += 100) out = fly(T + t, { altitude: 40_000 + t * 0.2 })
+  const left = out.pos
+  for (let t = 5100; t <= 35_000; t += 100) out = fly(T + t, { altitude: undefined, heading: 0 })
+  assert.equal(out.confidence, 'ESTIMATED')
+  assert(Math.abs(m.distanceMeters(left, out.pos) - 30_000) < 300, String(m.distanceMeters(left, out.pos)))
+  assert(Math.abs(m.wayHeading(out.pos, world, tracker.spaceWay, T + 35_000) - 90) < 3)
+  // Landed or decoupled, nothing says where it goes.
+  const other = new m.Tracker()
+  other.update(ship({ coupled: false, altitude: 40_000, speed: 1000, climb: 200, heading: 90 }, T), { x: start[0], y: start[1], z: start[2], at: T, source: 'clipboard' })
+  other.update(ship({ coupled: false, altitude: undefined, speed: 1000 }, T + 100), null)
+  assert.equal(other.spaceWay, undefined)
+})
 test('near the destination it is flown to directly, and a world in between is pointed out', () => {
   const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
   const u = unit(spot.localKm)
@@ -147,6 +231,24 @@ test('near the destination it is flown to directly, and a world in between is po
   // A stop the player added is never skipped.
   assert.equal(m.steerLeg([leg(om, 'waypoint'), legs[1]], above, T).leg.id, om.id)
   assert.equal(m.steerLeg([], above, T), null)
+})
+test('orbital markers turn with their world, so the distances to them always tell the same place', () => {
+  const marks = [1, 2, 3, 4, 5, 6].map((n) => m.getPois().find((p) => p.containerId === world.id && p.name === `OM-${n}`))
+  const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
+  const gaps = (t) => marks.map((om) => size(add(m.currentGlobalPosition(om, t), m.currentGlobalPosition(spot, t), -1)) / 1000)
+  const real = marks.map((om) => size(add(om.localKm, spot.localKm, -1)))
+  for (const hours of [0, 1, 2.3, 7]) gaps(T + hours * 3600_000).forEach((km, i) => assert(Math.abs(km - real[i]) < 0.01, `OM-${i + 1} after ${hours} h`))
+  // A station keeps its place while the ground turns below it.
+  const station = m.getPois().find((p) => p.containerId === world.id && p.kind !== 'orbital-marker' && p.localKm && !m.isSurfaceOffset(p.localKm, world))
+  if (station) assert.deepEqual(m.currentGlobalPosition(station, T), m.currentGlobalPosition(station, T + 3600_000))
+})
+test('the quantum way to the far side of a world passes its markers one after the other, and never the one you are at', () => {
+  const of = (name) => m.getPois().find((p) => p.containerId === world.id && p.name === name)
+  const spot = { ...m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world)), id: 'port', name: 'Port', qtMarker: true, localKm: [R * 0.98, R * 0.2, 0] }
+  const way = (km) => m.planQtRoute(m.localKmToGlobal(km, world, T), spot, { atMs: T }).hops.slice(1).map((h) => h.name)
+  assert.deepEqual(way([-R * 0.7, R * 0.72, 0]), ['OM-3', 'OM-5', 'Port'])
+  assert.deepEqual(way(of('OM-3').localKm), ['OM-5', 'Port'])
+  assert.deepEqual(way(of('OM-5').localKm), ['Port'])
 })
 test('the readout is honest: no course, no angle, and on course only when it is', () => {
   const here = [2e10, 1e10, 5e6]
@@ -209,6 +311,39 @@ test('from an unknown start, only arriving at a small place says where the playe
   assert.equal(arrived.tracker.spaceWay, undefined)
   assert.equal(jump({ from: [1e10, 2e10, 0], to: body('Crusader'), known: false }).result.pos, undefined)
   assert.equal(jump({ from: [1e10, 2e10, 0], to: station, known: false, share: 0.5 }).result.pos, undefined)
+})
+test('a jump to a place on the ground ends short of it, with the nose turned to it', () => {
+  const to = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world)), r = size(to.localKm)
+  const start = m.localKmToGlobal(to.localKm.map((v) => -v * (1 + 12 / R)), world, T)
+  for (const known of [true, false]) for (const heading of [0, 95, 274]) {
+    const arrive = (flight) => {
+      const tracker = new m.Tracker()
+      let at = T
+      if (known) tracker.update(ship({ speed: 0, altitude: 12_000 }, at), { x: start[0], y: start[1], z: start[2], at, source: 'clipboard' })
+      for (const remaining of [9e5, 4e5, 1e4]) tracker.update({ ...ship({ speed: 0 }, at += 500), qt: { state: 4, target: to.name, remaining } }, null, to)
+      const result = tracker.update({ ...ship({ speed: 0, ...flight }, at += 500), qt: { state: 0 } }, null)
+      return { ...result, km: m.globalToLocalKm(result.pos, world, at) }
+    }
+    const out = arrive({ heading, altitude: 13_000 })
+    assert.equal(out.confidence, 'ESTIMATED')
+    assert(Math.abs(size(add(out.km, to.localKm, -1)) - 25.3) < 0.2)
+    assert(Math.abs(size(out.km) - R - 13) < 0.01)
+    assert(Math.abs(((m.surfaceBearingDeg(out.km, to.localKm) - heading + 540) % 360) - 180) < 0.1)
+    assert(out.drift <= 2000)
+    // Where the game gives no height or heading, it may be anywhere around.
+    assert(arrive({ heading: 0, altitude: undefined }).drift >= 25_000)
+  }
+})
+test('over the map the place on the ground leads, and never a stop of the jump', () => {
+  const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
+  const om = m.getPois().find((p) => p.containerId === world.id && p.kind === 'orbital-marker')
+  const leg = (place, role) => ({ id: place.id, name: place.name, place, position: place.position, role })
+  const at = (km) => m.localKmToGlobal(unit(spot.localKm).map((v) => -v * (R + km)), world, T)
+  const stops = [leg(om, 'detour'), leg(spot, 'destination')]
+  assert.equal(m.groundStop(stops, at(1)).id, spot.id)
+  assert.equal(m.groundStop(stops, at(R)), null)
+  assert.equal(m.groundStop(stops, null), null)
+  assert.equal(m.groundStop([leg(om, 'destination')], at(1)), null)
 })
 test('a rising calibration shows the nose is on the quantum target, and a standing one does not', () => {
   const here = [2e10, 1e10, 5e6], to = body('Crusader'), tracker = new m.Tracker()
@@ -317,4 +452,24 @@ test('arriving and opening an inventory give a place from the log, but old lines
   feed(600_000, inventory)
   feed(600_000, arrived)
   assert.deepEqual(seen.map((e) => [e.type, e.place]), [['location-hint', 'RR_ARC_LEO'], ['arrived', undefined]])
+})
+
+test('nothing points to a place that may be on any side of the ship', () => {
+  // Straight after a jump to a station from an unknown place, the app only knows the ship is somewhere around it.
+  const place = m.getAllPlaces().find((p) => p.name === 'Everus Harbor')
+  const tracker = new m.Tracker()
+  const qt = { state: 4, target: { id: '', name: place.name }, remaining: 4e5, spool: 0, calibration: 0 }
+  tracker.update({ ...ship({ altitude: undefined }), qt }, null, place)
+  const out = tracker.update({ ...ship({ altitude: undefined }, T + 200), qt: { state: 1, calibration: 0 } }, null)
+  assert.equal(out.confidence, 'ESTIMATED')
+  const leg = { id: place.id, name: place.name, place, position: place.position, role: 'destination', distanceM: 0 }
+  const steer = { leg, goal: leg, blocker: null, jump: [] }
+  const seen = m.spaceNav(out.pos, steer, null, T + 200, out.drift)
+  assert(seen.near >= 20_000 && !seen.finder && !seen.course && seen.off === null)
+  // Any other spot inside the rough area, also with a course.
+  const course = m.lineCourse([1, 0, 0], T)
+  assert(m.spaceNav(add(out.pos, [9000, 0, 0]), steer, course, T, 20_000).near)
+  // Far enough away, or with a measured position, the marker points as before.
+  assert.equal(m.spaceNav(add(out.pos, [30_000, 0, 0]), steer, course, T, 20_000).near, null)
+  assert(m.spaceNav(add(out.pos, [9000, 0, 0]), steer, course, T).course)
 })

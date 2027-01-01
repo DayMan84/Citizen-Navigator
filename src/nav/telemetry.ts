@@ -2,8 +2,9 @@ import type { Frame } from '../../electron/services/telemetry'
 import type { PlayerFix } from '@/store/navStore'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { SYSTEM_IDS } from '@/data/systems'
-import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal } from './frames'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal, surfaceBearingDeg } from './frames'
 
+import { compassCourse } from './spaceNav'
 import { groundHeight, TerrainMatch, type Grid } from './terrainMatch'
 
 type Vec = [number, number, number]
@@ -135,7 +136,15 @@ export type Confidence = 'FIXED' | 'TRACKING' | 'ESTIMATED' | 'QUANTUM' | 'APPRO
 export type Result = { course?: number; confidence: Confidence; pos?: Vec; progress?: number; drift?: number }
 
 /** Which way the ship goes in open space, and how that was found. */
-export type SpaceWay = { dir: Vec; at: number; by: 'fixes' | 'jump' | 'aligned' }
+export type SpaceWay = { dir: Vec; at: number; by: 'fixes' | 'jump' | 'aligned' | 'climb'; /** Nothing has pushed the ship off this line up to now, so it still holds. */ until?: number }
+
+/** Turned further than this, the line says too little about where the ship is going. */
+const TURNED_RAD = (6 * Math.PI) / 180
+const GRAVITY = 9.81
+/** After a silence longer than this, the jump may be another one. */
+const BROKEN_MS = 60_000
+/** Slower than this, a small push turns the ship too far to keep count of. */
+const STEADY_MPS = 100
 
 /**
  * Direction of travel in open space, where the game reports a speed but no heading or altitude.
@@ -151,6 +160,13 @@ class SpaceCourse {
   at = 0
   /** Share of the distance flown that the estimate may be out by. */
   error = 0
+  /** How far the line flown may have bent since then, in radians. */
+  turned = 0
+  /** The last moment that was measured. */
+  held?: number
+  private speed?: number
+  /** Slow since then. The nose can have gone anywhere without a push, and the ship after it. */
+  private slowed = false
   /** Metres flown since the frame before, for every frame whether or not a position is known. */
   step(f: Frame) {
     const now = f.gameAt ?? f.at
@@ -158,16 +174,27 @@ class SpaceCourse {
     this.clock = now
     if (!f.actor || f.reset || !f.flight || f.flight.speed < 0 || f.qt?.state === 4 || f.ship !== this.ship || dt < 0 || dt > 1.5) {
       this.ship = f.ship
-      this.from = this.way = undefined
+      this.from = this.way = this.speed = undefined
       return 0
     }
-    const metres = f.flight.speed*dt
+    // Away from every world the g-force is all that pushes the ship. Near one it also holds the ship up. What does not change its speed bends its way, to no one knows which side.
+    const { speed, g, density } = f.flight
+    if (speed < STEADY_MPS) this.slowed = true
+    if (g != null && !(density > 0) && !currentWorld(f) && this.speed != null && dt > 0 && !this.slowed) {
+      const push = g*GRAVITY*0.95, along = (speed-this.speed)/dt
+      if (this.way) this.turned += Math.min(Math.PI, Math.sqrt(Math.max(0, push**2-along**2))*dt/Math.max(speed, 1))
+      this.held = f.at
+    } else if (dt > 0) this.held = undefined
+    this.speed = speed
+    const metres = speed*dt
     this.flown += metres
     return metres
   }
   /** A direction found without fixes: the line of a jump, or a quantum target the nose is on. */
   aim(dir: Vec, by: SpaceWay['by'], at: number, error: number) {
-    [this.way, this.by, this.at, this.error] = [dir, by, at, error]
+    [this.way, this.by, this.at, this.error, this.turned] = [dir, by, at, error, 0]
+    this.slowed = !(this.speed! >= STEADY_MPS)
+    this.held = undefined
   }
   /** After a jump, no earlier fix is on the same line. */
   restart() {
@@ -202,10 +229,38 @@ const CREEP_M = 1000
 const JUMP_SPREAD_M = 5000
 /** Coming out near a place, from who knows which side. */
 const NEAR_SPREAD_M = 20_000
+/**
+ * A jump to a place on the ground ends this far from it in a straight line, with the nose turned to it.
+ * Worked out from three jumps to two places on microTech, which were all within half a kilometre of it.
+ */
+const GROUND_EXIT_KM = 25.3
+const GROUND_EXIT_SPREAD_M = 2000
+/** Without a heading it can be on any side of the place. */
+const GROUND_SPREAD_M = 26_000
 /** A spot this vague is not worth keeping. */
 const VAGUE_M = 1e8
 /** After a jump the ship may go any way it likes for this long before the spot is given up. */
 const ADRIFT_M = 50_000
+/** The same, in open space. */
+const OPEN_M = 1_000_000
+
+/** Where a jump to a place comes out, and how far that may be off. */
+function exitAt(place: MapPlace, f: Frame, at: number): { pos: Vec; spread: number } {
+  const pos = currentGlobalPosition(place, at), host = place.containerId ? getBody(place.containerId) : undefined
+  if (!host?.radiusKm || !place.localKm || !isSurfaceOffset(place.localKm, host)) return { pos, spread: NEAR_SPREAD_M }
+  const i = f.flight, r = Math.hypot(...place.localKm)
+  const up = i?.altitude == null ? Infinity : host.radiusKm + i.altitude/1000 - r
+  const along = GROUND_EXIT_KM**2 - up**2
+  if (!i || !(up > 0) || !(along > 0)) return { pos, spread: GROUND_SPREAD_M }
+  // Step back from the place until the ship's heading leads to it. North turns a little on the way.
+  let back = i.heading + 180, km = place.localKm
+  for (let n = 0; n < 3; n++) {
+    km = advance(place.localKm, { ...i, landed: false, heading: back, speed: Math.sqrt(along)*1000, climb: 0 }, 1)
+    back += i.heading - surfaceBearingDeg(km, place.localKm)
+  }
+  const size = Math.hypot(...km)
+  return { pos: localKmToGlobal(km.map(v => v*(r+up)/size) as Vec, host, at), spread: GROUND_EXIT_SPREAD_M }
+}
 
 export class Tracker {
   private space = new SpaceCourse()
@@ -213,11 +268,14 @@ export class Tracker {
   private last = 0
   private anchor = 0
   private distance = 0
-  private jump?: { start: Vec; dir: Vec; id: string; total: number; left: number; step: number; spread: number }
+  private jump?: { place: MapPlace; start: Vec; dir: Vec; id: string; total: number; left: number; step: number; spread: number }
   /** Where a jump from an unknown place is going. */
-  private bound?: { place: MapPlace; left: number }
+  private bound?: { place: MapPlace; left: number; total: number }
+  /** Roughly where the ship was before a jump: the last position, or the world the game named. */
+  private origin?: Vec
   /** The spot comes from a jump, not from a measurement. */
   private jumped = false
+  private broken?: { jump: Tracker['jump']; bound: Tracker['bound']; ship?: string; at: number }
   /** The last real measurement, which a jump leaves as it was. */
   private measured?: number
   private calibrated = 0
@@ -227,6 +285,8 @@ export class Tracker {
   private verticalResidual = 0
   private altitude?: number
   private heading?: number
+  /** The last direction flown while the game still gave a heading. */
+  private climbing?: { dir: Vec; at: number }
   private uncertainty = 0
   /** Milliseconds spent moving since the fix. Hovering does not wear a position out. */
   private moving = 0
@@ -235,7 +295,10 @@ export class Tracker {
   private correction?: number
   private canCompare = false
   get lastCorrection() { return this.correction }
-  get spaceWay(): SpaceWay | undefined { return this.space.way && { dir: this.space.way, at: this.space.at, by: this.space.by } }
+  get spaceWay(): SpaceWay | undefined {
+    const { way, at, by, turned, held } = this.space
+    return way && turned < TURNED_RAD ? { dir: way, at, by, ...(held != null ? { until: held } : {}) } : undefined
+  }
   get measuredAt() { return this.jumped ? this.measured : this.anchor || undefined }
   private forgetCalibration() {
     this.errorRate = 0.025
@@ -257,13 +320,34 @@ export class Tracker {
   reset(at: number) {
     this.pos = this.jump = this.bound = undefined
     this.jumped = false
-    this.clock = this.heading = this.altitude = undefined
+    this.broken = undefined
+    this.clock = this.heading = this.altitude = this.climbing = undefined
     this.match = this.held = this.lastCoursePoint = undefined
     this.terrainOnly = this.parked = false
     this.forgetCalibration()
     this.anchor = this.moving = 0
     this.blockedAt = at
     this.last = 0
+  }
+  /** The telemetry fell silent, as in a short freeze of the game. A jump under way is kept, as the distance left still tells where on its line the ship is. */
+  lose(at: number) {
+    const { jump, bound, sessionShip, broken } = this
+    this.reset(at)
+    this.broken = broken
+    if (jump || bound) this.broken = { jump, bound, ship: sessionShip, at }
+  }
+  private resume(f: Frame, target?: MapPlace) {
+    const b = this.broken, left = f.qt?.remaining
+    if (!b || (f.qt?.state === 4 && (!target || left == null) && f.at - b.at < BROKEN_MS)) return
+    this.broken = undefined
+    const was = b.jump ?? b.bound!
+    if (f.qt?.state !== 4 || !target || was.place.id !== target.id || left == null || left < 0 || left > was.left || f.at - b.at > BROKEN_MS) return
+    if (!b.jump) return void (this.bound = b.bound)
+    this.jump = b.jump
+    this.pos = b.jump.start
+    this.sessionShip = b.ship
+    this.uncertainty = b.jump.spread
+    this.anchor = this.last = f.at
   }
   /** Carries on from where a jump came out. */
   private emerge(pos: Vec, spread: number, dir: Vec | undefined, f: Frame): Result {
@@ -286,13 +370,21 @@ export class Tracker {
     const now = f.at
     const flown = this.space.step(f)
     const fallback: Result = { confidence: f.locations.length ? 'APPROXIMATE' : 'LOST' }
-    if (!f.actor || f.reset || (this.last && now - this.last > 1500)) this.reset(now)
-    if (!f.actor || f.reset) return fallback
+    // A fix taken while the game stood still is newer than anything known before, so it counts.
+    const quiet = this.last && now - this.last > 1500
+    if (!f.actor || f.reset) this.reset(now)
+    else if (quiet) this.lose(this.last)
+    if (!f.actor || f.reset) {
+      this.origin = undefined
+      return fallback
+    }
+    if (f.qt?.state !== 4 && !this.bound && !this.jump) this.origin = this.pos ?? currentWorld(f)?.position ?? this.origin
     const fresh = fix && (fix.source === 'clipboard' || fix.source === 'manual') &&
       fix.label !== 'LAST KNOWN' && fix.at > this.blockedAt && fix.at > this.anchor && now - fix.at < 10000
     const gameDelta = f.gameAt != null && this.clock != null ? f.gameAt - this.clock : undefined
     if (gameDelta != null && (gameDelta < 0 || gameDelta > 1500)) {
-      this.reset(now)
+      if (gameDelta > 0) this.lose(this.last || now)
+      else this.reset(now)
       return fallback
     }
     this.clock = f.gameAt
@@ -335,6 +427,7 @@ export class Tracker {
       this.terrainOnly = this.parked = false
       this.jump = undefined
     }
+    this.resume(f, target)
     const previous = this.last
     const dt = Math.max(0, (gameDelta ?? (now - previous))/1000)
     this.last = now
@@ -342,12 +435,18 @@ export class Tracker {
     const bound = this.bound
     if (bound && q?.state !== 4) {
       this.bound = undefined
-      if (!this.pos && bound.left < 1e6) return this.emerge(currentGlobalPosition(bound.place, now), NEAR_SPREAD_M, undefined, f)
+      if (!this.pos && bound.left < 1e6) {
+        const { pos, spread } = exitAt(bound.place, f, now)
+        // Across the system, even the world it came from is enough to tell the line of the jump.
+        const gap = this.origin && pos.map((v,k) => v-this.origin![k]), far = gap ? Math.hypot(...gap) : 0
+        const line = far > 1e9 && Math.abs(far-bound.total) < far*0.05 ? gap!.map(v => v/far) as Vec : undefined
+        return this.emerge(pos, spread, line, f)
+      }
     }
     if (!this.pos) {
       // A world is far too large for its middle to stand in for the player.
       if (q?.state === 4 && target && q.remaining != null && !['planet','moon','star'].includes(target.kind)) {
-        this.bound = { place: target, left: q.remaining }
+        this.bound = { place: target, left: q.remaining, total: bound?.place.id === target.id ? Math.max(bound.total, q.remaining) : q.remaining }
       }
       return fallback
     }
@@ -359,7 +458,7 @@ export class Tracker {
           const d = Math.hypot(...end.map((v,k) => v - this.pos![k]))
           // A curved or unrelated leg cannot be inferred safely from remaining distance.
           if (Math.abs(d-left) <= Math.max(d*0.1, (target.radiusKm ?? 0)*3000, 5000))
-            this.jump = { start: this.pos, dir: end.map((v,k) => (v-this.pos![k])/d) as Vec, total: left, left, id: target.id, step: 0, spread: this.uncertainty }
+            this.jump = { place: target, start: this.pos, dir: end.map((v,k) => (v-this.pos![k])/d) as Vec, total: left, left, id: target.id, step: 0, spread: this.uncertainty }
         }
         const j = this.jump
         if (j && j.id === target.id && left <= j.left) {
@@ -376,12 +475,14 @@ export class Tracker {
         return { confidence: 'QUANTUM', pos: this.pos, progress: 1-this.jump.left/this.jump.total }
       }
       this.reset(now)
-      if (target && left != null && !['planet','moon','star'].includes(target.kind)) this.bound = { place: target, left }
+      if (target && left != null && !['planet','moon','star'].includes(target.kind)) this.bound = { place: target, left, total: left }
       return fallback
     }
     if (this.jump) {
       const j = this.jump
       const arrived = j.left < 1e6
+      const ground = arrived && exitAt(j.place, f, now)
+      if (ground && ground.spread === GROUND_EXIT_SPREAD_M) return this.emerge(ground.pos, ground.spread, undefined, f)
       const run = arrived ? j.total : j.total-j.left
       return this.emerge(j.start.map((v,k) => v+j.dir[k]*run) as Vec,
         Math.max(JUMP_SPREAD_M, j.spread, arrived ? 0 : j.step*2), j.dir, f)
@@ -399,13 +500,24 @@ export class Tracker {
     if (!fresh && !hovering) this.moving += dt*1000
     // Which way a creeping ship goes is not always known, but how far it can have gone is.
     const creeping = !!i && !i.landed && i.speed >= 0 && i.speed < CREEP_MPS && this.uncertainty+flown < CREEP_M
-    const adrift = this.jumped && this.uncertainty+flown < ADRIFT_M
-    if (!fresh && i && i.altitude == null && !i.landed && this.moving < 120000 && this.sessionShip === f.ship) {
+    // Climbing out of reach of the ground, the ship goes on the way it was going.
+    if (i?.altitude != null) {
+      const from = i.coupled === true && !i.landed && !this.terrainOnly && containerForPoint(this.pos)
+      const course = from && compassCourse(this.pos, from, i, now)
+      this.climbing = course ? { dir: course.forward, at: now } : undefined
+    } else if (this.climbing) {
+      if (i && !i.landed && now-this.climbing.at < 1500) this.space.aim(this.climbing.dir, 'climb', now, 0.25)
+      this.climbing = undefined
+    }
+    // Between the worlds a few hundred kilometres hardly change the way to anything.
+    const open = !containerForPoint(this.pos)
+    const adrift = (this.jumped || open) && this.uncertainty+flown < (open ? OPEN_M : ADRIFT_M)
+    if (!fresh && i && i.altitude == null && !i.landed && (open ? this.uncertainty < OPEN_M : this.moving < 120000) && this.sessionShip === f.ship) {
       const course = hovering ? undefined : this.space.move(this.pos,flown)
       const next = course ?? (hovering || creeping || adrift ? this.pos : undefined)
       if (next) {
         this.pos = next
-        this.uncertainty += course ? flown*this.space.error + dt*0.5 : flown
+        this.uncertainty += course ? flown*Math.min(1, this.space.error+this.space.turned) + dt*0.5 : flown
         // Ready to carry on over the ground once the game reports an altitude.
         this.world = containerForPoint(next)?.id
         this.held = this.heading = this.altitude = this.match = undefined

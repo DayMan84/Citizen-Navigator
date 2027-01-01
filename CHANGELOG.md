@@ -1,5 +1,51 @@
 # Changes
 
+## Not released yet
+
+**New**
+
+- **Passenger flights through jump gates:** from Second Officer on, people also want to fly between Stanton, Pyro and Nyx. The route leads to the gate, and after the jump on to the destination. The expected time includes the tunnel, and each gate adds half of the normal pay.
+- **Tours through jump gates:** take guests from any system to the sights of another, or on **Three suns** to all three. Nyx has its first tour, **Free worlds of Nyx**, with Nyx I, Levski and a service station in the Keeger Belt.
+- **Several destinations at once:** your passenger flight, your own route and the destination set in the game no longer replace each other. One leads, and the others stay marked on the flight card in their own colour when they are on the same world. After a detour the way leads on to your flight. **Routes → Also under way** switches between them.
+
+**Changed**
+
+- **Passenger flights stay out of hostile territory:** no flight or tour leaves from, goes to or passes a place that may shoot at you. That leaves out underground facilities such as the MT DataCenters, Grim HEX, Ruin Station, the outposts of XenoThreat and the Headhunters, and settlements on Nyx I within 5 km of a fort, cache or security post. A flight you have already taken stays as it is.
+- **Fewer tour stops for the same reason:** the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+- **Tour sights are easier to get right:** the height, the speed and the side each count by your best 10 seconds at the sight, not by the average. So a waypoint inside a mountain no longer spoils it. You may be further off, and once you have been within 5 km, everything up to 10 km away still counts. The result can get better until you leave.
+- **Rivers are long now:** flying low and slow along a river counts up to 20 km from its waypoint. The rivers of Hurston no longer ask for a side, because the map does not know their course, and neither does The Canyon River.
+- **A tour sight is never over before you get there:** it waits while you are still getting closer.
+- **The Canyon River on microTech** was marked on a hill. Its waypoint is now between the canyon walls, 9 km further east, and the whole river from below the hill to the lake counts, along its bends.
+- **Tour sights count in turn:** only the next one on the list, and only once you have come down to twice the height it asks for. Before, flying high past a later sight used it up with a bad result.
+- **A destination you set in the game's star map** takes the lead on the minimap at once. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them.
+- **A lost ship costs less:** three times what the flight pays at best instead of five, and nothing at all if the ship has not flown 1 km yet. Points for ships you lost before this version are given back once, and those losses no longer count for your rating.
+
+**Fixed**
+
+- **A destination you set in the game shows on the minimap right away, not after the first jump:** the game's log often gives only a number for it. The app now works out the place from the worlds the log names, from the way the game routes round them, and from its fuel estimate, which tells how far it is. Sometimes none of these is enough. Then the card says **Set in the game** until the first jump gives the name.
+- **Old destinations from the game no longer stay:** a new one replaces the last one even while its name is unknown, and once you have been there, the next jump takes it off.
+- **A short freeze of the game during a jump** no longer turns the destination into **Unknown**, and the map keeps your position.
+- **Low over one world with a destination on another,** the minimap points the way to it instead of to an orbital marker of the world below.
+- **Places in Pyro from the game's log:** the app reads the codes of its worlds and stations, and no longer takes an outpost for the star.
+- **Your course in deep space lasts as long as you fly straight:** it used to go after 45 seconds, and your position after two minutes. The app now uses the g-force to tell that you are still on the same line, and drops the course as soon as you turn. It needs 100 m/s or more.
+- **A jump across the system shows its line** on arrival, also when the app did not know exactly where you started.
+- **Nothing keeps you at the last place after a jump:** a position that came from the game's log, such as a base on a moon, could stay when the app did not know the place you jumped to.
+- **Line up with your waypoint while hovering:** in the view of open space near a world, the blue diamond stood still below 5 m/s. It now moves as you turn, so you can bring it to the middle before you leave. In deep space the game sends no heading, so the diamond can't follow your turns there. It is dashed then, and the card says so.
+- **After a jump to a place on the ground, the arrow points to it:** such a jump ends about 21 km short of the place. The app thought you were right above it, so flying on sent you back the other way. It now works out where you came out from your heading and height. Where the game gives neither, the card shows no arrow, only how far away the place is at most, and asks for `/showlocation`.
+- **The box on the large map names the same stop as the flight card** while you are over the world of your destination.
+- **The way back at the end of a tour leads to the port:** once the last sight was seen, the arrow on the minimap turned to an orbital marker, the first stop of a quantum jump, instead. Over the map it now always leads over the ground to a place on the same world. Climb into space and the card shows the jump. A route you picked in the planner is still followed stop by stop.
+- **Orbital markers are where the game has them:** they turn with their world. The app kept them still, so the map, the distances to them and the quantum routes past them could be far off, depending on the time of day. The way to the far side of a world also goes past two markers now when one is not enough.
+- **The flight card names the right stop while your position is unknown:** it showed the end of the route, such as the port a tour goes back to, and its name was half hidden. It now shows the next stop, and on a tour the distance to it for as long as that is known.
+- **The planet map stays on in a low orbit:** on the way to a place on the ground, the flight card switched to the view of open space from a height of 30 km, often with no direction at all. It now keeps the map up to the height of the orbital markers. Where the game gives no heading, the arrow follows your climb, or the line between two `/showlocation` readings.
+- **A new passenger flight shows up on the minimap by itself:** the destination of the last flight used to stay there and keep the new one off.
+- **`/showlocation` sticks in the passenger flights window:** while flying decoupled or away from a world, the way to the next sight vanished again after a moment. The app now keeps your last position, counts how far you have flown since, and asks again only when that matters.
+- **`/showlocation` while the game stutters** is no longer ignored.
+- **Quantum jumps no longer sit at 99%:** the percentage on the flight card now shows how much of the time has passed, not of the distance. On a long jump the drive brakes through the last 1% for around 20 seconds. It also keeps its place when telemetry pauses for a moment.
+- **The waypoint no longer jumps about after a jump to a station:** without `/showlocation` the app only knows roughly where you came out. While your destination is inside that area, the card says how far away it is at most, and points nowhere.
+- **The seatbelt sign is centered:** on the circle it now sits exactly in the middle of the bottom.
+- **A skull when your passengers die:** an animated skull shows large on the screen, on the flight card and in the letter. Before, there was only a small gray face.
+- **Shorter quantum announcement:** the flight attendant only gives the full one at the first jump of a flight or tour, and a short line at later ones.
+
 ## 0.7.1 (2026-12-31)
 
 **New**

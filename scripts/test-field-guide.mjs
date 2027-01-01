@@ -125,3 +125,20 @@ test('only the ship the route was set in can clear it, not another ship loading 
   assert.deepEqual(seen, ['route-destination', 'route-cleared'])
   w.stop()
 })
+test('choosing a destination in the game counts each time, and working the way out again does not', () => {
+  const seen = [], w = new GameLogWatcher()
+  w.onEvent = (e) => seen.push([e.place, e.picked])
+  const line = (text, at = Date.now()) => w.parseLine(`<${new Date(at).toISOString()}> [Notice] <Nav> | NOT AUTH | ORIG_600i_1[1]|CSCItemNavigation::${text}`)
+  const pick = (at) => { line('Player has selected point OOC_Stanton_2b_Daymar as their destination', at); w.flushPending() }
+  pick(), pick()
+  line('Successfully calculated route to OOC_Stanton_2b_Daymar')
+  w.flushPending()
+  const place = seen[0][0]
+  assert.deepEqual(seen, [[place, true], [place, true]])
+  line('Successfully calculated route to OOC_Stanton_1_Hurston')
+  w.flushPending()
+  // Chosen long before the app started.
+  pick(Date.now() - 3600_000)
+  assert.deepEqual(seen.slice(2).map((s) => s[1]), [false, false])
+  w.stop()
+})
