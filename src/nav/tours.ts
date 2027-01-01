@@ -4,7 +4,7 @@ import { bearingTo, currentGlobalPosition } from './frames'
 import { isHostile } from './hostile'
 import { toSurfaceM } from './liveNav'
 import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
-import { AHEAD_M, LOOK_S, SIGHT_M, type Offer, type Sight, type Way } from './passengers'
+import { AHEAD_M, DOWN_TO, LOOK_S, SIGHT_M, STAY_M, type Offer, type Sight, type Way } from './passengers'
 import { REFUEL_S, type Drive } from './routePlan'
 
 /**
@@ -17,17 +17,20 @@ import { REFUEL_S, type Drive } from './routePlan'
  */
 export type Tour = { id: string; name: string; system: string; sights: Sight[] }
 
+/** Ours to choose. John flew along The Canyon River 17.6 km before its point. Nothing says on which side such a river is, so none is asked for. */
+const RIVER_M = 20_000
+
 export const TOURS: Tour[] = [
   { id: 'microtech-rivers', name: 'Rivers of microTech', system: 'stanton', sights: [
     { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
-    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100, side: 'starboard' } },
+    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', wide: RIVER_M, told: 'starboard', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100 } },
     { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.', pass: { height: 250, speed: 80, side: 'starboard' } },
   ] },
   { id: 'hurston-waters', name: 'Coast and rivers of Hurston', system: 'stanton', sights: [
     { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island, with the old rig Ocean Forge 2 km away.', pass: { height: 300, speed: 100, side: 'starboard' } },
-    { id: 'hurston__river-13', name: 'The Northern Rivers', about: 'One of a group of rivers in the north of Hurston.', pass: { height: 300, speed: 120, side: 'port' } },
-    { id: 'hurston__river-1', name: 'The Polar River', about: 'A river close to the south pole.', pass: { height: 300, speed: 100, side: 'starboard' } },
+    { id: 'hurston__river-13', name: 'The Northern Rivers', wide: RIVER_M, about: 'One of a group of rivers in the north of Hurston.', pass: { height: 300, speed: 120 } },
+    { id: 'hurston__river-1', name: 'The Polar River', wide: RIVER_M, about: 'A river close to the south pole.', pass: { height: 300, speed: 100 } },
   ] },
   { id: 'daymar-canyons', name: 'Canyons of Daymar', system: 'stanton', sights: [
     { id: 'daymar__javelin-wreck', name: 'UEES Flyssa', about: 'The wreck of a Javelin destroyer that came down in 2862. Players searched two weeks for it.', pass: { height: 250, speed: 80, side: 'port' } },
@@ -74,6 +77,12 @@ export const TOURS: Tour[] = [
     { id: 'bloom__bueno-ravine', name: 'Bueno Ravine', about: 'An outpost named after a ravine.', pass: { height: 400, speed: 100, side: 'port' } },
   ] },
 ]
+
+/** A tour taken on an older version, with what its sights ask for now. */
+export function refreshed(o: Offer): Offer {
+  const now = TOURS.find((t) => t.id === o.tour?.id)?.sights
+  return o.tour && now ? { ...o, tour: { ...o.tour, sights: o.tour.sights.map((s) => now.find((n) => n.id === s.id) ?? s) } } : o
+}
 
 /** Whether a ship is a luxury, touring or exploration ship with seats for guests. */
 export const isTourer = (cabins: Cabin[], ship: { key: string; name: string }) => Boolean((findShip(cabins, ship.key) ?? findShip(cabins, ship.name))?.touring)
@@ -194,6 +203,18 @@ export function sightsNear(o: Offer, where: { system: string; pos: Point | null;
   return o.tour.sights.flatMap((s, i) => {
     const there = closest(s, where.pos!, where.at)
     return there && distanceMeters(where.pos!, there) < within ? [i] : []
+  })
+}
+/**
+ * The sights a ship is at. One that was begun holds on for longer. A river goes on past its point, and who flies low and
+ * slow in its reach has found it.
+ */
+export function sightsAt(o: Offer, where: Parameters<typeof sightsNear>[1], begun: (i: number) => boolean, flight?: { radar?: number; speed?: number }): number[] {
+  const sights = o.tour?.sights ?? [], { radar = -1, speed = Infinity } = flight ?? {}
+  return sights.flatMap((s, i) => {
+    const low = s.wide && radar >= 0 && radar <= (s.pass?.height ?? 0) * DOWN_TO && speed <= (s.pass?.speed ?? 0) * DOWN_TO
+    const within = Math.max(SIGHT_M, begun(i) ? STAY_M : 0, s.wide && (begun(i) || low) ? s.wide : 0)
+    return sightsNear(o, where, within).includes(i) ? [i] : []
   })
 }
 export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => [...sightsNear(o, where, AHEAD_M),

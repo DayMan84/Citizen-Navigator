@@ -53,7 +53,7 @@ export const AHEAD_M = 15_000
 const PASS_CLOSE = 0.3
 const PASS_LOST = 1
 /** Ours to choose: a sight starts to count once the ship is down to this many times the height asked for, and a pilot who stays above that hears of it after this many seconds. */
-const DOWN_TO = 2
+export const DOWN_TO = 2
 const TOO_HIGH_S = 15
 /** Degrees from the nose or the tail within which a sight is on neither side. */
 const SIDE_EDGE = 10
@@ -88,7 +88,7 @@ export type Stop = { id: string; name: string; system: string }
 /** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
 export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
 /** Something to look at on a tour. The id is that of a place on the map. */
-export type Sight = { id: string; /** Its other end on the map, for one that is long. */ to?: string; name: string; about: string; pass?: Pass }
+export type Sight = { id: string; /** Its other end on the map, for one that is long. */ to?: string; /** Metres it goes on from its point, for a river whose course the map does not know. */ wide?: number; /** The side its recording speaks of, where none is asked for. */ told?: Pass['side']; name: string; about: string; pass?: Pass }
 /** How the passengers want to fly past it. Height is in metres above the ground, speed in m/s. Only what the game can tell there is asked. */
 export type Pass = { height?: number; speed?: number; side?: 'port' | 'starboard' }
 export type PassPart = keyof Pass
@@ -224,7 +224,7 @@ export const stayS = (s: Pick<Seen, 'needS'>) => Math.max(LOOK_S, s.needS ?? 0)
 export const partScore = (s: Seen, part: PassPart) => s.flown?.[part]?.best ?? null
 /** How well a sight was flown past in all, or undefined when nothing was measured. */
 function passScore(s: Seen, pass: Pass | undefined) {
-  const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => partScore(s, p) ?? []) : []
+  const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => (pass[p] && partScore(s, p)) ?? []) : []
   return parts.length ? parts.reduce((a, b) => a + b) / parts.length : undefined
 }
 const worthOf = (accuracy: number, sights: number) => Math.round((accuracy * 2 - 1) * passShare(sights))

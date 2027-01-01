@@ -627,7 +627,7 @@ test('every recording has a moment, and one for a ship or system only plays ther
   assert.deepEqual([...new Set(about.map((l) => l.tag))].sort(), ['canyonriver', 'firstriver', 'pyrov'])
   for (const l of about) {
     const at = m.TOURS.flatMap((t) => t.sights).filter((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(l.tag))
-    assert(at.length && at.every((s) => l.moment === (s.pass.side ? `sight-${s.pass.side}` : 'sight-look')), l.tag)
+    assert(at.length && at.every((s) => l.moment === (s.pass.side ?? s.told ? `sight-${s.pass.side ?? s.told}` : 'sight-look')), l.tag)
   }
   assert.match(m.pickLine(files, { moment: 'sight-look', tags: ['Pyro V', 'Scars and red seas', 'pyro'] }, []), /pyrov/)
   assert.equal(m.pickLine(files, { moment: 'sight-look', tags: ['Benny Henge', 'stanton'] }, []), 'sight-look.mp3')
@@ -858,6 +858,26 @@ test('a river counts along its whole length', () => {
   const at = (share) => ({ system: 'stanton', pos: a.map((v, i) => v + (b[i] - v) * share), at: T })
   assert.deepEqual([0, 0.7, 1.3, 2].map((x) => m.sightsNear(o, at(x))), [[0, 1], [0], [0], []])
   assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
+})
+test('a river goes on past its point for a ship that flies low and slow along it', () => {
+  // John's flight: 17.6 km before the point of The Canyon River, 200 m up.
+  const s = m.TOURS[0].sights[1], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
+  const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
+  const at = (km) => ({ system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, T), at: T })
+  const see = (km, flight, begun = false) => m.sightsAt(o, at(km), () => begun, flight)
+  const low = { radar: 200, speed: 90 }
+  assert.deepEqual([see(17.6, low), see(21, low), see(4, { radar: 8500, speed: 900 }), see(17.6, { radar: 8500, speed: 90 }), see(17.6, { radar: 200, speed: 400 }), see(17.6, { radar: -1, speed: 90 }), see(17.6)], [[0], [], [0, 1], [], [], [], []])
+  assert.deepEqual([see(17.6, { radar: 2000, speed: 400 }, true), see(9, undefined, true)], [[0], [0, 1]])
+  // A tour that is under way gets the new rules too.
+  const old = { id: 'microtech-rivers', name: 'X', sights: [{ id: s.id, name: 'Old', pass: { height: 400, side: 'starboard' } }, { id: 'gone', name: 'Gone' }] }
+  assert.deepEqual(m.refreshed({ tour: old }).tour.sights, [s, old.sights[1]])
+  assert.deepEqual(m.refreshed({ id: 'plain' }), { id: 'plain' })
+  // It asks for no side, and its recording still plays.
+  const fly = flyPast(s.pass)
+  Object.assign(fly.t.offer.tour.sights[0], { name: s.name, told: s.told })
+  assert.equal(fly.go(31, { near: [0], height: 400, bearings: [270, null] }).at(-1).accuracy, 1)
+  const cue = fly.said.find((c) => c.moment === 'sight-starboard')
+  assert.match(m.pickLine(readdirSync(new URL('../src/sounds/crew/attendant-1', import.meta.url)), cue, []), /canyonriver/)
 })
 test('a sight starts once the ship has come down, and high over it costs nothing', () => {
   // John's flight: 8.5 km over Dunboro while another sight was next.

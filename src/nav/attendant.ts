@@ -135,9 +135,9 @@ export class Attendant {
       const { name, sights } = t.offer.tour
       for (const h of happened) {
         if (!('sight' in h)) continue
-        const { name: sight, pass } = sights[h.sight], tags = [sight, name]
+        const { name: sight, pass, told } = sights[h.sight], side = pass?.side ?? told, tags = [sight, name]
         if (h.kind === 'ahead') cue('sight-ahead', 20, {}, tags)
-        if (h.kind === 'look') pass?.side ? cue(`sight-${pass.side}`, 20, { or: 'sight-look', sight: h.sight }, tags) : cue('sight-look', 20, { sight: h.sight }, tags)
+        if (h.kind === 'look') side ? cue(`sight-${side}`, 20, { or: 'sight-look', sight: h.sight }, tags) : cue('sight-look', 20, { sight: h.sight }, tags)
         if (h.kind === 'off') cue(`pass-${h.what}`, 12, {}, tags)
         if (h.kind === 'seen' && h.accuracy != null && (h.accuracy >= PASS_GOOD || h.accuracy < PASS_POOR)) cue(h.accuracy >= PASS_GOOD ? 'pass-good' : 'pass-poor', LONG_S, {}, tags)
       }

@@ -8,8 +8,8 @@ import { extrapolate, trackPointFor, type TrackPoint } from '@/nav/liveNav'
 import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
 import { wayHeading } from '@/nav/spaceNav'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo, worldsAround } from '@/nav/tours'
-import { STAY_M, PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
+import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
@@ -60,7 +60,7 @@ function load(): Saved {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null
     if (v && isNumber(v.points) && Array.isArray(v.results)) {
-      const trip = v.trip && isNumber(v.trip.score) && v.trip.offer?.to?.id ? v.trip : null
+      const trip = v.trip && isNumber(v.trip.score) && v.trip.offer?.to?.id ? { ...v.trip, offer: refreshed(v.trip.offer) } : null
       return { ...EMPTY, ...v, trip, results: v.results.filter((r) => r && isNumber(r.score)).slice(-KEPT), taken: Array.isArray(v.taken) ? v.taken : [] }
     }
   } catch { /* Start a new career. */ }
@@ -389,7 +389,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     const seen = { ...where, pos: where.pos ?? (spot && extrapolate(spot.point, null, f.at)) }, offM = where.pos && driftM != null ? driftM : spot?.m
     // Looking at a sight takes a position that is about as good as the eye.
     const close = where.pos || (offM ?? Infinity) <= 1000 ? seen : where
-    near = touring ? [...sightsNear(touring, close), ...sightsNear(touring, close, STAY_M).filter((i) => live!.sights?.[i]?.s && !sightsNear(touring, close).includes(i)), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
+    near = touring ? [...sightsAt(touring, close, (i) => !!live!.sights?.[i]?.s, f.flight), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
     ahead = touring ? sightsAhead(touring, close) : []
     // Away from a world the game sends a heading of zero.
     const heading = f.flight?.altitude != null ? f.flight.heading : undefined
