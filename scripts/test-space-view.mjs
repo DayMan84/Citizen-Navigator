@@ -181,6 +181,24 @@ test('near the destination it is flown to directly, and a world in between is po
   assert.equal(m.steerLeg([leg(om, 'waypoint'), legs[1]], above, T).leg.id, om.id)
   assert.equal(m.steerLeg([], above, T), null)
 })
+test('orbital markers turn with their world, so the distances to them always tell the same place', () => {
+  const marks = [1, 2, 3, 4, 5, 6].map((n) => m.getPois().find((p) => p.containerId === world.id && p.name === `OM-${n}`))
+  const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
+  const gaps = (t) => marks.map((om) => size(add(m.currentGlobalPosition(om, t), m.currentGlobalPosition(spot, t), -1)) / 1000)
+  const real = marks.map((om) => size(add(om.localKm, spot.localKm, -1)))
+  for (const hours of [0, 1, 2.3, 7]) gaps(T + hours * 3600_000).forEach((km, i) => assert(Math.abs(km - real[i]) < 0.01, `OM-${i + 1} after ${hours} h`))
+  // A station keeps its place while the ground turns below it.
+  const station = m.getPois().find((p) => p.containerId === world.id && p.kind !== 'orbital-marker' && p.localKm && !m.isSurfaceOffset(p.localKm, world))
+  if (station) assert.deepEqual(m.currentGlobalPosition(station, T), m.currentGlobalPosition(station, T + 3600_000))
+})
+test('the quantum way to the far side of a world passes its markers one after the other, and never the one you are at', () => {
+  const of = (name) => m.getPois().find((p) => p.containerId === world.id && p.name === name)
+  const spot = { ...m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world)), id: 'port', name: 'Port', qtMarker: true, localKm: [R * 0.98, R * 0.2, 0] }
+  const way = (km) => m.planQtRoute(m.localKmToGlobal(km, world, T), spot, { atMs: T }).hops.slice(1).map((h) => h.name)
+  assert.deepEqual(way([-R * 0.7, R * 0.72, 0]), ['OM-3', 'OM-5', 'Port'])
+  assert.deepEqual(way(of('OM-3').localKm), ['OM-5', 'Port'])
+  assert.deepEqual(way(of('OM-5').localKm), ['Port'])
+})
 test('the readout is honest: no course, no angle, and on course only when it is', () => {
   const here = [2e10, 1e10, 5e6]
   const goal = { id: 'g', name: 'Port Olisar', position: add(here, [0, 5e9, 0]), role: 'destination', distanceM: 5e9 }

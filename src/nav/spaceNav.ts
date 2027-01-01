@@ -139,6 +139,10 @@ export type Steer = {
   jump: string[]
 }
 
+/** The leg to a place without the stops in between. */
+export const straightTo = (goal: NavLeg, here: Vec3, now: number): NavLeg =>
+  ({ ...goal, distanceM: toSurfaceM(goal.place, distanceToPlace(trackPointFor(here, now), goal.place, goal.position)) })
+
 /**
  * What to steer for. Quantum stops lead the way, until the destination is at the world you are at and nothing
  * is in between. Then it can be flown to directly.
@@ -161,8 +165,7 @@ export function steerLeg(legs: NavLeg[], here: Vec3, now: number, chosen = false
     const world = containerForPoint(here)
     const there = goal.place && (goal.place.id === world?.id || goal.place.containerId === world?.id)
     if (world && there && !firstObstruction(here, point(goal))) {
-      const metres = distanceToPlace(trackPointFor(here, now), goal.place, goal.position)
-      return { leg: { ...goal, distanceM: toSurfaceM(goal.place, metres) }, goal, blocker: null, jump: [] }
+      return { leg: straightTo(goal, here, now), goal, blocker: null, jump: [] }
     }
   }
   const far = first.distanceM > JUMP_M

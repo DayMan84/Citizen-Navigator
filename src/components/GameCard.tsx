@@ -51,7 +51,7 @@ import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOff
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
 import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
 import { dropOutIn } from '@/nav/dropOut'
-import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg, wayHeading } from '@/nav/spaceNav'
+import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg, straightTo, wayHeading } from '@/nav/spaceNav'
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
@@ -116,12 +116,10 @@ function useCard() {
 
   return useMemo(() => {
     const status = computeNavStatus(track, remainingTargets(waypoints, destination, qtPlan), now)
-    const active = status?.active
     // Without a position there are no legs yet, and the next stop is still the first one.
     const next = waypoints[0] ?? destination
     const wormhole = trip?.wormhole
     const quantum = live?.qt?.state === 4 || Boolean(wormhole)
-    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (next ? getBody(next.id) : undefined)
     const last = track[track.length - 1]
     const motion = last ? estimateMotion(track) : null
     const here = last ? extrapolate(last, motion, now) : null
@@ -129,6 +127,13 @@ function useCard() {
     const fixWorld = here ? containerForPoint(here) : null
     // In a jump, the place being left no longer matters.
     const world = quantum ? null : (live && currentWorld(live)) ?? fixWorld
+    // Away from the ground, a waypoint is steered for by eye instead of over a map.
+    const stop = goalOf(status?.legs ?? [])
+    const grounded = Boolean(world && stop?.place?.localKm && stop.place.containerId === world.id && world.id === fixWorld?.id && isSurfaceOffset(stop.place.localKm, world))
+    const low = here && !quantum ? sky.current.update(live, world, here, grounded) : true
+    // Over the map the way to a place on the same world is the way over its ground. The stops of a jump hang in the sky, and the arrow turned to those as soon as the last stop was reached.
+    const active = here && stop && low && grounded && !quantum && !qtPlan?.chosen ? straightTo(stop, here, now) : status?.active
+    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (next ? getBody(next.id) : undefined)
     const station = quantum ? null : live?.locations.length ? currentStation(live) : here ? stationNear(here, now) : null
 
     // With no world underfoot, show the one being flown to.
@@ -160,10 +165,6 @@ function useCard() {
     const mode = steady.current.update(live ? (wormhole ? 'wormhole' : modeOf(live, Boolean(station))) : null, now)
     const inSystem = live && currentSystem(live)
     const elsewhere = Boolean(inSystem && inSystem !== systemId)
-    // Away from the ground, a waypoint is steered for by eye instead of over a map.
-    const stop = goalOf(status?.legs ?? [])?.place
-    const grounded = Boolean(world && stop?.localKm && stop.containerId === world.id && world.id === fixWorld?.id && isSurfaceOffset(stop.localKm, world))
-    const low = here && !quantum ? sky.current.update(live, world, here, grounded) : true
     const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now, qtPlan?.chosen) : null
     // Reaching the station you were going to shows the station itself.
     const arrived = Boolean(station && steer?.leg.place && stationAt(steer.leg.place)?.name === station.name)

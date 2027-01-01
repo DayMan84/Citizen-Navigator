@@ -1153,11 +1153,11 @@ function SurfaceMarker({
   }, [place, orbital, picked])
   useFrame(({controls}) => {
     if (!group.current) return
-    // Surface sites track the body's true spin; orbitals stay on their fixed offset.
-    if (!orbital) {
+    // Surface sites and orbital markers track the body's true spin; stations stay on their fixed offset.
+    if (!orbital || place.kind === 'orbital-marker') {
       const p = displayPoiPos(place)
       group.current.position.set(p[0], p[1], p[2])
-      const container = place.containerId ? getBody(place.containerId) : undefined
+      const container = !orbital && place.containerId ? getBody(place.containerId) : undefined
       if (container) {
         const [cx, cy, cz] = displayPos(container)
         _poiNormal.set(p[0] - cx, p[1] - cy, p[2] - cz)
