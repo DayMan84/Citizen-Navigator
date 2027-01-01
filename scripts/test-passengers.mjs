@@ -860,21 +860,20 @@ test('a river counts along its whole length', () => {
   assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
 })
 test('a river goes on past its point for a ship that flies low and slow along it', () => {
-  // John's flight: 17.6 km before the point of The Canyon River, 200 m up.
-  const s = m.TOURS[0].sights[1], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
+  const s = m.TOURS[1].sights[1], world = m.getBody('hurston'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
   const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
   const at = (km) => ({ system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, T), at: T })
   const see = (km, flight, begun = false) => m.sightsAt(o, at(km), () => begun, flight)
   const low = { radar: 200, speed: 90 }
   assert.deepEqual([see(17.6, low), see(21, low), see(4, { radar: 8500, speed: 900 }), see(17.6, { radar: 8500, speed: 90 }), see(17.6, { radar: 200, speed: 400 }), see(17.6, { radar: -1, speed: 90 }), see(17.6)], [[0], [], [0, 1], [], [], [], []])
   assert.deepEqual([see(17.6, { radar: 2000, speed: 400 }, true), see(9, undefined, true)], [[0], [0, 1]])
+  const canyon = m.TOURS[0].sights[1], fly = flyPast(canyon.pass)
   // A tour that is under way gets the new rules too.
-  const old = { id: 'microtech-rivers', name: 'X', sights: [{ id: s.id, name: 'Old', pass: { height: 400, side: 'starboard' } }, { id: 'gone', name: 'Gone' }] }
-  assert.deepEqual(m.refreshed({ tour: old }).tour.sights, [s, old.sights[1]])
+  const old = { id: 'microtech-rivers', name: 'X', sights: [{ id: 'microtech__river-2-the-canyon-river', name: 'Old', pass: { height: 400, side: 'starboard' } }, { id: 'gone', name: 'Gone' }] }
+  assert.deepEqual(m.refreshed({ tour: old }).tour.sights, [canyon, old.sights[1]])
   assert.deepEqual(m.refreshed({ id: 'plain' }), { id: 'plain' })
   // It asks for no side, and its recording still plays.
-  const fly = flyPast(s.pass)
-  Object.assign(fly.t.offer.tour.sights[0], { name: s.name, told: s.told })
+  Object.assign(fly.t.offer.tour.sights[0], { name: canyon.name, told: canyon.told })
   assert.equal(fly.go(31, { near: [0], height: 400, bearings: [270, null] }).at(-1).accuracy, 1)
   const cue = fly.said.find((c) => c.moment === 'sight-starboard')
   assert.match(m.pickLine(readdirSync(new URL('../src/sounds/crew/attendant-1', import.meta.url)), cue, []), /canyonriver/)
@@ -896,10 +895,14 @@ test('a sight is not over while the ship is still on its way there', () => {
   const still = { system: 'stanton', pos: [0, 0, 0], at }
   assert.deepEqual([m.approaching(o, still, { at: at - 1000, m: m.approaching(o, still).m }).coming, m.approaching(o, still).coming, m.approaching(o, { ...still, pos: null }, last).coming], [[], [], []])
 })
-test('the point of The Canyon River is at the river', () => {
-  const p = m.getBody('microtech__river-2-the-canyon-river'), km = Math.hypot(...p.localKm.map((v, i) => v - [-671.595, 741.266, 19.689][i]))
-  assert(km > 0.9 && km < 1.2, String(km))
-  const world = m.getBody('microtech')
+test('The Canyon River counts from the old point to the lake, and its point is in the canyon', () => {
+  const s = m.TOURS[0].sights[1], p = m.getBody(s.id), world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s] } }
+  const old = [-671.595, 741.266, 19.689], flat = Math.hypot(old[0], old[1])
+  const near = (e, n, up = 0.2) => m.sightsNear(o, { system: 'stanton', pos: m.localKmToGlobal(old.map((v, i) => v * (1 + up / 1000) + [-old[1] / flat, old[0] / flat, 0][i] * e + (i === 2 ? n : 0)), world, T), at: T }).length
+  // Over the old point, where John was along the river in two pictures, in the canyon and over the lake.
+  assert.deepEqual([near(0, 0), near(17.5, 1.8), near(7.5, 1.5), near(8.7, 1.1), near(17.5, 2.5), near(13, 2)], [1, 1, 1, 1, 1, 1])
+  assert.deepEqual([near(-6, 0), near(24, 2.5), near(10, 9)], [0, 0, 0])
+  assert(s.course.some((c) => c.every((v, i) => v === p.localKm[i])))
   assert(p.localKm.every((v, i) => Math.abs(world.position[i] + v * 1000 - p.position[i]) < 2))
 })
 test('a sight starts once the ship has come down, and high over it costs nothing', () => {

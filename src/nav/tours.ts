@@ -1,6 +1,6 @@
 import { findShip } from '@/data/ships'
 import { getBody, getDataVersion, getQtMarkers, distanceMeters } from '@/data/stanton'
-import { bearingTo, currentGlobalPosition } from './frames'
+import { bearingTo, currentGlobalPosition, localKmToGlobal } from './frames'
 import { isHostile } from './hostile'
 import { toSurfaceM } from './liveNav'
 import { OUTPOST_MOST, SLOT_MS, dice, etaIn, gentleS, hopS, loadS, pointsFor, seatsFor, slotAt, stopOf, unloadS, LEAVE_S, LAND_S, TYPICAL_CRUISE, type Cabin, type Port, type PortKind, type Shown } from './passengerFlights'
@@ -17,13 +17,15 @@ import { REFUEL_S, type Drive } from './routePlan'
  */
 export type Tour = { id: string; name: string; system: string; sights: Sight[] }
 
-/** Ours to choose. John flew along The Canyon River 17.6 km before its point. Nothing says on which side such a river is, so none is asked for. */
+/** Below the hill its point used to be on (by eye), between the canyon walls, and over the lake (both /showlocation by DayMan84). More readings wait for their exact times. */
+const CANYON_RIVER: Sight['course'] = [[-672.008, 740.669, 20.393], [-677.9, 735.284, 20.787], [-684.286, 729.182, 22.22]]
+/** Ours to choose. Nothing says on which side such a river is, so none is asked for. */
 const RIVER_M = 20_000
 
 export const TOURS: Tour[] = [
   { id: 'microtech-rivers', name: 'Rivers of microTech', system: 'stanton', sights: [
     { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
-    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', wide: RIVER_M, told: 'starboard', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100 } },
+    { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', course: CANYON_RIVER, told: 'starboard', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100 } },
     { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.', pass: { height: 250, speed: 80, side: 'starboard' } },
   ] },
@@ -186,15 +188,18 @@ export function worldsAround(o: Offer, worldId: string | undefined, density = 0)
 }
 
 /** The part of a sight that is closest to the ship: somewhere along a long one, or its only point. */
-function closest(s: Pick<Sight, 'id' | 'to'>, pos: Point, at: number): Point | null {
-  const place = getBody(s.id), end = s.to ? getBody(s.to) : undefined
+function closest(s: Pick<Sight, 'id' | 'to' | 'course'>, pos: Point, at: number): Point | null {
+  const place = getBody(s.id), end = s.to ? getBody(s.to) : undefined, world = place?.containerId ? getBody(place.containerId) : undefined
   if (!place) return null
-  const a = currentGlobalPosition(place, at)
-  if (!end) return a
-  const b = currentGlobalPosition(end, at), way = b.map((v, i) => v - a[i])
-  const along = way.reduce((sum, v, i) => sum + v * (pos[i] - a[i]), 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1)
-  const share = Math.min(1, Math.max(0, along))
-  return a.map((v, i) => v + way[i] * share) as Point
+  const points = s.course && world ? s.course.map((km) => localKmToGlobal(km, world, at)) : [place, ...(end ? [end] : [])].map((p) => currentGlobalPosition(p, at))
+  let best = points[0]
+  for (const [i, b] of points.slice(1).entries()) {
+    const a = points[i], way = b.map((v, k) => v - a[k])
+    const along = way.reduce((sum, v, k) => sum + v * (pos[k] - a[k]), 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1)
+    const share = Math.min(1, Math.max(0, along)), there = a.map((v, k) => v + way[k] * share) as Point
+    if (distanceMeters(pos, there) < distanceMeters(pos, best)) best = there
+  }
+  return best
 }
 
 /** The sights a ship is close enough to look at, by their number on the tour. */
