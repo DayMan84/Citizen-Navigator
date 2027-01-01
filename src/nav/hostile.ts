@@ -29,15 +29,17 @@ export const HOSTILE_M = 5000
 
 const armed = (p: MapPlace) => LISTED.has(p.id) || KINDS.has(p.poiType ?? '') || NAMED.test(p.name)
 
-let version = -1
-let byWorld = new Map<string, MapPlace[]>()
+/** For each map that is loaded. */
+const known = new Map<number, Map<string, MapPlace[]>>()
 /** Whether a place, or one close to it, may be hostile. */
 export function isHostile(p: MapPlace): boolean {
   if (armed(p)) return true
-  if (version !== getDataVersion()) {
-    version = getDataVersion()
+  let byWorld = known.get(getDataVersion())
+  if (!byWorld) {
     byWorld = new Map()
     for (const q of getAllPlaces()) if (q.containerId && armed(q)) byWorld.set(q.containerId, [...(byWorld.get(q.containerId) ?? []), q])
+    if (known.size > 8) known.clear()
+    known.set(getDataVersion(), byWorld)
   }
   return Boolean(p.containerId && byWorld.get(p.containerId)?.some((q) => distanceMeters(p.position, q.position) < HOSTILE_M))
 }

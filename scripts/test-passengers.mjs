@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry', 'nav/telemetry']
+const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'store/systemStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry', 'nav/telemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -16,7 +16,7 @@ const { outputFiles } = await build({
 const saved = new Map()
 globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
 let system = 'stanton'
-globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).includes('cabins') ? 'cabins.json' : `systems/${system}.json`) })
+globalThis.fetch = async (url) => ({ ok: true, json: async () => read(String(url).includes('cabins') ? 'cabins.json' : `systems/${/systems\/(\w+)/.exec(url)[1]}.json`) })
 const titles = []
 globalThis.window = { localStorage, scNav: { showTitle: (t) => titles.push(t) } }
 const mod = { exports: {} }
@@ -1287,7 +1287,7 @@ test('luxury, touring and exploration ships fly tours, and others do not', () =>
 })
 test('every tour passes real places, in a sensible time', async () => {
   const jump = m.driveFor(ships, 'Origin 600i Touring', null)
-  for (system of ['stanton', 'pyro']) {
+  for (system of ['stanton', 'pyro', 'nyx']) {
     await m.loadSystemDump(system)
     const mine = m.TOURS.filter((t) => t.system === system)
     assert(mine.length)
@@ -1301,7 +1301,7 @@ test('every tour passes real places, in a sensible time', async () => {
       assert(s.pass?.speed && (up < 100 || !s.pass.side) && (up < 30 || !s.pass.height), s.id)
       // Nobody can find a place on a world whose rotation is unknown.
       const { containerId } = m.getBody(s.id), host = containerId && m.getBody(containerId)
-      assert(!host || host.rotationSpeedHours, s.id)
+      assert(!host || host.rotationSpeedHours || m.getBody(s.id).qtMarker, s.id)
     }
     for (const port of m.getPorts()) {
       const list = m.toursAt(port, { room: 17, rank: 5, system, now: T, drive: jump })
@@ -1375,4 +1375,156 @@ test('a whole tour, from taking it to the history', () => {
   // Three sights: one skipped for 30 points, and two perfect passes for 7 each.
   assert.deepEqual([ids.length, r.score, r.points], [3, 84, Math.round(tour.points * 0.84)])
   assert(r.accuracy > 0.99)
+})
+
+// ---- through the jump gates
+const jumper = m.driveFor(ships, 'Origin 600i Touring', null)
+const goTo = (system) => { m.useSystemStore.getState().setSystem(system); return m.loadSystemDump(system) }
+test('each system keeps its own ports, also when its map is asked for twice at once', async () => {
+  await Promise.all([m.loadOthers(['pyro', 'nyx']), m.loadOthers(['nyx', 'pyro'])])
+  for (const s of ['stanton', 'pyro', 'nyx']) m.inSystem(s, () => {
+    assert(m.getPorts().length > 15, s)
+    for (const p of m.getPorts()) assert.equal(m.getBody(p.place.id), p.place, `${p.place.name} in ${s}`)
+  })
+})
+test('flights through jump gates go to both other systems, for a First Officer with a quantum drive', async () => {
+  const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper, goals: { route: [] } }
+  assert.equal(m.RANKS[m.GATE_RANK].name, 'First Officer')
+  const version = m.getDataVersion(), list = m.gateOffersAt(at, o)
+  assert.equal(m.getDataVersion(), version, 'the map on screen is back')
+  assert.equal(m.getBody('pyro-v'), undefined)
+  assert.deepEqual([...new Set(list.map((f) => f.to.system))].sort(), ['nyx', 'pyro'])
+  const local = board('Lorville', { ...o, goals: { route: [] } })
+  for (const f of list) {
+    assert.deepEqual([f.from.system, f.gates, f.kind === 'outpost'], ['stanton', 1, false])
+    assert(f.etaS > 400 && f.etaS < 3600, `${f.to.name} ${f.etaS}`)
+    assert.equal(m.etaIn(f, jumper, m.slotAt(T) * m.SLOT_MS), f.etaS)
+    const same = local.find((l) => l.passengers >= f.passengers)
+    if (same) assert(f.points / Math.sqrt(f.passengers) > same.points / Math.sqrt(same.passengers), f.to.name)
+    if (process.env.SHOW) console.log(f.to.name, f.to.system, f.passengers, Math.round(f.etaS / 60), (f.metres / 1e9).toFixed(0), f.points)
+  }
+  if (process.env.SHOW) for (const l of local) console.log('  local', l.to.name, l.passengers, Math.round(l.etaS / 60), (l.metres / 1e9).toFixed(0), l.points)
+  assert.deepEqual(m.gateOffersAt(at, o), list)
+  assert.deepEqual(m.gateOffersAt(at, { ...o, rank: m.GATE_RANK - 1 }), [])
+  assert.deepEqual(m.gateOffersAt(at, { ...o, drive: m.driveFor(ships, 'Argo MPUV Personnel', null) }), [])
+  assert(!m.gateOffersAt(at, { ...o, taken: [list[0].id] }).some((f) => f.id === list[0].id))
+  assert.deepEqual(m.gateOffersAt(at, { ...o, shownIn: (s, p) => s === 'pyro' && m.getBody(p.id) === p }).map((f) => f.to.system).filter((s) => s !== 'pyro'), [])
+  const wanted = m.gateOffersAt(at, { ...o, goals: { route: [], contract: { title: 'Delivery', objective: 'Take it to Orbituary' } } })
+  assert.deepEqual([wanted[0].to.name, wanted[0].match], ['Orbituary', 'contract'])
+  // Never into hostile territory, from any port at any time.
+  for (const p of m.getPorts()) for (let i = 0; i < 4; i++) for (const f of m.gateOffersAt(p, { ...o, now: T + i * m.SLOT_MS })) assert(m.inSystem(f.to.system, () => !m.isHostile(m.getBody(f.to.id))), f.to.name)
+})
+test('tours lead through the gates to Pyro and Nyx, and pay for it', () => {
+  const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper }
+  const all = m.toursAt(at, o), far = all.filter((t) => t.gates)
+  assert.deepEqual(all.filter((t) => !t.gates).map((t) => t.tour.id).sort(), m.safeTours('stanton').map((t) => t.id).sort())
+  assert.deepEqual(far.map((t) => t.tour.id).sort(), ['nyx-free', 'pyro-i-stone', 'pyro-v-moons', 'three-stars'])
+  for (const t of far) {
+    if (process.env.SHOW) console.log(t.tour.name, t.gates, t.passengers, Math.round(t.etaS / 60), t.points, t.tour.sights.map((s) => s.name).join(' > '))
+    assert.equal(t.gates, t.tour.id === 'three-stars' ? 3 : 2)
+    assert.equal(m.etaFor(t, at, jumper, m.slotAt(T) * m.SLOT_MS), t.etaS)
+  }
+  assert(m.toursAt(at, { ...o, rank: 0 }).every((t) => !t.gates))
+})
+/** Frames in one system, at a place or anywhere. */
+function pilot() {
+  let at = Date.now(), n = 5e6
+  const fly = (seconds, name, extra = {}, place) => { for (let i = 0; i < seconds * 5; i++) {
+    at += 200
+    const pos = place && m.currentGlobalPosition(place, at)
+    m.passengerFrame({
+      sequence: ++n, at, gameAt: at, actor: true, died: false, revived: false, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true,
+      locations: [{ id: `${name}SolarSystem`, name: `${name} System` }, ...(place ? [{ id: place.id, name: place.name }] : [])], flight: { landed: false, speed: 200, g: 1, quantum: 0.8 }, ...extra,
+    }, name.toLowerCase(), pos ? { x: pos[0], y: pos[1], z: pos[2], at, source: 'telemetry' } : null, 20)
+  } }
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false, passengerVoice: false })
+  m.useNavStore.setState({ interactive: false, destination: null, waypoints: [], lead: 'own', aside: null, flightOff: false })
+  m.usePassengers.setState({ points: 5000, results: [], letter: null, taken: [] })
+  return { fly, now: () => at, down: { flight: { landed: true, speed: 0, g: 1, quantum: 0.8 } } }
+}
+const flightNow = () => m.usePassengers.getState().trip, wayNow = () => { const s = m.useNavStore.getState(); return [...s.waypoints, s.destination].map((w) => w?.id) }
+test('a flight from Pyro to Stanton leads to the gate, and after the jump on to its port', async () => {
+  await goTo('pyro')
+  await m.loadOthers(['stanton', 'nyx'])
+  const p = pilot(), from = port('Orbituary')
+  const offer = m.gateOffersAt(from, { room: 17, rank: 3, system: 'pyro', now: p.now(), drive: jumper, goals: { route: [] } }).find((o) => o.to.system === 'stanton')
+  p.fly(3, 'Pyro', p.down, from.place)
+  m.accept(offer, p.now())
+  assert.deepEqual([wayNow(), flightNow().gate], [['jump-stanton'], { id: 'jump-stanton', name: 'Stanton Jump Point', system: 'pyro', to: 'stanton' }])
+  p.fly(offer.loadS + 2, 'Pyro', p.down, from.place)
+  m.setSign(true); p.fly(20, 'Pyro'); m.setSign(false)
+  const gate = m.getBody('jump-stanton')
+  p.fly(20, 'Pyro', {}, gate)
+  assert.equal(flightNow().stage, 'flying')
+  // The tunnel, where the g reading hangs on a high value.
+  const inside = (left) => ({ locations: [{ id: 'PyroSolarSystem', name: 'Pyro System' }, { id: 'RR_JP_PyroStanton', name: 'Stanton Gateway' }], flight: { landed: false, speed: 1.0376, g: 203.9, quantum: left } })
+  p.fly(6, 'Pyro', inside(0.7)); p.fly(60, 'Pyro', inside(0.6))
+  assert.deepEqual([flightNow().score, flightNow().turns], [100, 0])
+  await goTo('stanton')
+  assert.deepEqual(wayNow(), [undefined])
+  p.fly(5, 'Stanton')
+  assert.deepEqual([wayNow(), flightNow().gate, m.useNavStore.getState().lead], [[offer.to.id], null, 'flight'])
+  // The wrong way: another gate leads back.
+  await goTo('nyx')
+  p.fly(3, 'Nyx')
+  assert.deepEqual([wayNow(), flightNow().gate.to], [['jump-castra'], 'stanton'])
+  await goTo('stanton')
+  m.setSign(true)
+  p.fly(offer.unloadS + 6, 'Stanton', p.down, m.getBody(offer.to.id))
+  assert.equal(flightNow(), null)
+  assert.deepEqual([wayNow(), m.usePassengers.getState().results.at(-1).failure], [[undefined], undefined])
+})
+test('giving up before the gate takes the gate off the map too', async () => {
+  const p = pilot(), from = port('Lorville')
+  const offer = m.gateOffersAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper, goals: { route: [] } })[0]
+  p.fly(3, 'Stanton', p.down, from.place)
+  m.accept(offer, p.now())
+  assert.equal(wayNow().length, 1)
+  m.giveUp(p.now())
+  assert.deepEqual(wayNow(), [undefined])
+})
+test('a tour of Nyx from Stanton: through the gate, past its sights, and home again', async () => {
+  const p = pilot(), from = port('Lorville')
+  await m.loadOthers(['pyro', 'nyx'])
+  p.fly(3, 'Stanton', p.down, from.place)
+  const { hidden, kind, ...offer } = m.toursAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper }).find((t) => t.tour.id === 'nyx-free')
+  m.accept(offer, p.now())
+  assert.deepEqual(wayNow(), ['jump-magnus'])
+  m.setSign(true)
+  p.fly(offer.loadS + 2, 'Stanton', p.down, from.place); p.fly(20, 'Stanton')
+  // Home again too early ends nothing.
+  p.fly(10, 'Stanton', p.down, from.place)
+  assert.equal(flightNow().stage, 'flying')
+  await goTo('nyx')
+  p.fly(3, 'Nyx')
+  const ids = offer.tour.sights.map((s) => s.id)
+  assert.deepEqual(wayNow(), [...ids, 'jump-castra'])
+  for (const [i, s] of offer.tour.sights.entries()) {
+    if (s.id.startsWith('space__')) m.skipNext()
+    else p.fly(34, 'Nyx', { flight: { landed: false, speed: s.pass.speed, g: 1, quantum: 0.8, density: 0.2 } }, m.getBody(s.id))
+    assert.equal(flightNow().sights[i].done, s.id.startsWith('space__') ? 'skipped' : 'seen', s.id)
+    assert.deepEqual(wayNow(), [...ids.slice(i + 1), 'jump-castra'])
+  }
+  p.fly(2, 'Nyx')
+  assert.equal(flightNow().gate.to, 'stanton')
+  // The tour goes on after a restart: what its sights ask for now still says where they are.
+  assert(m.refreshed(offer).tour.sights.every((s) => s.system === 'nyx'))
+  await goTo('stanton')
+  p.fly(3, 'Stanton')
+  assert.deepEqual(wayNow(), [from.place.id])
+  p.fly(offer.unloadS + 4, 'Stanton', p.down, from.place)
+  assert.equal(flightNow(), null)
+  assert.deepEqual([m.usePassengers.getState().results.at(-1).tour, m.usePassengers.getState().results.at(-1).failure], ['Free worlds of Nyx', undefined])
+})
+test('skipping the only sights behind a gate leads straight home', async () => {
+  const p = pilot(), from = port('Lorville')
+  p.fly(3, 'Stanton', p.down, from.place)
+  const { hidden, kind, ...offer } = m.toursAt(from, { room: 17, rank: 3, system: 'stanton', now: p.now(), drive: jumper }).find((t) => t.tour.id === 'pyro-i-stone')
+  m.accept(offer, p.now())
+  p.fly(offer.loadS + 2, 'Stanton', p.down, from.place); p.fly(5, 'Stanton')
+  m.skipNext()
+  assert.deepEqual(wayNow(), ['jump-pyro'])
+  m.skipNext()
+  assert.deepEqual([wayNow(), flightNow().gate], [[from.place.id], null])
+  m.giveUp(p.now())
 })

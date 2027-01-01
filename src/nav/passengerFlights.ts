@@ -1,9 +1,10 @@
 import type { Frame } from '../../electron/services/telemetry'
 import { findShip } from '@/data/ships'
-import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
+import { getAllPlaces, getBody, getDataVersion, getJumpPoints, distanceMeters, inSystem, type MapPlace } from '@/data/stanton'
+import { SYSTEM_IDS } from '@/data/systems'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm } from './frames'
 import { isHostile } from './hostile'
-import { RANKS, gLimitFor, type Offer, type Spot, type Stop } from './passengers'
+import { GATE_RANK, RANKS, gLimitFor, stopsLeft, type Gate, type Offer, type Spot, type Stop, type Trip } from './passengers'
 import { firstObstruction } from './qtRoute'
 import { REFUEL_S, jumpS, type Drive } from './routePlan'
 import { currentSystem, resolve } from './telemetry'
@@ -56,21 +57,22 @@ export function portKind(p: Pick<MapPlace, 'name' | 'kind' | 'poiType' | 'qtMark
 }
 
 export type Port = { place: MapPlace; kind: PortKind }
-let version = -1
-let list: Port[] = []
-let made = new Map<string, { count: number; queue: Route[] }>()
-/** Where flights leave and land. Never in hostile territory, not even when the player is on the way there. */
-export function getPorts(): Port[] {
-  if (version !== getDataVersion()) {
-    version = getDataVersion()
-    made = new Map()
-    list = getAllPlaces().flatMap((place) => {
+/** For each map that is loaded. */
+const maps = new Map<number, { ports: Port[]; made: Map<string, { count: number; queue: Route[] }> }>()
+function onMap() {
+  let map = maps.get(getDataVersion())
+  if (!map) {
+    map = { made: new Map(), ports: getAllPlaces().flatMap((place) => {
       const kind = portKind(place)
       return kind && !isHostile(place) ? [{ place, kind }] : []
-    })
+    }) }
+    if (maps.size > 8) maps.clear()
+    maps.set(getDataVersion(), map)
   }
-  return list
+  return map
 }
+/** Where flights leave and land. Never in hostile territory, not even when the player is on the way there. */
+export const getPorts = (): Port[] => onMap().ports
 
 const plain = (s: string) => s.toLowerCase().replace(/^r&r /, '').replace(/[^a-z0-9]/g, '')
 /** Counts as being at a port when only a position says so. */
@@ -160,7 +162,7 @@ export type Shown = (p: MapPlace) => boolean
  * much it draws, and the first ones fly. So a place that comes out of the fog joins without mixing up the others.
  */
 export function routesFrom(port: Port, slot: number, shown: Shown = () => true): Route[] {
-  const id = `${port.place.id}|${slot}`
+  const id = `${port.place.id}|${slot}`, { made } = onMap()
   let known = made.get(id)
   if (!known) {
     const pull = port.kind === 'outpost' ? PULL_FROM_OUTPOST : PULL
@@ -200,19 +202,83 @@ export function hopS(a: [number, number, number], b: [number, number, number], d
   if (body) jump += jumpS(2 * (body.radiusKm ?? 0) * 1000, drive)
   return Math.min(jump, metres / drive.cruise)
 }
+
+// ---------------------------------------------------------------- jump gates
+
+/** In the tunnel. The recorded jump from Stanton to Pyro took 95 seconds from going in to coming out. */
+export const TUNNEL_S = 95
+/** From the end of the quantum jump into the gate: flying up to it, lining up and opening it. A guess. */
+export const GATE_S = 120
+/** The share of a full tank that the recorded jump through the tunnel used. */
+const TUNNEL_FUEL = 0.2
+/** Ours to choose: each gate on the way pays this much more, as a share of the same flight without one. */
+export const GATE_PAY = 0.5
+export const gatePay = (gates: number) => 1 + GATE_PAY * gates
+
+/** The jump point on the loaded map that leads to another system. */
+export const gateTo = (system: string) => getJumpPoints().find((p) => p.linkSystem === system)
+/** A small craft without a quantum drive of its own can't go through a gate. The list has every ship with one. */
+export const canJump = (drive: Drive) => drive.from !== 'typical'
+
+/** Where a flight has to go next while it is in `system`: the gate, when its next stop is in another one. Null when it is not, or while that map is not loaded. */
+export function gateFor(t: Pick<Trip, 'offer' | 'sights'>, system: string): Gate | null {
+  const to = stopsLeft(t)[0].system
+  const gate = to === system ? undefined : inSystem(system, () => gateTo(to))
+  return gate ? { id: gate.id, name: gate.name, system, to } : null
+}
+/** What a flight still passes in `system`: its stops there, up to the gate when it goes on in another one. */
+export function stretchIn(t: Pick<Trip, 'offer' | 'sights'>, system: string): Stop[] {
+  const left = stopsLeft(t), end = left.findIndex((s) => s.system !== system)
+  if (end < 0) return left
+  const gate = inSystem(system, () => gateTo(left[end].system))
+  return [...left.slice(0, end), ...(gate ? [{ id: gate.id, name: gate.name, system }] : [])]
+}
+
+export type Node = { system: string; place: MapPlace; /** Metres left to fly by hand after the jump there. */ handM?: number }
+/** A way past places in one system or several, through the gates between them. Null while a map is missing. */
+export function pathOf(nodes: Node[], drive: Drive, at: number): { metres: number; s: number; gates: number } | null {
+  let metres = 0, s = 0, gates = 0
+  const hop = (system: string, a: MapPlace, b: MapPlace, handM = 0) => inSystem(system, () => {
+    const from = currentGlobalPosition(a, at), to = currentGlobalPosition(b, at)
+    metres += distanceMeters(from, to)
+    s += hopS(from, to, drive, handM)
+  })
+  for (const [i, b] of nodes.entries()) {
+    const a = nodes[i - 1]
+    if (!a) continue
+    if (a.system === b.system) {
+      hop(a.system, a.place, b.place, b.handM)
+      continue
+    }
+    const out = inSystem(a.system, () => gateTo(b.system)), back = inSystem(b.system, () => gateTo(a.system))
+    if (!out || !back) return null
+    hop(a.system, a.place, out)
+    s += GATE_S + TUNNEL_S
+    gates++
+    hop(b.system, back, b.place, b.handM)
+  }
+  return { metres, s, gates }
+}
+/** Seconds lost on the way to fill up again. */
+export const fuelStopsS = (metres: number, drive: Drive, gates = 0) => (drive.fullM ? Math.floor(metres / drive.fullM + gates * TUNNEL_FUEL) * (REFUEL_S + drive.readyS + drive.loss) : 0)
+
 /** How long a flight should take from take-off to landing, to the next ten seconds. */
 export function expectedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, at: number) {
   const a = currentGlobalPosition(r.from.place, at), b = currentGlobalPosition(r.to.place, at)
-  const fuelStops = drive.fullM ? Math.floor(distanceMeters(a, b) / drive.fullM) * (REFUEL_S + drive.readyS + drive.loss) : 0
-  const ends = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise)
-  const plain = ends + hopS(a, b, drive, 0, fuelStops)
+  return roundedS(r, drive, hopS(a, b, drive, 0, fuelStopsS(distanceMeters(a, b), drive)))
+}
+function roundedS(r: Pick<Route, 'from' | 'to'>, drive: Drive, wayS: number) {
+  const plain = (LEAVE_S[r.from.kind] + LAND_S[r.to.kind]) * (TYPICAL_CRUISE / drive.cruise) + wayS
   return Math.ceil((plain + gentleS(plain)) / 10) * 10
 }
 
 /** The flight time of a flight already taken, in another ship. */
 export function etaIn(o: Offer, drive: Drive, at: number) {
-  const [from, to] = [o.from, o.to].map((s) => getPorts().find((p) => p.place.id === s.id))
-  return from && to ? expectedS({ from, to }, drive, at) : undefined
+  const [from, to] = [o.from, o.to].map((s) => inSystem(s.system, () => getPorts().find((p) => p.place.id === s.id)))
+  if (!from || !to) return undefined
+  if (o.from.system === o.to.system) return inSystem(o.from.system, () => expectedS({ from, to }, drive, at))
+  const way = pathOf([{ system: o.from.system, place: from.place }, { system: o.to.system, place: to.place }], drive, at)
+  return way ? roundedS({ from, to }, drive, way.s + fuelStopsS(way.metres, drive, way.gates)) : undefined
 }
 
 export const loadS = (passengers: number) => 15 + 3 * passengers
@@ -265,6 +331,34 @@ export function offersAt(port: Port, o: { room: number; rank: number; system: st
     const offer = o.taken?.includes(r.id) ? null : offerFor(r, { ...o, slot })
     return offer ? [{ ...offer, match: matchOf(r.to.place, o.goals), kind: r.to.kind }] : []
   }).sort((a, b) => (a.match ? order[a.match] : 2) - (b.match ? order[b.match] : 2) || b.points - a.points)
+}
+
+/** Flights to each of the other systems. Ours to choose. People fly that far to a city or a station, not to an outpost. */
+const GATE_FLIGHTS: Record<PortKind, [number, number]> = { city: [1, 2], station: [1, 2], stop: [1, 1], outpost: [0, 1] }
+/** The flights from a port through the jump gates, for a pilot and a ship that may take them. Needs the maps of the other systems. */
+export function gateOffersAt(port: Port, o: Omit<Parameters<typeof offersAt>[1], 'shown'> & { /** Asked with the map of that system in place. */ shownIn?: (system: string, p: MapPlace) => boolean }): Listed[] {
+  if (o.rank < GATE_RANK || !canJump(o.drive)) return []
+  const slot = slotAt(o.now), at = slot * SLOT_MS, limit = Math.min(seatsFor(o.room, o.rank), port.kind === 'outpost' ? OUTPOST_MOST : Infinity)
+  if (limit < 1) return []
+  return SYSTEM_IDS.filter((s) => s !== o.system).flatMap((system) => {
+    const id = `${port.place.id}|${slot}|${system}`, [low, high] = GATE_FLIGHTS[port.kind]
+    const count = low + Math.floor(dice(id)() * (high - low + 1))
+    const bound = inSystem(system, () => getPorts().filter((p) => p.kind !== 'outpost' && (o.shownIn?.(system, p.place) ?? true)).map((to) => {
+      const next = dice(`${id}|${to.place.id}`)
+      // Where the route of the player leads says nothing here: it never leaves the system.
+      return { turn: -Math.log(1 - next()) / PULL[to.kind], to, share: 0.25 + 0.75 * next(), match: matchOf(to.place, { route: [], contract: o.goals.contract }) }
+    }).sort((x, y) => x.turn - y.turn)) ?? []
+    return bound.filter((b, i) => i < count || b.match).flatMap(({ to, share, match }): Listed[] => {
+      const flight = `${id}|${to.place.id}`, passengers = Math.max(1, Math.round(limit * share))
+      const way = o.taken?.includes(flight) ? null : pathOf([{ system: o.system, place: port.place }, { system, place: to.place }], o.drive, at)
+      return way ? [{
+        id: flight, from: stopOf(port, o.system), to: stopOf(to, system), passengers, metres: way.metres, gates: way.gates, kind: to.kind, match,
+        loadS: loadS(passengers), unloadS: unloadS(passengers), party: passengers >= PARTY_LEAST && dice(`${flight}|party`)() < PARTY_CHANCE,
+        etaS: roundedS({ from: port, to }, o.drive, way.s + fuelStopsS(way.metres, o.drive, way.gates)),
+        points: Math.round(pointsFor(passengers, way.metres) * gatePay(way.gates)),
+      }] : []
+    })
+  }).sort((a, b) => Number(Boolean(b.match)) - Number(Boolean(a.match)) || b.points - a.points)
 }
 
 /** How many people each kind of port sends, compared with the others. */

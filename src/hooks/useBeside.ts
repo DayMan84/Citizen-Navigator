@@ -14,8 +14,8 @@ export function useBeside(): Beside[] {
   const own = useNavStore((s) => s.aside && (s.aside.waypoints[0] ?? s.aside.destination)?.id)
   const game = useNavStore((s) => s.gameGoal?.id)
   const on = useOverlayStore((s) => s.passengers)
-  const flight = usePassengers((s) => s.trip && goalOf(s.trip).id)
-  const name = usePassengers((s) => s.trip && goalOf(s.trip).name)
+  const flight = usePassengers((s) => s.trip && (s.trip.gate ?? goalOf(s.trip)).id)
+  const name = usePassengers((s) => s.trip && (s.trip.gate ?? goalOf(s.trip)).name)
   return useMemo(() => {
     const seen = new Set([next])
     const item = (kind: Beside['kind'], label: string, id: string | null | undefined, colour: string, go: (place: MapPlace) => void): Beside[] => {

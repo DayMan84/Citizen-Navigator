@@ -19,8 +19,12 @@ function inSpace(p: MapPlace) {
 
 /** Tells which places to show. Without the fog, or with known places switched on, that is all of them. */
 export function useShown(): (p: MapPlace) => boolean {
+  const system = useSystemStore((s) => s.systemId), shownIn = useShownIn()
+  return useMemo(() => (p) => shownIn(system, p), [system, shownIn])
+}
+/** The same for a place in any system, asked while the map of that system is in place. */
+export function useShownIn(): (system: string, p: MapPlace) => boolean {
   const hiding = useHiding()
-  const system = useSystemStore((s) => s.systemId)
   const journal = useJournal((s) => s.journal)
   const marks = useJournal((s) => s.journal.marks)
   // The journal is changed in place, so its number of places tells when to look again.
@@ -34,9 +38,9 @@ export function useShown(): (p: MapPlace) => boolean {
   return useMemo(() => {
     if (!hiding) return () => true
     const own = new Set([selected, destination?.id, ...waypoints.map((w) => w.id), ...mine.map((p) => `player:${p.id}`), ...(tour?.sights.map((s) => s.id) ?? [])].filter((id): id is string => !!id))
-    return (p) => inTheOpen(p, inSpace(p), { journal, system, own })
+    return (system, p) => inTheOpen(p, inSpace(p), { journal, system, own })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hiding, system, journal, marks, count, selected, destination, waypoints, mine, tour])
+  }, [hiding, journal, marks, count, selected, destination, waypoints, mine, tour])
 }
 
 /** Whether the player discovered a place. Null where that says nothing: without the fog, and for what always shows. */

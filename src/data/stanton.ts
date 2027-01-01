@@ -111,6 +111,46 @@ export async function loadSystemDump(systemId: string): Promise<StantonDump> {
   return dump
 }
 
+type DataSet = { dump: StantonDump; bodies: MapPlace[]; pois: MapPlace[]; allPlaces: MapPlace[]; byId: Map<string, MapPlace>; version: number }
+/** The maps of the systems that are not on screen, for flights that lead there. */
+const others = new Map<string, DataSet>()
+const onTheWay = new Map<string, Promise<void>>()
+/** Counts down, so it never meets the number of a map on screen. */
+let otherVersion = -2
+
+async function loadOther(id: string) {
+  const res = await fetch(`/data/systems/${id}.json`)
+  if (!res.ok) throw new Error(`Failed to load ${id} map data (${res.status})`)
+  const d = (await res.json()) as StantonDump, all = [...d.bodies, ...d.pois]
+  others.set(id, { dump: d, bodies: d.bodies, pois: d.pois, allPlaces: all, byId: new Map(all.map((p) => [p.id, p])), version: otherVersion-- })
+}
+/** Loads the maps of other systems beside the one on screen. Each is loaded once, however often it is asked for. */
+export async function loadOthers(systemIds: string[]) {
+  await Promise.all(systemIds.filter((id) => !others.has(id)).map((id) => {
+    const load = onTheWay.get(id) ?? loadOther(id).finally(() => onTheWay.delete(id))
+    onTheWay.set(id, load)
+    return load
+  }))
+}
+
+/**
+ * Runs `look` with the map of another system in place of the one on screen, so positions, obstacles and hostile places
+ * are worked out there as they are here. It must not wait for anything. Undefined while that map is not loaded.
+ */
+export function inSystem<T>(systemId: string, look: () => T): T | undefined {
+  if (dump?.meta.systemId === systemId) return look()
+  const there = others.get(systemId)
+  if (!there) return undefined
+  const here = { dump, bodies, pois, allPlaces, byId, playerPlaces, dataVersion }
+  ;({ dump, bodies, pois, allPlaces, byId, version: dataVersion } = there)
+  playerPlaces = []
+  try {
+    return look()
+  } finally {
+    ;({ dump, bodies, pois, allPlaces, byId, playerPlaces, dataVersion } = here)
+  }
+}
+
 /** Bumped on every system load; lets derived layout caches invalidate. */
 export function getDataVersion() {
   return dataVersion

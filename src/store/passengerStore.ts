@@ -7,15 +7,18 @@ import { currentGlobalPosition } from '@/nav/frames'
 import { extrapolate, trackPointFor, type TrackPoint } from '@/nav/liveNav'
 import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
 import { wayHeading } from '@/nav/spaceNav'
-import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
+import { getPorts, gateFor, gateTo, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, stretchIn, type Cabin, type Port } from '@/nav/passengerFlights'
 import { approaching, bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
-import { goalOf, PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, forgive, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { goalOf, PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, forgive, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, stopsLeft, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
+import { WormholeWatch } from '@/nav/wormhole'
+import { systemName } from '@/data/systems'
 import { say } from './dangerStore'
 import { atEnd, holdWaypoints, useNavStore, type PlayerFix } from './navStore'
 import { toggleWindow } from '@/store/mapWindows'
 import { useOverlayStore } from './overlayStore'
+import { useSystemStore } from './systemStore'
 
 /**
  * The pilot's passenger career. On this computer only: scores, ranks and flights come from telemetry, whose terms keep
@@ -92,22 +95,27 @@ export function accept(offer: Offer, now = Date.now()) {
   const taken = [...get().taken, offer.id].slice(-60)
   looked = 0
   live = { ...newTrip({ ...offer }, ship.key, ship.name, now), spot: { port: offer.from } }
+  lookForGate(offer.from.system)
   set({ trip: { ...live }, taken })
   routeFlight()
   savePassengers(now)
 }
-/** Puts what is left of the flight on the map as the route that leads: the sights of a tour still to see, then the port. */
+/** Puts what is left of the flight on the map as the route that leads: the sights of a tour still to see, then the port. In another system than the next stop, the way ends at the gate. */
 export function routeFlight() {
   if (!live) return
-  const { offer, sights } = live
-  const places = [...(offer.tour?.sights.filter((_, i) => !sights?.[i]?.done) ?? []), offer.to].flatMap((s) => {
+  const { offer } = live
+  const places = stretchIn(live, useSystemStore.getState().systemId).flatMap((s) => {
     // Under the name the list of flights gives it.
     const place = getBody(s.id)
     return place ? { ...place, name: s.name } : []
   })
   useNavStore.getState().leadFlight(places, offer.from.id)
 }
-const placesOf = ({ offer }: Trip) => [...(offer.tour?.sights ?? []), offer.to].map((s) => s.id)
+/** All the flight may have put on the map that is loaded, with the gates to the systems it goes to. */
+function placesOf({ offer }: Trip) {
+  const stops = stopsLeft({ offer }), gates = [...new Set(stops.map((s) => s.system))].flatMap((s) => gateTo(s)?.id ?? [])
+  return [...stops.map((s) => s.id), ...gates]
+}
 /** A detour of the player's own goes first. Once it is done, the way leads on to the flight's next stop. */
 function keepLeading(here: string | undefined) {
   const nav = useNavStore.getState()
@@ -117,12 +125,16 @@ function keepLeading(here: string | undefined) {
   // Without this the detour would be put aside as unfinished.
   if (done && destination && nav.lead === 'own') nav.clearRoute()
   // One set in the game goes first too, unless it is where the flight goes anyway.
-  if (done || (nav.lead === 'game' && !waypoints.length && destination?.id === goalOf(live).id)) routeFlight()
+  if (done || (nav.lead === 'game' && !waypoints.length && [goalOf(live).id, live.gate?.id].includes(destination?.id))) routeFlight()
 }
 export function skipNext() {
   const sight = live && skipSight(live)
   if (!live || !sight) return
   dropWaypoint(sight.id)
+  // Without that sight the way may lead through another gate, or through none.
+  lookForGate(useSystemStore.getState().systemId)
+  const nav = useNavStore.getState()
+  if (nav.lead === 'flight' && nav.destination?.id !== stretchIn(live, useSystemStore.getState().systemId).at(-1)?.id) routeFlight()
   set({ trip: { ...live } })
   savePassengers()
 }
@@ -171,6 +183,13 @@ export function toggleList() {
 export const closeGameList = () => { if (get().gameList) set({ gameList: false }) }
 export const readLetter = () => { set({ letter: null }); savePassengers() }
 export const readWarning = () => set({ warning: null })
+
+/** Inside a jump tunnel the game's readings hang on one value. */
+const tunnel = new WormholeWatch()
+/** Which gate the flight goes through next, if any. */
+function lookForGate(system: string) {
+  if (live) live.gate = gateFor(live, system)
+}
 
 /** Changed in place on every frame. The store gets copies, a few times a second. */
 let live = get().trip && { ...get().trip! }
@@ -403,16 +422,22 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
       live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), seen, heading ?? (seen.pos && currentWorld(f) ? wayHeading(seen.pos, currentWorld(f)!, way, f.at) ?? undefined : undefined), offM) : null
       lookAtWay(live, f)
     }
-    if (live && system === live.offer.to.system) keepLeading(here?.place.id)
+    if (live && system) {
+      const was = live.gate
+      lookForGate(system)
+      if (was && was.system !== system) say(live.gate ? `Welcome to ${systemName(system)} · next the ${live.gate.name}` : `Welcome to ${systemName(system)} · next ${goalOf(live).name}`, true, 10_000)
+      keepLeading(here?.place.id)
+    }
     if (live && !cabins) void loadCabins().then((c) => { cabins = c }, () => {})
     limitG = live ? limitOf(cabins, { key: live.ship, name: live.shipName }) : undefined
     lookAtSeat(f, where)
   }
+  const inTunnel = Boolean(tunnel.update(f))
   if (live) {
     const voice = useOverlayStore.getState().passengerVoice
     // Nobody waits for a voice that was switched off.
     if (!voice) for (const s of live.sights ?? []) delete s.needS
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, coming: toSights?.coming, bearings, telling: voice ? sightLine() : null }))
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, tunnel: inTunnel, near, ahead, coming: toSights?.coming, bearings, telling: voice ? sightLine() : null }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {
@@ -433,7 +458,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   last = f
 }
 /** What of a flight can be seen, so nothing is drawn again without a reason. */
-const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure, t.sights?.map((s) => s.done ?? Math.floor(s.s)).join('/'), t.way && [Math.round(t.way.m / 100), t.way.turn && Math.round(t.way.turn), Math.round(t.way.driftM / 100)].join('/')].join()
+const shown = (t: Trip) => [t.stage, t.doorsShut, Math.floor(t.doneS), Math.ceil(t.score), moodOf(t), Math.floor(t.airOffS), Math.floor(t.flownS ?? 0), t.parked, t.failure, t.sights?.map((s) => s.done ?? Math.floor(s.s)).join('/'), t.gate?.id, t.gate?.system, t.way && [Math.round(t.way.m / 100), t.way.turn && Math.round(t.way.turn), Math.round(t.way.driftM / 100)].join('/')].join()
 
 /** Boards change every half hour. */
 export const nextBoardMs = (now: number) => SLOT_MS - (now % SLOT_MS)

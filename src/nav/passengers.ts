@@ -85,10 +85,12 @@ export function moodOf(t: Pick<Trip, 'score' | 'failure' | 'airOffS' | 'upsetS'>
 }
 
 export type Stop = { id: string; name: string; system: string }
+/** A jump point on the map of `system`, which leads to another one. */
+export type Gate = Stop & { to: string }
 /** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
 export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
 /** Something to look at on a tour. The id is that of a place on the map. */
-export type Sight = { id: string; /** Its other end on the map, for one that is long. */ to?: string; /** Points along it, in km from the middle of its world, for one whose course was measured. */ course?: [number, number, number][]; /** Metres it goes on from its point, for a river whose course the map does not know. */ wide?: number; /** The side its recording speaks of, where none is asked for. */ told?: Pass['side']; name: string; about: string; pass?: Pass }
+export type Sight = { id: string; /** Its star system. Missing from tours taken on an older version, which never left one. */ system?: string; /** Its other end on the map, for one that is long. */ to?: string; /** Points along it, in km from the middle of its world, for one whose course was measured. */ course?: [number, number, number][]; /** Metres it goes on from its point, for a river whose course the map does not know. */ wide?: number; /** The side its recording speaks of, where none is asked for. */ told?: Pass['side']; name: string; about: string; pass?: Pass }
 /** How the passengers want to fly past it. Height is in metres above the ground, speed in m/s. Only what the game can tell there is asked. */
 export type Pass = { height?: number; speed?: number; side?: 'port' | 'starboard' }
 export type PassPart = keyof Pass
@@ -130,6 +132,8 @@ export type Offer = {
   /** What a failure is measured by, for a tour: the points of a standard flight as long. */
   standard?: number
   metres: number
+  /** Jump gates on the way. */
+  gates?: number
   /** Seconds from take-off to landing that the passengers expect. For a tour, about the least it takes. Flights saved by an older version have none. */
   etaS?: number
   /** A round trip past these sights, in this order. It ends where it started. */
@@ -184,6 +188,8 @@ export type Trip = {
   sights?: Seen[]
   /** The way to the next sight, or null while it is unknown. */
   way?: Way | null
+  /** The jump point to fly through first, while the next stop is in another system. */
+  gate?: Gate | null
   failure?: Failure
   /** The pilot died with the ship, and corporate waits for them to wake up. */
   deadS?: number
@@ -215,6 +221,9 @@ export const newTrip = (offer: Offer, ship: string, shipName: string, now: numbe
 export const nextSight = (t: Pick<Trip, 'sights'>) => t.sights?.findIndex((s) => !s.done) ?? -1
 /** Where the ship has to go now. */
 export const goalOf = (t: Pick<Trip, 'offer' | 'sights'>): { id: string; name: string } => t.offer.tour?.sights[nextSight(t)] ?? t.offer.to
+/** All the stops that are left, with the system each is in. */
+export const stopsLeft = ({ offer, sights }: Pick<Trip, 'offer' | 'sights'>): Stop[] =>
+  [...(offer.tour?.sights.flatMap((s, i) => (sights?.[i]?.done ? [] : { id: s.id, name: s.name, system: s.system ?? offer.from.system })) ?? []), offer.to]
 /** Leaves out the next sight. That takes off its share of the score, but never fails the tour by itself. */
 export function skipSight(t: Trip) {
   const i = nextSight(t)
@@ -300,11 +309,13 @@ export type Moment = {
   height?: number
   /** The sight the attendant is telling about, with the seconds left, or null while that is not known yet. */
   telling?: { sight: number; leftS: number | null } | null
+  /** Inside a jump tunnel, where the game's g reading hangs on a value nobody feels. */
+  tunnel?: boolean
   /** Nobody gets off until the attendant has opened the doors. */
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'coming' | 'bearings' | 'telling'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'coming' | 'bearings' | 'telling' | 'tunnel'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
@@ -396,7 +407,7 @@ export function step(t: Trip, m: Moment): Happening[] {
 
   if (t.stage === 'flying' && !t.parked) {
     if (m.piloting) t.awayM = (t.awayM ?? 0) + (m.speed ?? 0) * m.dt
-    if (m.piloting && Math.abs(m.g ?? 0) > (m.limitG ?? HIGH_G)) {
+    if (m.piloting && !m.tunnel && Math.abs(m.g ?? 0) > (m.limitG ?? HIGH_G)) {
       t.calmS = 0
       // The sign goes on for a turn, not after it: only the seconds without it count.
       t.gS = m.sign ? 0 : t.gS + m.dt
@@ -420,7 +431,7 @@ export function step(t: Trip, m: Moment): Happening[] {
     // The clock starts once the ship has changed over.
     if (m.modeReady !== false) t.drop.s += m.dt
     if (t.stage !== 'flying' || t.parked || t.failure || t.drop.s > DROP_S) t.drop = null
-    else if (m.piloting && !m.sign && Math.abs(m.g ?? 0) > DROP_G && t.drop.speed - (m.speed ?? Infinity) > DROP_MS) {
+    else if (m.piloting && !m.tunnel && !m.sign && Math.abs(m.g ?? 0) > DROP_G && t.drop.speed - (m.speed ?? Infinity) > DROP_MS) {
       t.drop = null
       out.push({ kind: 'drop' })
     }
@@ -555,6 +566,8 @@ export const RANKS = [
   { name: 'Senior First Officer', from: 7500, most: 40 },
   { name: 'Captain', from: 15_000, most: 56 },
 ] as const
+/** Flights and tours through jump gates are for this rank and up, by its place in the list: First Officer. Ours to choose. */
+export const GATE_RANK = 3
 /** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500
 
