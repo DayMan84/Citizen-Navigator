@@ -213,9 +213,9 @@ function orbitalMarkers(body) {
 /**
  * Places the sources have off, in km from the middle of their world.
  * The Canyon River: its point was on a hill. This is /showlocation by DayMan84 between the canyon walls, 9 km further east.
- * Its time was worked out from a screenshot, so it is good to about 200 m along the river.
+ * The app noted when it was taken, and a fraction of a second late there is 100 m or so along the river.
  */
-const CORRECTED = { 'microtech__river-2-the-canyon-river': [-677.9, 735.284, 20.787] }
+const CORRECTED = { 'microtech__river-2-the-canyon-river': [-677.816, 735.36, 20.787] }
 
 function writeDump(id, name, bodies, pois, extra = {}) {
   for (const p of pois) {
