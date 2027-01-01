@@ -42,19 +42,23 @@ export const MOST_EARLY = 10
 export const MOST_LATE = 20
 /** Ours to choose: a sight counts from this close, and once everyone has looked at it for this long. */
 export const SIGHT_M = 5000
+/** Once there, the ship may go this far and still be at the sight: a map point is only one spot of a river or a canyon. */
+export const STAY_M = 10_000
 export const LOOK_S = 30
 /** Ours to choose: skipping every sight leaves a tour with a score of 10. */
 export const skipCost = (sights: number) => Math.floor((100 - FAIL_BELOW) / sights)
 /** Ours to choose: how far out the pilot hears of the next sight and how to fly past it. */
 export const AHEAD_M = 15_000
 /** Ours to choose: this far off the height or speed asked for, as a share of it, is still perfect, and this far off is worth nothing. */
-const PASS_CLOSE = 0.15
-const PASS_LOST = 0.75
+const PASS_CLOSE = 0.3
+const PASS_LOST = 1
 /** Degrees from the nose or the tail within which a sight is on neither side. */
 const SIDE_EDGE = 10
 /** A part counts once it was measured for this many seconds, and after as many the attendant may speak up about it. */
 const PASS_LEAST_S = 5
-const PASS_TELL_S = 8
+const PASS_TELL_S = 15
+/** Each part counts by its best stretch of this many seconds. Over a mountain nobody can hold a height above the ground. */
+export const PASS_BEST_S = 10
 export const PASS_GOOD = 0.8
 export const PASS_POOR = 0.4
 /** Ours to choose: what perfect fly-pasts add to a tour in all, and what the worst ones take off. */
@@ -79,7 +83,7 @@ export type Stop = { id: string; name: string; system: string }
 /** Where a ship stands: at a port, or on open ground at an offset from the middle of a world. */
 export type Spot = { port?: Stop; ground?: { body: string; km: [number, number, number] } }
 /** Something to look at on a tour. The id is that of a place on the map. */
-export type Sight = { id: string; name: string; about: string; pass?: Pass }
+export type Sight = { id: string; /** Its other end on the map, for one that is long. */ to?: string; name: string; about: string; pass?: Pass }
 /** How the passengers want to fly past it. Height is in metres above the ground, speed in m/s. Only what the game can tell there is asked. */
 export type Pass = { height?: number; speed?: number; side?: 'port' | 'starboard' }
 export type PassPart = keyof Pass
@@ -87,6 +91,8 @@ export type PassPart = keyof Pass
 export type Off = 'high' | 'low' | 'fast' | 'slow' | 'side'
 /** Metres to a sight, degrees to turn for it with left below zero, and how far off the position may be. */
 export type Way = { m: number; turn: number | null; driftM: number }
+/** How well each of the last seconds went, the one under way as its length and sum, and the average of the best stretch. */
+type Flown = { last: number[]; now: [number, number]; best?: number }
 /** A sight as the flight goes on. */
 export type Seen = {
   /** Seconds spent there, and how it was ticked off. */
@@ -95,8 +101,10 @@ export type Seen = {
   needS?: number
   /** The pilot has been told that it is ahead. */
   ahead?: boolean
-  /** Seconds each part was measured, and the sum of how well it was flown in them. */
-  got?: Partial<Record<PassPart, [number, number]>>
+  /** How well each part was flown. */
+  flown?: Partial<Record<PassPart, Flown>>
+  /** Points of the score it has changed so far. */
+  paid?: number
   /** The attendant has asked for a change. */
   told?: boolean
   /** From 0 to 1, once it is done. Missing when nothing could be measured. */
@@ -204,11 +212,14 @@ export function skipSight(t: Trip) {
 
 /** Seconds to stay at a sight: until everyone has looked, and the attendant has told all about it. */
 export const stayS = (s: Pick<Seen, 'needS'>) => Math.max(LOOK_S, s.needS ?? 0)
-/** How well one part of a fly-past was flown on average, or null when it could not be measured for long enough. */
-export function partScore(s: Seen, part: PassPart) {
-  const [seconds, sum] = s.got?.[part] ?? [0, 0]
-  return seconds >= PASS_LEAST_S ? sum / seconds : null
+/** How well one part of a fly-past was flown in its best stretch, or null when it could not be measured for long enough. */
+export const partScore = (s: Seen, part: PassPart) => s.flown?.[part]?.best ?? null
+/** How well a sight was flown past in all, or undefined when nothing was measured. */
+function passScore(s: Seen, pass: Pass | undefined) {
+  const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => partScore(s, p) ?? []) : []
+  return parts.length ? parts.reduce((a, b) => a + b) / parts.length : undefined
 }
+const worthOf = (accuracy: number, sights: number) => Math.round((accuracy * 2 - 1) * passShare(sights))
 /** From 0 to 1: how close a height or speed comes to the one asked for. */
 export const closeness = (value: number, target: number) => Math.min(1, Math.max(0, (PASS_LOST - Math.abs(value - target) / target) / (PASS_LOST - PASS_CLOSE)))
 /** The side a sight is on, by its bearing from the nose. */
@@ -219,18 +230,27 @@ export const sideOf = (bearing: number): Pass['side'] | null => {
 /** Judges one frame of a fly-past. */
 function judge(s: Seen, pass: Pass, i: number, m: Moment): Off | null {
   if (!m.piloting || !m.dt) return null
-  const got = (s.got ??= {})
-  const add = (part: PassPart, value: number) => { const [n, sum] = got[part] ?? [0, 0]; got[part] = [n + m.dt, sum + value * m.dt] }
+  const flown = (s.flown ??= {})
+  const add = (part: PassPart, value: number) => {
+    const f = (flown[part] ??= { last: [], now: [0, 0] })
+    f.now = [f.now[0] + m.dt, f.now[1] + value * m.dt]
+    if (f.now[0] < 0.999) return
+    f.last = [...f.last, f.now[1] / f.now[0]].slice(-PASS_BEST_S)
+    f.now = [0, 0]
+    if (f.last.length >= PASS_LEAST_S) f.best = Math.max(f.last.length < PASS_BEST_S ? 0 : f.best ?? 0, f.last.reduce((a, b) => a + b) / f.last.length)
+  }
   if (pass.height && m.height != null) add('height', closeness(m.height, pass.height))
   if (pass.speed && m.speed != null) add('speed', closeness(m.speed, pass.speed))
   const bearing = m.bearings?.[i]
-  if (pass.side && bearing != null) add('side', sideOf(bearing) === pass.side ? 1 : 0)
+  // Straight ahead or behind it is on neither side, and says nothing.
+  const side = bearing == null ? null : sideOf(bearing)
+  if (pass.side && side) add('side', side === pass.side ? 1 : 0)
   if (s.told || s.s < PASS_TELL_S) return null
   const worst = (['height', 'speed', 'side'] as const).flatMap((part) => { const v = partScore(s, part); return v != null && v < PASS_POOR ? [{ part, v }] : [] }).sort((a, b) => a.v - b.v)[0]?.part
   // Only for what is still wrong now.
   const off: Off | null = worst === 'height' && m.height != null && closeness(m.height, pass.height!) < PASS_POOR ? (m.height > pass.height! ? 'high' : 'low')
     : worst === 'speed' && m.speed != null && closeness(m.speed, pass.speed!) < PASS_POOR ? (m.speed > pass.speed! ? 'fast' : 'slow')
-    : worst === 'side' && bearing != null && sideOf(bearing) !== pass.side ? 'side' : null
+    : worst === 'side' && side && side !== pass.side ? 'side' : null
   if (off) s.told = true
   return off
 }
@@ -426,7 +446,19 @@ export function step(t: Trip, m: Moment): Happening[] {
     }
     for (const i of m.near ?? []) {
       const s = t.sights[i], pass = t.offer.tour?.sights[i]?.pass
-      if (!s || s.done) continue
+      if (!s) continue
+      if (s.done) {
+        // Still there, so it can only get better.
+        if (s.paid == null || !pass) continue
+        judge(s, pass, i, m)
+        const accuracy = passScore(s, pass) ?? 0
+        if (accuracy <= (s.accuracy ?? 0)) continue
+        const more = Math.max(0, worthOf(accuracy, t.sights.length) - s.paid)
+        s.accuracy = accuracy
+        s.paid += more
+        t.score += more
+        continue
+      }
       if (!s.s) out.push({ kind: 'look', sight: i })
       s.s += m.dt || 0.001
       const off = pass && judge(s, pass, i, m)
@@ -435,14 +467,14 @@ export function step(t: Trip, m: Moment): Happening[] {
       if (told?.leftS) s.needS = Math.max(s.needS ?? 0, s.s + told.leftS)
       if (s.s < stayS(s) || told?.leftS === null) continue
       s.done = 'seen'
-      const parts = pass ? (['height', 'speed', 'side'] as const).flatMap((p) => partScore(s, p) ?? []) : []
       let change = 0
-      if (parts.length) {
-        s.accuracy = parts.reduce((a, b) => a + b) / parts.length
-        change = Math.round((s.accuracy * 2 - 1) * passShare(t.sights.length))
+      s.accuracy = passScore(s, pass)
+      if (s.accuracy != null) {
+        change = worthOf(s.accuracy, t.sights.length)
         // Like being late, it never fails a flight by itself.
         if (change < 0) change = -Math.min(-change, Math.max(0, t.score - FAIL_BELOW))
         t.score += change
+        s.paid = change
       }
       out.push({ kind: 'seen', sight: i, change, accuracy: s.accuracy })
     }

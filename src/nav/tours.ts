@@ -19,7 +19,7 @@ export type Tour = { id: string; name: string; system: string; sights: Sight[] }
 
 export const TOURS: Tour[] = [
   { id: 'microtech-rivers', name: 'Rivers of microTech', system: 'stanton', sights: [
-    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
+    { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen. It runs through green land for almost 14 km and ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
     { id: 'microtech__river-2-the-canyon-river', name: 'The Canyon River', about: 'A river with canyon walls along its whole length.', pass: { height: 400, speed: 100, side: 'starboard' } },
     { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.', pass: { height: 250, speed: 80, side: 'starboard' } },
@@ -53,7 +53,7 @@ export const TOURS: Tour[] = [
     { id: 'magda__sketto-rock', name: 'Sketto Rock', about: 'A natural platform on a mountain top of Magda with a wide view. Players liked it so much that the developers made it permanent.', pass: { height: 400, speed: 120, side: 'starboard' } },
     { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela.', pass: { speed: 60 } },
     { id: 'wala__samson-son-s-salvage-yard', name: 'Crystal Fields of Wala', about: 'Blue-green crystals grow out of the ground all over this moon.', pass: { height: 200, speed: 80, side: 'port' } },
-    { id: 'microtech__microtech-river-head', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
+    { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
   ] },
   { id: 'pyro-iv-arches', name: 'Arches of Pyro IV', system: 'pyro', sights: [
     { id: 'pyro-iv__fallow-field', name: 'The Stone Arches', about: 'Huge arches of stone around Fallow Field, in the red mountains. Nobody knows what made them.', pass: { height: 300, speed: 80, side: 'starboard' } },
@@ -176,12 +176,24 @@ export function worldsAround(o: Offer, worldId: string | undefined, density = 0)
   return (o.tour?.sights ?? []).flatMap((s, i) => (s.id === worldId && isWorld(getBody(s.id)) ? [i] : []))
 }
 
+/** The part of a sight that is closest to the ship: somewhere along a long one, or its only point. */
+function closest(s: Pick<Sight, 'id' | 'to'>, pos: Point, at: number): Point | null {
+  const place = getBody(s.id), end = s.to ? getBody(s.to) : undefined
+  if (!place) return null
+  const a = currentGlobalPosition(place, at)
+  if (!end) return a
+  const b = currentGlobalPosition(end, at), way = b.map((v, i) => v - a[i])
+  const along = way.reduce((sum, v, i) => sum + v * (pos[i] - a[i]), 0) / (way.reduce((sum, v) => sum + v * v, 0) || 1)
+  const share = Math.min(1, Math.max(0, along))
+  return a.map((v, i) => v + way[i] * share) as Point
+}
+
 /** The sights a ship is close enough to look at, by their number on the tour. */
 export function sightsNear(o: Offer, where: { system: string; pos: Point | null; at: number }, within = SIGHT_M): number[] {
   if (!o.tour || !where.pos || where.system !== o.from.system) return []
   return o.tour.sights.flatMap((s, i) => {
-    const place = getBody(s.id)
-    return place && distanceMeters(where.pos!, currentGlobalPosition(place, where.at)) < within ? [i] : []
+    const there = closest(s, where.pos!, where.at)
+    return there && distanceMeters(where.pos!, there) < within ? [i] : []
   })
 }
 export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => [...sightsNear(o, where, AHEAD_M),
@@ -199,7 +211,7 @@ export function bearingsOf(o: Offer, where: Parameters<typeof sightsNear>[1], he
   return (o.tour?.sights ?? []).map((s) => {
     const place = getBody(s.id), world = place?.containerId ? getBody(place.containerId) : undefined
     if (!world || !where.pos || where.system !== o.from.system || heading == null || driftM == null) return null
-    const there = currentGlobalPosition(place!, where.at)
+    const there = closest(s, where.pos, where.at)!
     if ((driftM + POINT_M) > SURE * distanceMeters(where.pos, there)) return null
     const to = bearingTo(where.pos, there, world, where.at)
     return to == null ? null : (to - heading + 360) % 360

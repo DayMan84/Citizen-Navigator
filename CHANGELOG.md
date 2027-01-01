@@ -9,7 +9,8 @@
 **Changed**
 
 - **Passenger flights stay out of hostile territory:** no flight or tour leaves from, goes to or passes a place that may shoot at you. That leaves out underground facilities such as the MT DataCenters, Grim HEX, Ruin Station, the outposts of XenoThreat and the Headhunters, and settlements on Nyx I within 5 km of a fort, cache or security post. A flight you have already taken stays as it is.
-- **Fewer tour stops for the same reason:** the First River has pirates on its bank, and the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+- **Fewer tour stops for the same reason:** the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+- **Tour sights are easier to get right:** the height, the speed and the side each count by your best 10 seconds at the sight, not by the average. So a waypoint inside a mountain no longer spoils it. You may be further off, and once you have been within 5 km, everything up to 10 km away still counts. The result can get better until you leave.
 - **A destination set in the game** now leads only when the app has no other route under way. Clear yours under **Routes** to follow the game's.
 
 **Fixed**

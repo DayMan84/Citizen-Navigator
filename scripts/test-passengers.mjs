@@ -288,7 +288,7 @@ test('no flight or tour goes where passengers may be shot at', async () => {
   assert.deepEqual(gone, { stanton: ['crusader-clouds', 'wala-crystals'], pyro: ['pyro-iv-arches', 'bloom-retreats'], nyx: [] })
   system = 'stanton'
   await m.loadSystemDump('stanton')
-  assert.deepEqual(m.safeTours('stanton')[0].sights.map((s) => s.name), ['The Canyon River', 'Dunboro', "Harper's Point"])
+  assert.deepEqual(m.safeTours('stanton')[0].sights.map((s) => s.name), ['The First River', 'The Canyon River', 'Dunboro', "Harper's Point"])
   assert.equal(m.portHere(undefined, { system, at: T, pos: m.currentGlobalPosition(m.getBody('microtech__mt-datacenter-e2q-nsg-y'), T) }), null)
 })
 
@@ -832,6 +832,32 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
   low.go(31, { near: [0], height: 5, speed: 400, bearings: [90] })
   assert.deepEqual([low.t.score, low.t.failure], [10, undefined])
 })
+test('a sight counts by its best stretch, and can get better until the ship leaves', () => {
+  // John's flight over The First River: a mountain at the waypoint, and the right height only well past it.
+  const river = flyPast()
+  river.go(8, { near: [0], height: 900, bearings: [0, null] })
+  river.go(10, { near: [0], height: 300, bearings: [270, null] })
+  const [seen] = river.go(13, { near: [0], height: 30, speed: 10, bearings: [180, null] })
+  assert.deepEqual([seen.kind, seen.accuracy.toFixed(2), river.t.score], ['seen', '1.00', 110])
+
+  const late = flyPast({ height: 300 })
+  assert.equal(late.go(31, { near: [0], height: 900 }).at(-1).change, -10)
+  assert.deepEqual(late.go(11, { near: [0], height: 300 }), [])
+  assert.deepEqual([late.t.score, late.t.sights[0].accuracy.toFixed(2)], [110, '1.00'])
+  late.go(60, { near: [0], height: 900 })
+  assert.equal(late.t.score, 110)
+  // A lucky moment is not a stretch.
+  const short = flyPast({ height: 300 })
+  short.go(20, { near: [0], height: 900 }); short.go(2, { near: [0], height: 300 })
+  assert(short.go(10, { near: [0], height: 900 }).at(-1).accuracy < 0.25)
+})
+test('a river counts along its whole length', () => {
+  const s = m.TOURS[0].sights[0], o = { from: { system: 'stanton' }, tour: { sights: [s, { id: s.id }] } }
+  const a = m.currentGlobalPosition(m.getBody(s.id), T), b = m.currentGlobalPosition(m.getBody(s.to), T)
+  const at = (share) => ({ system: 'stanton', pos: a.map((v, i) => v + (b[i] - v) * share), at: T })
+  assert.deepEqual([0, 0.7, 1.3, 2].map((x) => m.sightsNear(o, at(x))), [[0, 1], [0], [0], []])
+  assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
+})
 test('a sight is only seen once the recording about it is over', () => {
   const { t, go } = tour()
   go(36, { landed: true, speed: 0, atOrigin: true }); go(5, {})
@@ -854,7 +880,7 @@ test('what can not be measured at a sight costs nothing', () => {
   assert.deepEqual([seen.kind, seen.change, seen.accuracy, none.t.score], ['seen', 0, undefined, 100])
   const some = flyPast()
   assert.equal(some.go(31, { near: [0], bearings: [null] }).at(-1).change, 10)
-  assert.deepEqual([m.closeness(330, 300), m.closeness(30, 300), m.closeness(600, 300)], [1, 0, 0])
+  assert.deepEqual([m.closeness(390, 300), m.closeness(210, 300), m.closeness(0, 300), m.closeness(600, 300)], [1, 1, 0, 0])
   assert.deepEqual([90, 270, 5, 175, 355, -90].map(m.sideOf), ['starboard', 'port', null, null, null, 'port'])
 })
 test('the side of a sight is only known with a heading and a good position', () => {
@@ -1140,7 +1166,7 @@ test('a whole tour, from taking it to the history', () => {
       const { height, speed, side } = tour.tour.sights[i].pass
       frames(33, { flight: { landed: false, speed, g: 1, radar: height ?? -1, altitude: 5000, heading: side === 'port' ? 180 : 0 } }, id, west)
       assert.equal(state().trip.sights[i].accuracy.toFixed(3), '1.000')
-      assert.equal(Boolean(state().trip.sights[i].got.side), Boolean(side))
+      assert.equal(Boolean(state().trip.sights[i].flown.side), Boolean(side))
     }
     assert.equal(state().trip.sights[i].done, i === 1 ? 'skipped' : 'seen')
     assert.deepEqual(nav().waypoints.map((w) => w.id), ids.slice(i + 1))

@@ -7,6 +7,8 @@ import { distanceMeters, getAllPlaces, getDataVersion, type MapPlace } from '@/d
  * Underground facilities fire at anyone without a mission there, even without a crime stat (Star Citizen Wiki:
  * HDSF-Barnabas, Shubin Processing Facility SPAL-7). Forts, caches and security posts on Nyx I are where its turrets
  * are, and nothing says which of them are friendly.
+ *
+ * Not listed: The First River. starmap.space has pirates in a ruin on its bank, but John flew there and met nobody.
  */
 const KINDS = new Set(['Underground Facility', 'Druglab', 'Fort', 'Supply Cache', 'Security Outpost', 'Forward Operating Base', 'Orbital Laser Platform', 'Onyx Facility'])
 /** The map's own word for caves and ruins with armed people in them, and the Farro data centers with their turrets. */
@@ -14,8 +16,6 @@ const NAMED = /\boccupied\b|^farro data center/i
 const LISTED = new Set([
   // Outlaws hold this station.
   'yela__grim-hex',
-  // Pirates in the ruin on its bank (starmap.space).
-  'microtech__microtech-river-head',
   // A machine gun and two sniper towers (starmap.space).
   'fairo__derelict-outpost-01',
   // XenoThreat shoots at everyone. Player reports of 2025 (saltscommand.com) and the Star Citizen Wiki.

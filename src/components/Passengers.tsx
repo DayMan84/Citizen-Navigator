@@ -7,7 +7,7 @@ import { Tip } from '@/components/Tip'
 import { formatDistance } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useShown } from '@/map/known'
-import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, stayS, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
+import { AIR_LEFT_S, LOOK_S, MOOD_COLOURS, ON_TIME, PASS_BEST_S, PASS_GOOD, PASS_MOST, PASS_POOR, RANKS, SIGHT_M, STAY_M, afterFailure, costText, counts, goalOf, journey, letterText, moodOf, mostPoints, nextSight, partScore, rankAt, rankShare, ratingOf, skipCost, stayS, type Result, type Seen, type Sight, type Trip } from '@/nav/passengers'
 import { PORT_NAMES, loadCabins, offersAt, roomOf, seatsFor, type Cabin, type Listed } from '@/nav/passengerFlights'
 import { TOURS, findable, isTourer, passText, toursAt, type ListedTour } from '@/nav/tours'
 import { resolve } from '@/nav/telemetry'
@@ -404,7 +404,7 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight and stay there for ${LOOK_S} seconds, or until your attendant has told all about it. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. How well you do that changes your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight, then stay within ${STAY_M / 1000} km of it for ${LOOK_S} seconds, or until your attendant has told all about it. The order is up to you. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. Your best ${PASS_BEST_S} seconds of each count, so a mountain in the way is no problem, and they can still get better while you stay around. Together they change your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
 
 /** How to get to the next sight, and whether to trust it. */
 function Lead({ trip: { way } }: { trip: Trip }) {
