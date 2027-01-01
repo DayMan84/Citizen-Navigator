@@ -45,7 +45,7 @@ export function PassengerColumn({ x, y, height, joined, theme, fill }: { x: numb
         <g opacity={open}>
           <g data-pax="sign">
             <rect x={LEFT} y={ROW.first - SIGN / 2 - 4} width={WIDE} height={SIGN} rx={5} fill="#050709" fillOpacity={Math.max(fill, 0.8)} stroke={sign ? '#ffd92e' : '#6d7a86'} strokeWidth={1.4} />
-            <g transform={`translate(${LEFT + 6} ${ROW.first - 2 - (BELT_BOX.height * scale) / 2})`}>
+            <g transform={`translate(${LEFT + 6} ${ROW.first - 4 - (BELT_BOX.height * scale) / 2})`}>
               <BeltSign on={sign} width={BELT_BOX.width * scale} height={BELT_BOX.height * scale} />
             </g>
           </g>

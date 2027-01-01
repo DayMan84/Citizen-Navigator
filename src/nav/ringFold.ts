@@ -92,6 +92,20 @@ export function textAt({ sweep, open, up }: RingPose, s: number) {
   return { flipped: angle > TURN, opacity: 1 - moving * (1 - Math.min(1, Math.abs(angle - TURN) / 0.22)) }
 }
 
+/**
+ * The parts of the band with one of them exactly at the foot of the ring. `before` and `after` are the parts on either
+ * side of it, in their order along the band, and each side fills its own half of the ring. Cut at the foot, the piece
+ * lies across the cut (past the end of the band) and moves inside it as the ring opens.
+ */
+export function aroundFoot({ up, open }: Pick<RingPose, 'up' | 'open'>, before: number[], foot: number, after: number[]) {
+  const sum = (w: number[]) => w.reduce((a, b) => a + b, 0)
+  const wide = foot / (sum(before) + foot + sum(after)), half = (1 - wide) / 2
+  const lay = (weights: number[], start: number) => shares(weights).map((p) => ({ from: start + p.from * half, to: start + p.to * half }))
+  if (up) return [...lay(before, 0), { from: half, to: half + wide }, ...lay(after, half + wide)]
+  const shift = (wide / 2) * Math.max(0, 1 - open * 8)
+  return [...lay(before, shift), ...lay(after, shift + half), { from: shift + 2 * half, to: shift + 1 }]
+}
+
 /** Where each part of the band starts and ends, from their relative sizes. */
 export function shares(weights: number[]) {
   const total = weights.reduce((a, b) => a + b, 0)

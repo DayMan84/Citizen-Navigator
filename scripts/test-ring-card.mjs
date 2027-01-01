@@ -65,6 +65,20 @@ test('text is never upside down, and fades while it turns round', () => {
   }
   assert.deepEqual(shares([1, 2, 1]).map((x) => x.to), [0.25, 0.75, 1])
 })
+test('the seatbelt sign sits exactly in the middle of the foot, and inside the line', () => {
+  for (const edge of ['top', 'bottom']) for (const sides of [[[1, 1, 1.25, 1.45, 1.45], [1.35, 1, 1.45, 1.45]], [[1.45, 1.45], [1.35, 1, 1, 1, 1.45, 1.45]]]) for (const t of steps) {
+    const p = ringPose(t, 0.5, edge), all = m.aroundFoot(p, sides[0], 1.95, sides[1]), n = sides[0].length
+    const sign = p.up ? all[n] : all.at(-1)
+    if (p.open === 0) {
+      const at = onBand(p, (sign.from + sign.to) / 2)
+      assert(Math.abs(at.x - p.centre.x) < 0.01 && at.y > p.centre.y, `${edge} ${at.x}`)
+    }
+    if (p.open === 1) assert(all.every((c) => c.from > -1e-9 && c.to < 1 + 1e-9))
+    // No gaps and no overlaps, all the way round.
+    for (let i = 1; i < all.length; i++) assert(Math.abs(all[i].from - all[i - 1].to) < 1e-9)
+    assert(Math.abs(all.at(-1).to - all[0].from - 1) < 1e-9)
+  }
+})
 test('the round card keeps its place, and its window reaches into the screen for the line', () => {
   const card = { corner: 'bl', width: 0.18, screen: 'main', place: null, strip: 'bottom', shape: 'ring' }
   const inside = (r, a) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height
