@@ -1387,9 +1387,9 @@ test('each system keeps its own ports, also when its map is asked for twice at o
     for (const p of m.getPorts()) assert.equal(m.getBody(p.place.id), p.place, `${p.place.name} in ${s}`)
   })
 })
-test('flights through jump gates go to both other systems, for a First Officer with a quantum drive', async () => {
+test('flights through jump gates go to both other systems, for a Second Officer with a quantum drive', async () => {
   const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper, goals: { route: [] } }
-  assert.equal(m.RANKS[m.GATE_RANK].name, 'First Officer')
+  assert.equal(m.RANKS[m.GATE_RANK].name, 'Second Officer')
   const version = m.getDataVersion(), list = m.gateOffersAt(at, o)
   assert.equal(m.getDataVersion(), version, 'the map on screen is back')
   assert.equal(m.getBody('pyro-v'), undefined)

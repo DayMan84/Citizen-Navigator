@@ -4,7 +4,7 @@
 
 **New**
 
-- **Passenger flights through jump gates:** from First Officer on, people also want to fly between Stanton, Pyro and Nyx. The route leads to the gate, and after the jump on to the destination. The expected time includes the tunnel, and each gate adds half of the normal pay.
+- **Passenger flights through jump gates:** from Second Officer on, people also want to fly between Stanton, Pyro and Nyx. The route leads to the gate, and after the jump on to the destination. The expected time includes the tunnel, and each gate adds half of the normal pay.
 - **Tours through jump gates:** take guests from any system to the sights of another, or on **Three suns** to all three. Nyx has its first tour, **Free worlds of Nyx**, with Nyx I, Levski and a service station in the Keeger Belt.
 - **Several destinations at once:** your passenger flight, your own route and the destination set in the game no longer replace each other. One leads, and the others stay marked on the flight card in their own colour when they are on the same world. After a detour the way leads on to your flight. **Routes → Also under way** switches between them.
 

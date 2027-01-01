@@ -95,7 +95,7 @@ Bigger ships and higher ranks bring more passengers, longer boarding and more po
 
 ### Through the jump gates
 
-From **First Officer** on (3,000 points), the list also has flights to the other star systems, such as from Orbituary in Pyro to Port Tressler in Stanton, or on to Nyx. Ships with seats for guests also get tours of the systems behind the gates, and **Three suns**, which passes one sight each in Stanton, Pyro and Nyx.
+From **Second Officer** on (1,000 points), the list also has flights to the other star systems, such as from Orbituary in Pyro to Port Tressler in Stanton, or on to Nyx. Ships with seats for guests also get tours of the systems behind the gates, and **Three suns**, which passes one sight each in Stanton, Pyro and Nyx.
 
 - **The way:** your route leads to the jump point first. Once you are through, it leads on to your destination or the next sight. If you come out in another system, it leads to the gate from there.
 - **Time and pay:** the expected flight time includes about two minutes to enter the gate and a minute and a half in the tunnel. Each gate adds half of the normal pay.

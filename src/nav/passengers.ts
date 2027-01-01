@@ -566,8 +566,8 @@ export const RANKS = [
   { name: 'Senior First Officer', from: 7500, most: 40 },
   { name: 'Captain', from: 15_000, most: 56 },
 ] as const
-/** Flights and tours through jump gates are for this rank and up, by its place in the list: First Officer. Ours to choose. */
-export const GATE_RANK = 3
+/** Flights and tours through jump gates are for this rank and up, by its place in the list: Second Officer, John's choice. */
+export const GATE_RANK = 2
 /** Points past Captain that fill the bar. */
 const CAPTAIN_SPAN = 7500
 
