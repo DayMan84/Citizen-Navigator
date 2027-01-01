@@ -15,11 +15,12 @@
 - **A tour sight is never over before you get there:** it waits while you are still getting closer.
 - **The Canyon River on microTech** was marked on a hill. Its waypoint is now between the canyon walls, 9 km further east, and the whole river from below the hill to the lake counts, along its bends.
 - **Tour sights count in turn:** only the next one on the list, and only once you have come down to twice the height it asks for. Before, flying high past a later sight used it up with a bad result.
-- **A destination set in the game** now leads only when the app has no other route under way. Clear yours under **Routes** to follow the game's.
+- **A destination you set in the game's star map** takes the lead on the minimap at once. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them.
 - **A lost ship costs less:** three times what the flight pays at best instead of five, and nothing at all if the ship has not flown 1 km yet. Points for ships you lost before this version are given back once, and those losses no longer count for your rating.
 
 **Fixed**
 
+- **Line up with your waypoint while hovering:** in the view of open space near a world, the blue diamond stood still below 5 m/s. It now moves as you turn, so you can bring it to the middle before you leave. In deep space the game sends no heading, so the diamond can't follow your turns there. It is dashed then, and the card says so.
 - **After a jump to a place on the ground, the arrow points to it:** such a jump ends about 21 km short of the place. The app thought you were right above it, so flying on sent you back the other way. It now works out where you came out from your heading and height. Where the game gives neither, the card shows no arrow, only how far away the place is at most, and asks for `/showlocation`.
 - **The box on the large map names the same stop as the flight card** while you are over the world of your destination.
 - **The way back at the end of a tour leads to the port:** once the last sight was seen, the arrow on the minimap turned to an orbital marker, the first stop of a quantum jump, instead. Over the map it now always leads over the ground to a place on the same world. Climb into space and the card shows the jump. A route you picked in the planner is still followed stop by stop.

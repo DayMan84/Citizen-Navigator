@@ -9,7 +9,7 @@ import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
 import { wayHeading } from '@/nav/spaceNav'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
 import { approaching, bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
-import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, forgive, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
+import { goalOf, PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, forgive, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
@@ -116,7 +116,8 @@ function keepLeading(here: string | undefined) {
   const done = !waypoints.length && (!destination || destination.id === here || atEnd(nav))
   // Without this the detour would be put aside as unfinished.
   if (done && destination && nav.lead === 'own') nav.clearRoute()
-  if (done || nav.lead === 'game') routeFlight()
+  // One set in the game goes first too, unless it is where the flight goes anyway.
+  if (done || (nav.lead === 'game' && !waypoints.length && destination?.id === goalOf(live).id)) routeFlight()
 }
 export function skipNext() {
   const sight = live && skipSight(live)

@@ -181,7 +181,7 @@ Several destinations can be under way at once. One route leads, in cyan, and the
 
 - **A passenger flight** you accept takes the lead. Your own route waits and comes back when the flight is over.
 - **For a detour**, start a route to any place. Once you get there or clear it, the way leads on to the flight's next stop.
-- **A destination set in the game** leads only when no other route does. It never replaces or clears yours.
+- **A destination you set in the game's star map** takes the lead too. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them. Places your route passes anyway change nothing.
 
 **Routes → Also under way** lists them, and **Lead here** switches.
 
@@ -285,7 +285,7 @@ With a destination set, the disc shows the sky ahead of you while you fly in spa
 
 How closely it follows you depends on what the game shares:
 
-- **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. Up is away from the ground, so fly with your wings level.
+- **Near a planet or moon, with telemetry,** the diamond moves as you turn, climb and dive. While you hover it follows your turns, but not your nose going up or down. Up is away from the ground, so fly with your wings level.
 - **In open space** the game shares your speed but not where your nose points. The app works out your course from what it does share, and the card says which it used and how old it is:
   - **Lining up a jump.** The quantum drive only calibrates while your nose is on its target, so that shows where you point.
   - **Leaving a jump.** You come out flying along the line of the jump. The app also keeps your position through it, marked as estimated. When it did not know where you started, it can still place you after a jump to a station or Lagrange point, to within about 20 km.

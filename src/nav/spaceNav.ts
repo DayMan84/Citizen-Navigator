@@ -23,6 +23,8 @@ export type Course = {
   at: number
   /** Decoupled, the nose need not point the way the ship is drifting. */
   rough?: boolean
+  /** Standing still, only the compass tells where the nose points, not how far up or down. */
+  level?: boolean
 }
 
 /** Slower than this, the climb rate says too little about where the ship is going. */
@@ -46,20 +48,22 @@ function unit(v: Vec3): Vec3 | null {
 /**
  * Near a world the game gives a compass heading and a climb rate, which together are a direction in all three
  * dimensions. Up is away from the ground, so it matches the view of a pilot whose wings are level.
+ * `standing` also gives the compass heading of a ship that hovers, to line up with a place before leaving.
  */
-export function compassCourse(here: Vec3, body: MapPlace, flight: { heading: number; speed: number; climb: number; coupled?: boolean }, at: number): Course | null {
-  if (flight.speed < MOVING_MPS) return null
+export function compassCourse(here: Vec3, body: MapPlace, flight: { heading: number; speed: number; climb: number; coupled?: boolean }, at: number, standing = false): Course | null {
+  const level = flight.speed < MOVING_MPS
+  if (level && !standing) return null
   const radial = unit(globalToLocalKm(here, body, at))
   const east = radial && unit([-radial[1], radial[0], 0])
   if (!radial || !east) return null
   const north = cross(radial, east)
   const h = (flight.heading * Math.PI) / 180
-  const level = mix(north, Math.cos(h), east, Math.sin(h))
-  const pitch = Math.asin(Math.max(-1, Math.min(1, flight.climb / flight.speed)))
-  const forward = mix(level, Math.cos(pitch), radial, Math.sin(pitch))
-  const up = mix(level, -Math.sin(pitch), radial, Math.cos(pitch))
+  const flat = mix(north, Math.cos(h), east, Math.sin(h))
+  const pitch = level ? 0 : Math.asin(Math.max(-1, Math.min(1, flight.climb / flight.speed)))
+  const forward = mix(flat, Math.cos(pitch), radial, Math.sin(pitch))
+  const up = mix(flat, -Math.sin(pitch), radial, Math.cos(pitch))
   const turn = (v: Vec3) => directionToGlobal(v, body, at)
-  return { forward: turn(forward), up: turn(up), right: turn(cross(forward, up)), source: 'live', at, rough: flight.coupled === false }
+  return { forward: turn(forward), up: turn(up), right: turn(cross(forward, up)), source: 'live', at, rough: !level && flight.coupled === false, level }
 }
 
 /** In open space only the line flown is known, never the ship's roll, so up is the system's north. */

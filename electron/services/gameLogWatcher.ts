@@ -8,7 +8,7 @@ export type LogEvent =
   | { type: 'location-hint'; place: string; at: number; line: string }
   | { type: 'system'; system: string; at: number; line: string }
   /** Final QT target name from Game.log (may be a MISSION_ beacon). */
-  | { type: 'route-destination'; place: string; hops: string[]; at: number; line: string }
+  | { type: 'route-destination'; place: string; hops: string[]; /** The player chose it just now. Otherwise the game only worked the way out again. */ picked: boolean; at: number; line: string }
   /** A quantum jump reached the destination last selected. */
   | { type: 'arrived'; at: number; line: string }
   | { type: 'route-cleared'; at: number; line: string }
@@ -92,6 +92,7 @@ export class GameLogWatcher {
     place: string
     start: string | null
     hops: string[]
+    picked?: boolean
     line: string
     at: number
   } | null = null
@@ -266,13 +267,14 @@ export class GameLogWatcher {
       (h) => !pending.start || h.toLowerCase() !== pending.start.toLowerCase(),
     )
     const key = `${pending.place}|${hops.join('>')}`
-    if (key === this.lastRouteKey) return
+    if (key === this.lastRouteKey && !pending.picked) return
     this.lastRouteKey = key
     this.hadRoute = true
     this.onEvent?.({
       type: 'route-destination',
       place: pending.place,
       hops,
+      picked: Boolean(pending.picked),
       at: pending.at,
       line: pending.line,
     })
@@ -331,6 +333,7 @@ export class GameLogWatcher {
     if (selected?.[1]) {
       this.routeShip = ship ?? ''
       this.ensurePending(selected[1], at, line)
+      if (this.pending && !isStale(line)) this.pending.picked = true
       return
     }
 

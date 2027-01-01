@@ -113,6 +113,16 @@ test('without telemetry two readings give the course, over turning ground for a 
   assert.equal(m.fixCourse(fixes, spot, T + 120_000), null)
   assert.equal(m.fixCourse(fixes.slice(1), spot, T + 20_000), null)
 })
+test('a ship that hovers can line up with the waypoint by its compass', () => {
+  const here = m.localKmToGlobal([R * 1.1, 0, 0], world, T), flight = { speed: 0, climb: 0, coupled: true }
+  const east = m.directionToGlobal([0, 1, 0], world, T)
+  assert.equal(m.compassCourse(here, world, { ...flight, heading: 90 }, T), null)
+  const at = (heading) => m.skyPoint(east, m.compassCourse(here, world, { ...flight, heading }, T, true))
+  assert(Math.abs(at(90).x) < 1e-6 && Math.abs(at(90).y) < 1e-6)
+  assert(at(60).x > 0.1 && at(120).x < -0.1 && at(270).behind)
+  // Which way a slow climb points means nothing.
+  assert(Math.abs(angle(m.compassCourse(here, world, { speed: 1, climb: 1, heading: 90 }, T, true).forward, east)) < 0.01)
+})
 test('air or the ground nearby brings back the view from above, without flicker at the edge', () => {
   const here = m.localKmToGlobal([R + 120, 0, 0], world, T)
   const gate = new m.SkyGate(), see = (flight) => gate.update(ship(flight), world, here)

@@ -9,9 +9,9 @@ import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
 import { recordFeedback } from '@/nav/feedbackTest'
 import { logFrame } from '@/store/flightLog'
-import { passengerFrame } from '@/store/passengerStore'
+import { passengerFrame, usePassengers } from '@/store/passengerStore'
 import { learnFrame, stopLearning } from '@/store/shipStore'
-import { useNavStore, type PlayerFix } from '@/store/navStore'
+import { isOver, useNavStore, type PlayerFix } from '@/store/navStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { isSystemId } from '@/data/systems'
@@ -38,6 +38,9 @@ export const useTelemetry = create<Feed & {
   clear: () => save([]), hud: true,
 }))
 
+/** How long the game's log may take to tell of a route after its quantum target has changed. */
+const GAME_LOG_MS = 2000
+
 const currentFrameSystem = () => {
   const { frame } = useTelemetry.getState()
   return frame && currentSystem(frame)
@@ -54,6 +57,8 @@ export function useTelemetryBridge() {
     tracker.setGrid(activeGrid)
     let last = 0, published = 0, previousSystem = useSystemStore.getState().systemId
     let approximateId = '', focus = '', synced = '', lastSequence = -1
+    // Set in the game's own star map. `old` was there before the app looked, so it is no choice made just now.
+    let goal: { id: string; since: number; old: boolean } | undefined, looked = false, lastGoal = ''
     let sample: { id?: string; fuel: number; left: number } | undefined
     let fullRange: number | undefined, vessel: string | undefined
     const unsubscribe = useNavStore.subscribe((s, prev) => {
@@ -99,6 +104,8 @@ export function useTelemetryBridge() {
         if (nav.player?.label === 'QUANTUM' || nav.player?.label === 'APPROXIMATE') clearPosition()
         else if (ui.frame && nav.player && (nav.player.source === 'telemetry' || nav.player.at <= ui.frame.at)) freezePosition()
         focus = synced = ''
+        goal = undefined
+        looked = false
         sample = fullRange = undefined
         lastSequence = -1
         useTelemetry.setState({ ...feed, frame: undefined, wallet: undefined, way: undefined, confidence: 'LOST', measuredAt: useNavStore.getState().player?.label === 'LAST KNOWN' ? ui.measuredAt : undefined, correction: undefined, course: undefined, drift: undefined, progress: undefined, range: undefined })
@@ -121,6 +128,8 @@ export function useTelemetryBridge() {
         tracker.reset(f.at)
         clearPosition()
         focus = synced = ''
+        goal = undefined
+        looked = false
         sample = fullRange = undefined
       }
       lastSequence = f.sequence
@@ -148,17 +157,23 @@ export function useTelemetryBridge() {
         focus = body?.id ?? ''
       } else focus = ''
       if (target && overlay.syncGameRoute && target.id !== synced) {
-        // The stops read from the game's log say more than the next jump does.
-        const { lead, waypoints } = useNavStore.getState()
-        if (lead !== 'game' || !waypoints.length) {
-          nav.setGameRoute([target])
-          synced = target.id
+        if (goal?.id !== target.id) goal = { id: target.id, since: f.at, old: !looked }
+        // The game's log tells of all the stops, a moment later, which says more than the next jump does.
+        if (goal.old || f.at - goal.since >= GAME_LOG_MS) {
+          const nav = useNavStore.getState()
+          nav.setGameRoute([target], !goal.old && target.id !== lastGoal && !nav.gameStops.includes(target.id))
+          synced = lastGoal = target.id
         }
       }
+      if (mapped) looked = true
       if (!target || !overlay.syncGameRoute) {
         if (useNavStore.getState().gameGoal && (synced || !overlay.syncGameRoute)) useNavStore.setState({ gameGoal: null })
         synced = ''
+        goal = undefined
       }
+      // Done with the detour set in the game, the player's own route goes on. A passenger flight takes over by itself.
+      const after = useNavStore.getState()
+      if (after.lead === 'game' && after.aside && !usePassengers.getState().trip && isOver(after)) after.resumeAside()
       const fuel = f.flight?.quantum, left = f.qt?.remaining
       if (vessel !== f.ship) { sample = fullRange = undefined; vessel = f.ship }
       if (f.qt?.state === 4 && fuel != null && left != null) {

@@ -174,7 +174,7 @@ function useCard() {
     let space = null
     if (here && steer && !arrived) {
       const course = !flight ? fixCourse(fixes, steer.leg.place, now)
-        : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now)
+        : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now, true)
         : way ? lineCourse(way.dir, way.at, way.by) : null
       space = spaceNav(here, steer, course, now, live ? drift : 0)
     }

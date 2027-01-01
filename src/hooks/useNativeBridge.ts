@@ -1,5 +1,5 @@
 import { followHotkeys } from '@/store/hotkeyStore'
-import { toggleList, toggleSign } from '@/store/passengerStore'
+import { toggleList, toggleSign, usePassengers } from '@/store/passengerStore'
 import { useEffect } from 'react'
 import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
@@ -110,14 +110,17 @@ export function useNativeBridge() {
             )
             return
           }
-          useNavStore.getState().setGameRoute(resolved.places)
+          useNavStore.getState().setGameRoute(resolved.places, event.picked)
           setHint(`Game route · ${resolved.label}`)
           setLogStatus(`Route: ${resolved.label}`)
           return
         }
         if (event.type === 'route-cleared') {
           if (!useOverlayStore.getState().syncGameRoute) return
+          const led = useNavStore.getState().lead === 'game'
           useNavStore.getState().endGameRoute()
+          // A passenger flight takes over by itself.
+          if (led && !usePassengers.getState().trip) useNavStore.getState().resumeAside()
           setHint('Game route cleared')
           setLogStatus('Route cleared')
           return

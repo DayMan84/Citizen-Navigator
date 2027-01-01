@@ -1135,6 +1135,46 @@ test('the route of a flight, one of the player and the one in the game stand sid
   m.giveUp(at + 7000)
   assert.deepEqual([route(), nav().aside], [['own', far.id], null])
 })
+test('a destination picked in the game leads at once, and what was under way comes after it', () => {
+  const { river, home, far, offer } = riverTour(), at = T + 4.5e7, other = m.getBody('microtech__dunboro')
+  const moveTo = (place, t) => { const p = m.currentGlobalPosition(place, t); nav().setPlayer({ x: p[0], y: p[1], z: p[2], at: t, source: 'telemetry' }) }
+  // An old route of the player's own used to keep it off the minimap.
+  nav().setDestinationFromPlace(far)
+  nav().setGameRoute([other], true)
+  assert.deepEqual([route(), nav().aside.destination.id, nav().gameGoal], [['game', other.id], far.id, null])
+  nav().setGameRoute([river], true)
+  assert.deepEqual([route(), nav().aside.destination.id], [['game', river.id], far.id])
+  nav().endGameRoute()
+  nav().resumeAside()
+  assert.deepEqual(route(), ['own', far.id])
+  // The same during a tour, until the player gets there.
+  nav().clearRoute()
+  m.accept(offer, at)
+  nav().setGameRoute([other], true)
+  m.passengerFrame(...quiet(at + 2000, river))
+  assert.deepEqual(route(), ['game', other.id])
+  moveTo(other, at + 4000)
+  m.passengerFrame(...quiet(at + 4000, other))
+  assert.deepEqual(route(), ['flight', river.id, home.id])
+  // Going where the flight goes anyway, or to a marker on the way, changes nothing.
+  for (const place of [home, river, m.getPois().find((p) => p.kind === 'orbital-marker' && p.containerId === 'microtech')]) {
+    nav().setGameRoute([place], true)
+    assert.deepEqual(route(), ['flight', river.id, home.id])
+  }
+  m.giveUp(at + 5000)
+})
+test('the next jump of a route set in the game is not a new destination', () => {
+  const { river, home, other, far, offer } = riverTour(), at = T + 4.7e7
+  m.accept(offer, at)
+  nav().setGameRoute([other, far])
+  nav().setGameRoute([other])
+  assert.deepEqual([route(), nav().gameGoal.id], [['flight', river.id, home.id], far.id])
+  m.giveUp(at + 1000)
+  nav().endGameRoute()
+  nav().setGameRoute([other, far], true)
+  nav().setGameRoute([far])
+  assert.deepEqual(route(), ['game', other.id, far.id])
+})
 test('the route of a tour is back after the app restarts in the middle of it', () => {
   const { river, home, offer } = riverTour(), at = Date.now()
   const canyon = m.getBody('microtech__river-2-the-canyon-river')

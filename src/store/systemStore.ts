@@ -43,6 +43,7 @@ export const useSystemStore = create<SystemState>()(
           lead: 'own',
           aside: null,
           gameGoal: null,
+          gameStops: [],
         })
         set({ systemId: id, galaxyOpen: false, arrivalFrom: opts?.viaJump ? get().systemId : null })
       },
