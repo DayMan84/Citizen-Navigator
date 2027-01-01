@@ -19,6 +19,8 @@
 
 **Fixed**
 
+- **The way back at the end of a tour leads to the port:** once the last sight was seen, the arrow on the minimap turned to an orbital marker, the first stop of a quantum jump, instead. Over the map it now always leads over the ground to a place on the same world. Climb into space and the card shows the jump. A route you picked in the planner is still followed stop by stop.
+- **Orbital markers are where the game has them:** they turn with their world. The app kept them still, so the map, the distances to them and the quantum routes past them could be far off, depending on the time of day. The way to the far side of a world also goes past two markers now when one is not enough.
 - **The flight card names the right stop while your position is unknown:** it showed the end of the route, such as the port a tour goes back to, and its name was half hidden. It now shows the next stop, and on a tour the distance to it for as long as that is known.
 - **The planet map stays on in a low orbit:** on the way to a place on the ground, the flight card switched to the view of open space from a height of 30 km, often with no direction at all. It now keeps the map up to the height of the orbital markers. Where the game gives no heading, the arrow follows your climb, or the line between two `/showlocation` readings.
 - **A new passenger flight shows up on the minimap by itself:** the destination of the last flight used to stay there and keep the new one off.

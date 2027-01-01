@@ -102,6 +102,27 @@ function orbitalMarkersOf(bodyId: string, atMs: number) {
     .map((p) => ({ place: p, pos: currentGlobalPosition(p, atMs) }))
 }
 
+/** Closer than this, the player is at the marker already. */
+const AT_MARKER_M = 60_000
+
+/** The shortest way round a world by one of its orbital markers, or by two when the other side can't be seen from the first. */
+function wayRound(body: MapPlace, from: Vec3, to: Vec3, atMs: number) {
+  const oms = orbitalMarkersOf(body.id, atMs).filter((om) => distanceMeters(from, om.pos) > AT_MARKER_M)
+  // Neighbouring markers see each other just over the horizon, closer to it than other lines are allowed.
+  const between = (a: Vec3, b: Vec3) => !segmentHitsSphere(a, b, body.position, (body.radiusKm ?? 0) * 1000)
+  const atMarker = orbitalMarkersOf(body.id, atMs).some((om) => distanceMeters(from, om.pos) <= AT_MARKER_M)
+  const first = oms.map((om) => ({ om, clear: atMarker ? between(from, om.pos) : !firstObstruction(from, om.pos) }))
+  const last = oms.map((om) => ({ om, clear: !firstObstruction(om.pos, to) }))
+  const ways = [
+    ...first.map((a, i) => ({ via: [a.om], clear: a.clear && last[i].clear })),
+    ...first.flatMap((a) => last.flatMap((b) => (a.om !== b.om && a.clear && b.clear && between(a.om.pos, b.om.pos) ? [{ via: [a.om, b.om], clear: true }] : []))),
+  ].map((w) => {
+    const stops = [from, ...w.via.map((om) => om.pos), to]
+    return { ...w, cost: stops.slice(1).reduce((sum, p, i) => sum + distanceMeters(stops[i], p), 0) }
+  })
+  return ways.sort((a, b) => Number(b.clear) - Number(a.clear) || a.via.length - b.via.length || a.cost - b.cost)[0]?.via ?? []
+}
+
 function hop(place: MapPlace, pos: Vec3, prev: Vec3, role: QtHop['role'], note: string): QtHop {
   return {
     id: place.id,
@@ -209,30 +230,17 @@ export function planQtRoute(
       fromName: fromHop.name,
       toName: to.name,
     }
-    const oms = orbitalMarkersOf(blocker.id, atMs)
-      .map((om) => ({
-        ...om,
-        cost: distanceMeters(fromHop.position, om.pos) + distanceMeters(om.pos, to.position),
-        clear:
-          !firstObstruction(fromHop.position, om.pos) && !firstObstruction(om.pos, to.position),
+    const via = wayRound(blocker, fromHop.position, to.position, atMs)
+    if (via.length) {
+      entry.resolvedVia = via.map((om) => om.place.name).join(', ')
+      let last = fromHop.position
+      hops.splice(i, 0, ...via.map((om) => {
+        const added = hop(om.place, om.pos, last, 'detour', `${blocker.name} blocks the QT line · route via ${om.place.name}`)
+        last = om.pos
+        return added
       }))
-      .sort((a, b) => Number(b.clear) - Number(a.clear) || a.cost - b.cost)
-    const via = oms[0]
-    if (via) {
-      entry.resolvedVia = via.place.name
-      hops.splice(
-        i,
-        0,
-        hop(
-          via.place,
-          via.pos,
-          fromHop.position,
-          'detour',
-          `${blocker.name} blocks the QT line · route via ${via.place.name}`,
-        ),
-      )
-      to.distanceFromPrev = distanceMeters(via.pos, to.position)
-      i++
+      to.distanceFromPrev = distanceMeters(last, to.position)
+      i += via.length
     }
     obstructions.push(entry)
   }

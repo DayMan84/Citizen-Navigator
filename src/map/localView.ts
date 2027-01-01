@@ -108,7 +108,7 @@ export function displayPoiPos(poi: MapPlace): [number, number, number] {
     return displayPos(poi)
   }
 
-  return projectLocalKm(poiLocalKm(poi, container), container)
+  return projectLocalKm(poiLocalKm(poi, container), container, Date.now(), poi.kind === 'orbital-marker')
 }
 
 function containerRadiusKm(container: MapPlace, fallbackKm: number) {
@@ -125,6 +125,8 @@ export function projectLocalKm(
   localKm: [number, number, number],
   container: MapPlace,
   atMs = Date.now(),
+  /** Orbital markers turn with the ground too, from high above it. */
+  turns = false,
 ): [number, number, number] {
   const [lx, ly, lz] = localKm
   const radialKm = Math.hypot(lx, ly, lz)
@@ -157,8 +159,8 @@ export function projectLocalKm(
 
   const heightFrac = (radialKm - bodyRadiusKm) / bodyRadiusKm
   const nearSurface = heightFrac <= SURFACE_HEIGHT_FRAC
-  // Surface geography spins with the body. Orbital stations stay on their inertial offset.
-  const [dx, dy, dz] = nearSurface
+  // Surface geography and orbital markers spin with the body. Orbital stations stay on their inertial offset.
+  const [dx, dy, dz] = nearSurface || turns
     ? localKmToSceneDir(spinSurfaceLocalKm([lx, ly, lz], container, atMs))
     : [dx0, dy0, dz0]
 
