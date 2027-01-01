@@ -54,6 +54,8 @@ const PASS_CLOSE = 0.3
 const PASS_LOST = 1
 /** Degrees from the nose or the tail within which a sight is on neither side. */
 const SIDE_EDGE = 10
+/** It is only on the wrong side once it is this far from both. On the way to it, a pilot has not passed it yet. */
+const SIDE_WRONG = 45
 /** A part counts once it was measured for this many seconds, and after as many the attendant may speak up about it. */
 const PASS_LEAST_S = 5
 const PASS_TELL_S = 15
@@ -223,9 +225,9 @@ const worthOf = (accuracy: number, sights: number) => Math.round((accuracy * 2 -
 /** From 0 to 1: how close a height or speed comes to the one asked for. */
 export const closeness = (value: number, target: number) => Math.min(1, Math.max(0, (PASS_LOST - Math.abs(value - target) / target) / (PASS_LOST - PASS_CLOSE)))
 /** The side a sight is on, by its bearing from the nose. */
-export const sideOf = (bearing: number): Pass['side'] | null => {
+export const sideOf = (bearing: number, edge = SIDE_EDGE): Pass['side'] | null => {
   const b = ((((bearing + 180) % 360) + 360) % 360) - 180
-  return Math.abs(b) < SIDE_EDGE || Math.abs(b) > 180 - SIDE_EDGE ? null : b > 0 ? 'starboard' : 'port'
+  return Math.abs(b) < edge || Math.abs(b) > 180 - edge ? null : b > 0 ? 'starboard' : 'port'
 }
 /** Judges one frame of a fly-past. */
 function judge(s: Seen, pass: Pass, i: number, m: Moment): Off | null {
@@ -242,8 +244,8 @@ function judge(s: Seen, pass: Pass, i: number, m: Moment): Off | null {
   if (pass.height && m.height != null) add('height', closeness(m.height, pass.height))
   if (pass.speed && m.speed != null) add('speed', closeness(m.speed, pass.speed))
   const bearing = m.bearings?.[i]
-  // Straight ahead or behind it is on neither side, and says nothing.
-  const side = bearing == null ? null : sideOf(bearing)
+  // Ahead or behind it is not on the wrong side, and says nothing.
+  const side = bearing == null ? null : sideOf(bearing) === pass.side ? pass.side : sideOf(bearing, SIDE_WRONG)
   if (pass.side && side) add('side', side === pass.side ? 1 : 0)
   if (s.told || s.s < PASS_TELL_S) return null
   const worst = (['height', 'speed', 'side'] as const).flatMap((part) => { const v = partScore(s, part); return v != null && v < PASS_POOR ? [{ part, v }] : [] }).sort((a, b) => a.v - b.v)[0]?.part

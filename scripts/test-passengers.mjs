@@ -858,6 +858,27 @@ test('a river counts along its whole length', () => {
   assert.deepEqual([0, 0.7, 1.3, 2].map((x) => m.sightsNear(o, at(x))), [[0, 1], [0], [0], []])
   assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
 })
+test('The First River gets full marks along the way John measured in the game', () => {
+  const s = m.TOURS[0].sights[0], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s] } }
+  const a = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(a[0], a[1]), r = Math.hypot(...a)
+  const east = [-a[1] / flat, a[0] / flat, 0], north = [-a[2] * a[0] / (flat * r), -a[2] * a[1] / (flat * r), flat / r]
+  const at = (e, n) => ({ system: 'stanton', pos: m.localKmToGlobal(a.map((v, i) => v + e * east[i] + n * north[i]), world, T), at: T })
+  const rad = (d) => d * Math.PI / 180
+  const line = m.bearingTo(at(0, 0).pos, m.currentGlobalPosition(m.getBody(s.to), T), world, T)
+  assert(Math.abs(line - 284) < 6, String(line))
+  // From each side first, then along the river: above it, or with it 300 m to port.
+  for (const from of [194, 14, 284]) for (const off of [0, 0.3]) {
+    const fly = flyPast(s.pass), said = []
+    const leg = (km, heading, e, n, height) => { for (let d = 0; d < km; d += 0.12) {
+      const where = at(e + Math.sin(rad(heading)) * d, n + Math.cos(rad(heading)) * d), near = m.sightsNear(o, where, fly.t.sights[0].s ? m.STAY_M : m.SIGHT_M)
+      said.push(...fly.go(1, { near, height: height(d), speed: 120, bearings: [m.bearingsOf(o, where, heading, 50)[0], null] }))
+    } }
+    leg(5, from, -Math.sin(rad(from)) * 5, -Math.cos(rad(from)) * 5, () => 900)
+    leg(9, 284, Math.sin(rad(14)) * off, Math.cos(rad(14)) * off, (d) => (d < 1 ? 355 : 300))
+    assert.equal(fly.t.sights[0].accuracy?.toFixed(2), '1.00', `from ${from}, ${off} km off: ${JSON.stringify(fly.t.sights[0])}`)
+    assert(said.some((h) => h.kind === 'seen'))
+  }
+})
 test('a sight is only seen once the recording about it is over', () => {
   const { t, go } = tour()
   go(36, { landed: true, speed: 0, atOrigin: true }); go(5, {})
@@ -881,7 +902,7 @@ test('what can not be measured at a sight costs nothing', () => {
   const some = flyPast()
   assert.equal(some.go(31, { near: [0], bearings: [null] }).at(-1).change, 10)
   assert.deepEqual([m.closeness(390, 300), m.closeness(210, 300), m.closeness(0, 300), m.closeness(600, 300)], [1, 1, 0, 0])
-  assert.deepEqual([90, 270, 5, 175, 355, -90].map(m.sideOf), ['starboard', 'port', null, null, null, 'port'])
+  assert.deepEqual([90, 270, 5, 175, 355, -90].map((b) => m.sideOf(b)), ['starboard', 'port', null, null, null, 'port'])
 })
 test('the side of a sight is only known with a heading and a good position', () => {
   const place = m.getBody('microtech__harper-s-point'), world = m.getBody(place.containerId)
