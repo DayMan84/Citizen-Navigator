@@ -1030,6 +1030,33 @@ test('the route of a flight, one of the player and the one in the game stand sid
   m.giveUp(at + 7000)
   assert.deepEqual([route(), nav().aside], [['own', far.id], null])
 })
+test('the route of a tour is back after the app restarts in the middle of it', () => {
+  const { river, home, offer } = riverTour(), at = Date.now()
+  const canyon = m.getBody('microtech__river-2-the-canyon-river')
+  offer.tour.sights.push({ id: canyon.id, name: 'The Canyon River', about: '' })
+  m.accept(offer, at)
+  // The first sight has been seen.
+  const key = 'sc-nav-passengers-v1', kept = JSON.parse(saved.get(key))
+  kept.trip = { ...kept.trip, stage: 'flying', departed: true, sights: [{ s: 30, done: 'seen' }, { s: 0 }] }
+  saved.set(key, JSON.stringify(kept))
+  const again = { exports: {} }
+  new Function('module', 'exports', 'require', outputFiles[0].text)(again, again.exports, createRequire(import.meta.url))
+  const n = again.exports, now = () => n.useNavStore.getState()
+  n.useOverlayStore.setState({ passengers: true, passengerVoice: false, passengerSound: false })
+  return n.loadSystemDump('stanton').then(() => {
+    // The position is not known yet, and the map may still show another system.
+    n.passengerFrame(quiet(at + 1000, river)[0], null, null)
+    assert.equal(now().destination, null)
+    n.passengerFrame(quiet(at + 2000, river)[0], 'stanton', null)
+    assert.deepEqual([now().lead, now().waypoints.map((w) => [w.id, w.name]), now().destination.id], ['flight', [[canyon.id, 'The Canyon River']], home.id])
+    // A new session in the game, or a change of system, empties the map again.
+    now().setRouteFromPlaces([])
+    n.passengerFrame(quiet(at + 4000, river)[0], 'stanton', null)
+    assert.equal(now().waypoints[0]?.id, canyon.id)
+    m.giveUp(at + 5000)
+    n.giveUp(at + 5000)
+  })
+})
 test('without another route the one in the game leads, and its end leaves nothing', () => {
   const { far, other } = riverTour()
   nav().setGameRoute([other, far])

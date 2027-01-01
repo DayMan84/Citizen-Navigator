@@ -15,6 +15,7 @@
 
 **Fixed**
 
+- **The flight card names the right stop while your position is unknown:** it showed the end of the route, such as the port a tour goes back to, and its name was half hidden. It now shows the next stop, and on a tour the distance to it for as long as that is known.
 - **The planet map stays on in a low orbit:** on the way to a place on the ground, the flight card switched to the view of open space from a height of 30 km, often with no direction at all. It now keeps the map up to the height of the orbital markers. Where the game gives no heading, the arrow follows your climb, or the line between two `/showlocation` readings.
 - **A new passenger flight shows up on the minimap by itself:** the destination of the last flight used to stay there and keep the new one off.
 - **`/showlocation` sticks in the passenger flights window:** while flying decoupled or away from a world, the way to the next sight vanished again after a moment. The app now keeps your last position, counts how far you have flown since, and asks again only when that matters.

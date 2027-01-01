@@ -1,5 +1,5 @@
 import { CabinMark, useAboard } from '@/components/Passengers'
-import { moodOf } from '@/nav/passengers'
+import { goalOf as flightGoal, moodOf } from '@/nav/passengers'
 import { QuantumWarp } from './QuantumWarp'
 import { ZoneIcons, useZone } from './ZoneMarks'
 import { WormholeTunnel } from './WormholeTunnel'
@@ -110,13 +110,18 @@ function useCard() {
   const sky = useRef(new SkyGate())
   const now = useTick(200)
   const beside = useBeside()
+  // The passenger flight keeps count of the way to its next sight for longer than the map keeps a position.
+  const sightId = usePassengers((s) => (s.trip?.way ? flightGoal(s.trip).id : undefined))
+  const sightM = usePassengers((s) => s.trip?.way?.m)
 
   return useMemo(() => {
     const status = computeNavStatus(track, remainingTargets(waypoints, destination, qtPlan), now)
     const active = status?.active
+    // Without a position there are no legs yet, and the next stop is still the first one.
+    const next = waypoints[0] ?? destination
     const wormhole = trip?.wormhole
     const quantum = live?.qt?.state === 4 || Boolean(wormhole)
-    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (destination ? getBody(destination.id) : undefined)
+    const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (next ? getBody(next.id) : undefined)
     const last = track[track.length - 1]
     const motion = last ? estimateMotion(track) : null
     const here = last ? extrapolate(last, motion, now) : null
@@ -187,7 +192,7 @@ function useCard() {
     else if (status?.altitudeKm != null) height = row('ALTITUDE', metres(status.altitudeKm * 1000))
     else height = world ? row('HEIGHT AGL', ['—']) : row('ETA', [formatEta(status?.etaSeconds ?? null)])
     // Settled in at a station or city, the way to the next place can wait until leaving.
-    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar)
+    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar) ?? (!here && next && next.id === sightId ? sightM ?? null : null)
 
     return {
       /** The map is on another star system, so nothing around the player is on it. */
@@ -199,7 +204,7 @@ function useCard() {
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
-      name: quantum ? trip?.name ?? undefined : leg?.name ?? destination?.name,
+      name: quantum ? trip?.name ?? undefined : leg?.name ?? next?.name,
       trip,
       /** What to slow down for. Not on a jump, nor for a world as a whole from far off. */
       ahead: quantum || !leg ? null : { id: leg.id, metres: distance },
@@ -212,7 +217,7 @@ function useCard() {
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside, sightId, sightM])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */
@@ -912,7 +917,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
           <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Send /showlocation twice for direction</text>
         )}
         {card.unplaced && !travelling && !station && !space && (
-          <g textAnchor="middle">
+          <g textAnchor="middle" transform={pinned ? 'translate(0 72)' : undefined /* Clear of the next stop, which is in the middle then. */}>
             <rect x={DISC.x - 122} y={DISC.y - 27} width={244} height={56} rx={6} fill="#0a0f15" fillOpacity={0.82} />
             <text x={DISC.x} y={DISC.y - 4} fontSize={18} fontWeight={600} letterSpacing={1} fill="#fff">{card.unplaced.toUpperCase()}</text>
             <text x={DISC.x} y={DISC.y + 18} fontSize={14} fill="#c3ced8">Use /showlocation to place you</text>
