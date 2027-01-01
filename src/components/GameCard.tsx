@@ -22,12 +22,13 @@ import { BrakeCue } from '@/components/BrakeCue'
 import { useWindowStore } from '@/store/windowStore'
 import { ringPose } from '@/nav/ringFold'
 import { ShipMark, useMarkerIcon } from '@/components/ShipMark'
-import { getBody, type MapPlace } from '@/data/stanton'
+import { distanceMeters, getBody, type MapPlace } from '@/data/stanton'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { useMiniZoom } from '@/hooks/useMiniZoom'
 import { useFlightPose } from '@/hooks/useFlightPose'
 import { useFold, useHub } from '@/hooks/useFold'
 import { useTrip } from '@/hooks/useTrip'
+import { useBeside } from '@/hooks/useBeside'
 import { PassengerColumn } from '@/components/CardPassengers'
 import { usePassengers } from '@/store/passengerStore'
 import { cardMove, withPassengers, lerp, nearEdge, type FoldPose } from '@/nav/cardFold'
@@ -108,6 +109,7 @@ function useCard() {
   const steady = useRef(new Settled<Mode | null>(800))
   const sky = useRef(new SkyGate())
   const now = useTick(200)
+  const beside = useBeside()
 
   return useMemo(() => {
     const status = computeNavStatus(track, remainingTargets(waypoints, destination, qtPlan), now)
@@ -133,6 +135,13 @@ function useCard() {
     const target = body && place && hostWorld?.id === body.id && place.id !== body.id
       ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), body, now))
       : null
+
+    // The other ways the player is going, on the same world.
+    const others = body && player ? beside.flatMap(({ place: p, name, colour }) => {
+      if (p.containerId !== body.id || p.id === place?.id) return []
+      const there = currentGlobalPosition(p, now)
+      return [{ id: p.id, name, colour, point: toGlobe(globalToLocalKm(there, body, now)), metres: distanceMeters(here!, there) }]
+    }) : []
 
     const flight = live?.flight
     const heading = flight?.heading ?? (last?.localKm && local && motion ? headingOf(local, motion.velocity) : null)
@@ -180,7 +189,7 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
+      body, player, target, others, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
@@ -197,7 +206,7 @@ function useCard() {
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */
@@ -408,6 +417,40 @@ function OreMark({ bodyId, corner = false }: { bodyId?: string; /** On the round
         <text key={r.rocks} className="card-signature" x={x} y={y[2] + i * (corner ? -13 : 13)} fontSize={11} fontWeight={600} fill="#c9d2da">×{r.rocks} {r.reading}</text>
       ))}
     </>
+  )
+}
+
+type OtherPlace = CardData['others'][number] & { at: NonNullable<ReturnType<typeof discGoal>> }
+type NameBox = { /** Middle of the text. */ x: number; y: number; /** Half its width and height. */ half: number; high: number }
+/** Gives the other places a name beside their mark, clear of the names that are there already. */
+function placeNames(places: OtherPlace[], taken: NameBox[]) {
+  const boxes = [...taken]
+  return places.map((o) => {
+    const [value, unit] = far(o.metres)
+    const text = `${o.name.length > 16 ? o.name.slice(0, 15) + '…' : o.name} ${value} ${unit}`
+    const half = text.length * 3.7
+    const at = (y: number): NameBox => {
+      // The disc is narrower away from its middle.
+      const room = Math.max(0, Math.sqrt(Math.max(0, DISC.r ** 2 - (Math.abs(y - DISC.y) + 8) ** 2)) - 6 - half)
+      return { x: THREE.MathUtils.clamp(o.at.x, DISC.x - room, DISC.x + room), y, half, high: 8 }
+    }
+    const free = (b: NameBox) => boxes.every((t) => Math.abs(t.x - b.x) >= t.half + b.half || Math.abs(t.y - b.y) >= t.high + b.high)
+    const inward = o.at.y < DISC.y ? 1 : -1
+    const box = [20, 38, 56, 74, 92].map((d) => at(o.at.y + inward * d)).find(free) ?? at(o.at.y + inward * 20)
+    boxes.push(box)
+    return { ...o, text, label: box }
+  })
+}
+
+/** Somewhere else the player is going, smaller than the place the route leads to. */
+function OtherMark({ colour, at, text, label }: ReturnType<typeof placeNames>[number]) {
+  return (
+    <g className="card-other">
+      {at.edge
+        ? <path d="M0 -9L7 6L0 3L-7 6Z" fill={colour} stroke="#06222b" strokeWidth={2} transform={`translate(${at.x} ${at.y}) rotate(${Math.atan2(at.y - DISC.y, at.x - DISC.x) * 180 / Math.PI + 90})`} />
+        : <rect x={at.x - 6} y={at.y - 6} width={12} height={12} transform={`rotate(45 ${at.x} ${at.y})`} fill="#06222b" fillOpacity={0.75} stroke={colour} strokeWidth={2.5} />}
+      <text x={label.x} y={label.y + 4.5} textAnchor="middle" fontSize={13} fontWeight={600} fill={colour} stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">{text}</text>
+    </g>
   )
 }
 
@@ -703,6 +746,8 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const pinned = discGoal(goal)
   const labelX = THREE.MathUtils.clamp(pinned ? pinned.x + 10 : DISC.x, DISC.x - 150 + labelWidth / 2, DISC.x + 156 - labelWidth / 2)
   const labelY = pinned ? (pinned.y > DISC.y - 105 ? pinned.y - 44 : pinned.y + 18) : DISC.y + 118
+  const others = placeNames(card.others.flatMap((o) => { const at = discGoal(toCard(view, o.point)); return at ? { ...o, at } : [] }),
+    pinned ? [{ x: labelX, y: labelY + 14, half: labelWidth / 2, high: 16 }, { x: pinned.x, y: pinned.y, half: 10, high: 10 }] : [])
   const dot = card.position.color
   const travelling = card.trip?.travelling
   const message = travelling || space ? null : card.signal === 'none'
@@ -813,6 +858,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
               <path d={path} fill="none" stroke="#2ff3f0" strokeWidth={5} strokeLinecap="round" strokeDasharray="0.1 10.5" />
             </>
           )}
+          {others.map((o) => <OtherMark key={o.id} {...o} />)}
           {pinned?.edge ? (
             <path d="M0 -11L9 8L0 4L-9 8Z" fill="#2ff3f0" stroke="#06222b" strokeWidth={2}
               transform={`translate(${pinned.x} ${pinned.y}) rotate(${Math.atan2(pinned.y - DISC.y, pinned.x - DISC.x) * 180 / Math.PI + 90})`} />

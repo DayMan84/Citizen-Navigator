@@ -127,7 +127,7 @@ A flight attendant welcomes your passengers and speaks up along the way: before 
 
 ![A tour of the rivers of microTech under way, with the next sight and the height, speed and side it asks for](docs/images/tours.jpg)
 
-In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to four sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route if you have none. A tour pays 3 to 4 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
+In a luxury, touring or exploration ship with seats, such as the 890 Jump, 600i, Constellation Phoenix, 400i, Carrack or Zeus ES, the window has a **Tours** tab. A tour is a round trip past two to four sights in Stanton or Pyro. Fly within 5 km of each, or into the clouds of Pyro V, and stay there for 30 seconds, or until your flight attendant has told all about it, in any order, then land where you started. The app puts the stops on your route. A tour pays 3 to 4 times as much as a standard flight of the same length with as many passengers, and more with each sight. Failing one costs no more than failing that flight. Nobody on a tour is in a hurry, so the clock costs and earns nothing, and the time in the list is only about the least it takes. The app shows how far the next sight is and how far to turn, and tells you when your position is too old to find it. Skipping a sight costs its share of the score, for one that you can't reach. With explorer mode on, the list only says how many places you have not discovered yet. Taking the tour shows them on your map.
 
 Each sight also asks for a height above ground, a speed and a side of the ship, such as 250 m, 80 m/s and starboard. How well you keep to them while everyone looks changes your score, by up to 20 points either way over the whole tour. Height and speed come straight from the game. The side needs your exact position, so send `/showlocation` a few kilometers before the sight. What the app can't measure costs nothing. In space only the speed counts, and over Crusader the speed and the side.
 
@@ -176,6 +176,14 @@ The icons at the right open windows, and you can have several open at once. Drag
 ![Searching for a place](docs/images/search.png)
 
 Type a name in the search bar and select a result to see its details. **Start route** there makes it your destination. **+ WP** adds a place as a stop. Change the order of your stops under **Routes**. The app suggests quantum jumps along the way.
+
+Several destinations can be under way at once. One route leads, in cyan, and the others stay marked on the flight card when they are on the same world: your passenger flight in green, your own route in white, and the destination set in the game in violet.
+
+- **A passenger flight** you accept takes the lead. Your own route waits and comes back when the flight is over.
+- **For a detour**, start a route to any place. Once you get there or clear it, the way leads on to the flight's next stop.
+- **A destination set in the game** leads only when no other route does. It never replaces or clears yours.
+
+**Routes → Also under way** lists them, and **Lead here** switches.
 
 ### Route planner
 

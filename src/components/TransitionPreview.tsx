@@ -45,7 +45,7 @@ function sample(demo: Demo, after: boolean): CardData {
   const body = station || quantum || wormhole ? undefined : world
   const name = demo === 'dock' ? 'Orbital Station' : world?.name ?? 'Destination'
   return {
-    body, space: space ? ahead : null, now: Date.now(), dropIn: null, player: body ? new Vector3(0, 0, 1) : null, target: null,
+    body, space: space ? ahead : null, now: Date.now(), dropIn: null, player: body ? new Vector3(0, 0, 1) : null, target: null, others: [],
     wrongMap: null, ahead: null, radar: undefined, sun: null, change: null, heading: 68, speed: null, unplaced: null, about: false,
     station: station ? { name: 'Orbital Station', model: 'ring' } : null,
     trip: wormhole ? { name: 'Pyro', travelling: true, progress: 0, speed: null, wormhole: { to: 'Pyro', since: Date.now() - (after ? 0 : 92_000) } } : quantum ? { name, travelling: true, progress: 0.46, speed: 24000000 } : null,

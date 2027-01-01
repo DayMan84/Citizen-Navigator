@@ -93,10 +93,7 @@ export function useNativeBridge() {
           setLogStatus(`System: ${event.system}`)
           return
         }
-        const { destination, waypoints } = useNavStore.getState()
         if (event.type === 'route-destination') bound = placeFromCode(event.place)
-        if ((event.type === 'route-destination' || event.type === 'route-cleared') &&
-            (destination?.id.startsWith('pin:') || waypoints.some(w => w.id.startsWith('pin:')))) return
         if (event.type === 'route-destination') {
           const hops = event.hops ?? []
           setLogStatus(`Game.log route: ${[...hops, event.place].join(' › ')}`)
@@ -113,14 +110,14 @@ export function useNativeBridge() {
             )
             return
           }
-          useNavStore.getState().setRouteFromPlaces(resolved.places)
+          useNavStore.getState().setGameRoute(resolved.places)
           setHint(`Game route · ${resolved.label}`)
           setLogStatus(`Route: ${resolved.label}`)
           return
         }
         if (event.type === 'route-cleared') {
           if (!useOverlayStore.getState().syncGameRoute) return
-          useNavStore.getState().clearRoute()
+          useNavStore.getState().endGameRoute()
           setHint('Game route cleared')
           setLogStatus('Route cleared')
           return

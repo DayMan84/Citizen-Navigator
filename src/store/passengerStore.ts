@@ -4,6 +4,7 @@ import { distanceMeters, getBody, getQtMarkers } from '@/data/stanton'
 import { Attendant } from '@/nav/attendant'
 import { hush, isWaiting, sightLine, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
+import { extrapolate, trackPointFor, type TrackPoint } from '@/nav/liveNav'
 import { currentSystem, currentWorld } from '@/nav/telemetry'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
 import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo, worldsAround } from '@/nav/tours'
@@ -11,7 +12,7 @@ import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned,
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
 import { say } from './dangerStore'
-import { holdWaypoints, useNavStore, type PlayerFix } from './navStore'
+import { atEnd, holdWaypoints, useNavStore, type PlayerFix } from './navStore'
 import { toggleWindow } from '@/store/mapWindows'
 import { useOverlayStore } from './overlayStore'
 
@@ -91,19 +92,30 @@ export function accept(offer: Offer, now = Date.now()) {
   looked = 0
   live = { ...newTrip({ ...offer }, ship.key, ship.name, now), spot: { port: offer.from } }
   set({ trip: { ...live }, taken })
-  const nav = useNavStore.getState()
-  const place = getBody(offer.to.id)
-  if (offer.tour) {
-    if (!nav.destination && !nav.waypoints.length) routeTour()
-  } else if (place && !nav.destination && !nav.waypoints.length) nav.setDestinationFromPlace(place)
+  routeFlight()
   savePassengers(now)
 }
-/** Puts what is left of the tour on the map as the player's route: the sights still to see, then the port. */
-export function routeTour() {
-  if (!live?.offer.tour) return
+/** Puts what is left of the flight on the map as the route that leads: the sights of a tour still to see, then the port. */
+export function routeFlight() {
+  if (!live) return
   const { offer, sights } = live
-  const places = [...offer.tour!.sights.filter((_, i) => !sights?.[i]?.done), offer.to].flatMap((s) => getBody(s.id) ?? [])
-  if (places.length) useNavStore.getState().setRouteFromPlaces(places)
+  const places = [...(offer.tour?.sights.filter((_, i) => !sights?.[i]?.done) ?? []), offer.to].flatMap((s) => {
+    // Under the name the list of flights gives it.
+    const place = getBody(s.id)
+    return place ? { ...place, name: s.name } : []
+  })
+  useNavStore.getState().leadFlight(places, offer.from.id)
+}
+const placesOf = ({ offer }: Trip) => [...(offer.tour?.sights ?? []), offer.to].map((s) => s.id)
+/** A detour of the player's own goes first. Once it is done, the way leads on to the flight's next stop. */
+function keepLeading(here: string | undefined) {
+  const nav = useNavStore.getState()
+  if (!live || nav.lead === 'flight' || nav.flightOff) return
+  const { destination, waypoints } = nav
+  const done = !waypoints.length && (!destination || destination.id === here || atEnd(nav))
+  // Without this the detour would be put aside as unfinished.
+  if (done && destination && nav.lead === 'own') nav.clearRoute()
+  if (done || nav.lead === 'game') routeFlight()
 }
 export function skipNext() {
   const sight = live && skipSight(live)
@@ -128,6 +140,7 @@ function callOff(now: number) {
     live.failure ??= 'cancelled'
     finish(live, now)
   } else {
+    useNavStore.getState().endFlight(placesOf(live))
     live = null
     hush()
     set({ trip: null, leaving: null })
@@ -163,6 +176,22 @@ let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
 let near: number[] = [], ahead: number[] = [], bearings: (number | null)[] = []
+/** The last position known while tracking goes on or not, and how many metres off it may be by now. */
+let spot: { point: TrackPoint; system: string; m: number } | null = null
+/**
+ * Tracking gives up within moments when the ship flies decoupled or away from a world, even right after /showlocation.
+ * How far the ship has flown since is still known, and next to a sight hundreds of kilometres away that is little.
+ */
+function keepSpot(f: Frame, system: string | null, player: PlayerFix | null, pos: [number, number, number] | null, driftM: number | undefined) {
+  if (!system || !f.actor || f.reset || f.qt?.state === 4 || (spot && spot.system !== system)) spot = null
+  if (!system || !f.actor || f.reset || f.qt?.state === 4) return
+  const measured = player && (player.source === 'clipboard' || player.source === 'manual') ? player : null
+  if (pos && driftM != null) spot = { point: trackPointFor(pos, player!.at), system, m: driftM }
+  else if (measured && f.at - measured.at < 10_000 && measured.at > (spot?.point.at ?? 0)) spot = { point: trackPointFor([measured.x, measured.y, measured.z], measured.at), system, m: 0 }
+  // On foot there is no speed to read.
+  else if (spot && last) spot.m += ((f.at - last.at) / 1000) * Math.max(0, f.flight?.speed ?? 5)
+}
+
 /** Since when the way to the next sight has been a guess, and when the player was last told. */
 let unsureAt = 0, askedAt = 0
 let cabins: Cabin[] | null = null
@@ -241,6 +270,7 @@ function finish(t: Trip, now: number) {
   const failure = t.failure
   const points = failure ? afterFailure(before, t, failure) : before + earned(t)
   const result = resultOf(t, now, points - before)
+  useNavStore.getState().endFlight(placesOf(t))
   live = null
   const last = attendant.over(t, !!failure)
   if (failure) hush()
@@ -324,6 +354,7 @@ function tell(h: Happening, t: Trip) {
 export function passengerFrame(f: Frame, system: string | null, player: PlayerFix | null, driftM?: number) {
   if (!useOverlayStore.getState().passengers) {
     last = undefined
+    spot = null
     if (get().here) set({ here: null })
     holdWaypoints([])
     return
@@ -334,6 +365,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
   const known = player && player.source !== 'log' && !['LAST KNOWN', 'QUANTUM', 'APPROXIMATE'].includes(player.label ?? '')
   const where = { system: system ?? '', pos: system && known ? [player.x, player.y, player.z] as [number, number, number] : null, at: f.at }
 
+  keepSpot(f, system, player, where.pos, driftM)
   const under = flying ? key : ''
   const gap = last ? (f.at - last.at) / 1000 : 0
   if (under !== held) [held, seatS] = [under, 0]
@@ -349,16 +381,20 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     atOrigin = !!live && (live.board ? isBeside(live.board, f, where) : isAt(live.offer.from, f, where))
     atDestination = !!live && isAt(live.offer.to, f, where)
     const touring = live?.offer.tour && f.qt?.state !== 4 ? live.offer : null
-    near = touring ? [...sightsNear(touring, where), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
-    ahead = touring ? sightsAhead(touring, where) : []
+    const seen = { ...where, pos: where.pos ?? (spot && extrapolate(spot.point, null, f.at)) }, offM = where.pos && driftM != null ? driftM : spot?.m
+    // Looking at a sight takes a position that is about as good as the eye.
+    const close = where.pos || (offM ?? Infinity) <= 1000 ? seen : where
+    near = touring ? [...sightsNear(touring, close), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
+    ahead = touring ? sightsAhead(touring, close) : []
     // Away from a world the game sends a heading of zero.
     const heading = f.flight?.altitude != null ? f.flight.heading : undefined
-    bearings = touring ? bearingsOf(touring, where, heading, driftM) : []
+    bearings = touring ? bearingsOf(touring, seen, heading, offM) : []
     holdWaypoints(live?.offer.tour?.sights.flatMap((s, i) => (live!.sights?.[i]?.done ? [] : s.id)) ?? [])
     if (live?.offer.tour) {
-      live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), where, heading, driftM) : null
+      live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), seen, heading, offM) : null
       lookAtWay(live, f)
     }
+    if (live && system === live.offer.to.system) keepLeading(here?.place.id)
     if (live && !cabins) void loadCabins().then((c) => { cabins = c }, () => {})
     limitG = live ? limitOf(cabins, { key: live.ship, name: live.shipName }) : undefined
     lookAtSeat(f, where)

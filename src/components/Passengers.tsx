@@ -16,7 +16,7 @@ import { useDress } from '@/store/cockpitStore'
 import { useNavStore } from '@/store/navStore'
 import { closeWindow, useWindows } from '@/store/mapWindows'
 import { useOverlayStore } from '@/store/overlayStore'
-import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, routeTour, setSign, skipNext, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
+import { accept, closeGameList, dontTransfer, giveUp, leaveNow, stay, nextBoardMs, rankName, readLetter, readWarning, routeFlight, setSign, skipNext, toggleList, transferNow, usePassengers } from '@/store/passengerStore'
 import { driveOf, loadFigures } from '@/store/routeStore'
 import { useSystemStore } from '@/store/systemStore'
 import { useWindowStore } from '@/store/windowStore'
@@ -363,6 +363,7 @@ function Flight({ trip }: { trip: Trip }) {
   const [asking, setAsking] = useState(false)
   const points = usePassengers((s) => s.points)
   const { offer } = trip, now = status(trip), air = airLeft(trip), due = schedule(trip), other = usePassengers((s) => s.other)
+  const leads = useNavStore((s) => s.lead === 'flight')
   const under = Boolean(trip.departed) || trip.stage === 'flying'
   const next = trip.failure ? 'The flight has failed. Land to hear from corporate.'
     : other ? `Your passengers wait in your ${trip.shipName}. Take its pilot seat to go on.`
@@ -394,6 +395,7 @@ function Flight({ trip }: { trip: Trip }) {
       {next && <p>{next}</p>}
       <footer>
         <SignSwitch on={sign} />
+        {!leads && <button type="button" className="ovl-chip" onClick={routeFlight}>Route on the map</button>}
         {!trip.failure && (asking
           ? <><span>{counts(trip) ? `End this flight? It counts as a failed flight. ${costText(points, afterFailure(points, trip, 'cancelled'))}` : 'End this flight? Before take-off this costs nothing.'}</span><button type="button" className="ovl-chip" onClick={() => giveUp()}>End it</button><button type="button" className="ovl-chip" onClick={() => setAsking(false)}>Keep flying</button></>
           : <button type="button" className="ovl-chip" onClick={() => setAsking(true)}>Give up flight</button>)}
@@ -410,7 +412,7 @@ function Lead({ trip: { way } }: { trip: Trip }) {
   const turn = way.turn == null ? null : Math.round(way.turn)
   return (
     <small className="pax-ask">
-      <span>{[`${formatDistance(way.m)} away`, turn != null && (Math.abs(turn) < 3 ? 'straight ahead' : `${Math.abs(turn)}° to the ${turn < 0 ? 'left' : 'right'}`)].filter(Boolean).join(', ')}</span>
+      <span>{[`${way.driftM > 1000 ? 'About ' : ''}${formatDistance(way.m)} away`, turn != null && (Math.abs(turn) < 3 ? 'straight ahead' : `${Math.abs(turn)}° to the ${turn < 0 ? 'left' : 'right'}`)].filter(Boolean).join(', ')}</span>
       {!findable(way) && <span className="fair">Off by up to {formatDistance(way.driftM)}. Send /showlocation.</span>}
     </small>
   )
@@ -431,7 +433,6 @@ function Ask({ pass, seen }: { pass: NonNullable<Sight['pass']>; seen: Seen }) {
 /** The sights of the tour under way, with what is left to see. */
 function Sights({ trip }: { trip: Trip }) {
   const { sights } = trip.offer.tour!, next = nextSight(trip)
-  const routed = useNavStore((s) => next < 0 || s.destination?.id === sights[next].id || s.waypoints.some((w) => w.id === sights[next].id))
   return (
     <>
       <ol className="pax-sights">
@@ -447,7 +448,6 @@ function Sights({ trip }: { trip: Trip }) {
       </ol>
       {next >= 0 && !trip.failure && (
         <div className="pax-sight-tools">
-          {!routed && <button type="button" className="ovl-chip" onClick={routeTour}>Route on the map</button>}
           {trip.stage === 'flying' && <button type="button" className="ovl-chip" onClick={skipNext}>Skip {sights[next].name} (−{skipCost(sights.length)})</button>}
           <Tip about="the sights" tip={TOUR_TIP} />
         </div>

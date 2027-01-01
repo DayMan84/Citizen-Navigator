@@ -80,7 +80,7 @@ export function useTelemetryBridge() {
       const player = useNavStore.getState().player
       const now = Date.now()
       if (ui.frame && now-ui.frame.at > 1500) {
-        tracker.reset(now)
+        tracker.reset(ui.frame.at)
         if (player?.label === 'QUANTUM' || player?.label === 'APPROXIMATE') clearPosition()
         else if (player && (player.source === 'telemetry' || player.at <= ui.frame.at)) freezePosition()
         useTelemetry.setState({status:'Stale telemetry',frame:undefined,wallet:undefined,way:undefined,confidence:'LOST',
@@ -147,11 +147,18 @@ export function useTelemetryBridge() {
         if (body && body.id !== focus) nav.requestFocus(body.id)
         focus = body?.id ?? ''
       } else focus = ''
-      if (target && overlay.syncGameRoute && target.id !== synced && !nav.waypoints.length && !nav.destination?.id.startsWith('pin:')) {
-        nav.setDestinationFromPlace(target)
-        synced = target.id
+      if (target && overlay.syncGameRoute && target.id !== synced) {
+        // The stops read from the game's log say more than the next jump does.
+        const { lead, waypoints } = useNavStore.getState()
+        if (lead !== 'game' || !waypoints.length) {
+          nav.setGameRoute([target])
+          synced = target.id
+        }
       }
-      if (!target || !overlay.syncGameRoute) synced = ''
+      if (!target || !overlay.syncGameRoute) {
+        if (useNavStore.getState().gameGoal && (synced || !overlay.syncGameRoute)) useNavStore.setState({ gameGoal: null })
+        synced = ''
+      }
       const fuel = f.flight?.quantum, left = f.qt?.remaining
       if (vessel !== f.ship) { sample = fullRange = undefined; vessel = f.ship }
       if (f.qt?.state === 4 && fuel != null && left != null) {

@@ -286,13 +286,15 @@ export class Tracker {
     const now = f.at
     const flown = this.space.step(f)
     const fallback: Result = { confidence: f.locations.length ? 'APPROXIMATE' : 'LOST' }
-    if (!f.actor || f.reset || (this.last && now - this.last > 1500)) this.reset(now)
+    // A fix taken while the game stood still is newer than anything known before, so it counts.
+    const quiet = this.last && now - this.last > 1500
+    if (!f.actor || f.reset || quiet) this.reset(f.actor && !f.reset ? this.last : now)
     if (!f.actor || f.reset) return fallback
     const fresh = fix && (fix.source === 'clipboard' || fix.source === 'manual') &&
       fix.label !== 'LAST KNOWN' && fix.at > this.blockedAt && fix.at > this.anchor && now - fix.at < 10000
     const gameDelta = f.gameAt != null && this.clock != null ? f.gameAt - this.clock : undefined
     if (gameDelta != null && (gameDelta < 0 || gameDelta > 1500)) {
-      this.reset(now)
+      this.reset(gameDelta > 0 ? this.last || now : now)
       return fallback
     }
     this.clock = f.gameAt

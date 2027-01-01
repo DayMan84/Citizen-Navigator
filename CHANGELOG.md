@@ -2,13 +2,21 @@
 
 ## Not released yet
 
+**New**
+
+- **Several destinations at once:** your passenger flight, your own route and the destination set in the game no longer replace each other. One leads, and the others stay marked on the flight card in their own colour when they are on the same world. After a detour the way leads on to your flight. **Routes → Also under way** switches between them.
+
 **Changed**
 
 - **Passenger flights stay out of hostile territory:** no flight or tour leaves from, goes to or passes a place that may shoot at you. That leaves out underground facilities such as the MT DataCenters, Grim HEX, Ruin Station, the outposts of XenoThreat and the Headhunters, and settlements on Nyx I within 5 km of a fort, cache or security post. A flight you have already taken stays as it is.
 - **Fewer tour stops for the same reason:** the First River has pirates on its bank, and the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+- **A destination set in the game** now leads only when the app has no other route under way. Clear yours under **Routes** to follow the game's.
 
 **Fixed**
 
+- **A new passenger flight shows up on the minimap by itself:** the destination of the last flight used to stay there and keep the new one off.
+- **`/showlocation` sticks in the passenger flights window:** while flying decoupled or away from a world, the way to the next sight vanished again after a moment. The app now keeps your last position, counts how far you have flown since, and asks again only when that matters.
+- **`/showlocation` while the game stutters** is no longer ignored.
 - **Quantum jumps no longer sit at 99%:** the percentage on the flight card now shows how much of the time has passed, not of the distance. On a long jump the drive brakes through the last 1% for around 20 seconds. It also keeps its place when telemetry pauses for a moment.
 - **The waypoint no longer jumps about after a jump to a station:** without `/showlocation` the app only knows roughly where you came out. While your destination is inside that area, the card says how far away it is at most, and points nowhere.
 

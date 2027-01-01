@@ -7,7 +7,7 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(readFileSync(path.join(root, 'public/data', file), 'utf8'))
-const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry']
+const names = ['nav/passengers', 'nav/attendant', 'nav/passengerFlights', 'nav/hostile', 'nav/tours', 'nav/frames', 'nav/routePlan', 'store/passengerStore', 'store/navStore', 'store/overlayStore', 'store/dangerStore', 'data/stanton', 'data/ships', 'hooks/useTelemetry', 'nav/telemetry']
 const { outputFiles } = await build({
   stdin: { contents: [...names.map((n) => `export * from './src/${n}'`), "export * from './electron/services/telemetry'"].join('\n'), resolveDir: root, loader: 'ts' },
   define: { 'import.meta.env': '{"VITE_REPORT_URL":""}' }, logLevel: 'error', logOverride: { 'empty-import-meta': 'silent' },
@@ -918,6 +918,12 @@ test('on the world of the next sight, an unknown or old position is pointed out 
   assert.deepEqual(notes, [])
   const { way } = m.usePassengers.getState().trip
   assert(way.m > 1e4 && way.turn != null && way.driftM === 0, JSON.stringify(way))
+  // Tracking gave up, but the ship has not gone far from where it was.
+  frames(20, {}, null)
+  assert.deepEqual(notes, [])
+  assert(Math.abs(m.usePassengers.getState().trip.way.driftM - 4000) < 300)
+  // A jump could have ended anywhere.
+  m.passengerFrame({ sequence: ++n, at: at += 200, gameAt: at, actor: true, vehicle: 1, ship: 'Origin 600i Touring', shipClass: 'ORIG_600i_Touring', lifeSupport: true, locations: [], qt: { state: 4 } }, 'stanton', null)
   frames(20, {}, null)
   assert.deepEqual(notes, ["Use /showlocation to find Harper's Point · your position is unknown"])
   frames(60, {}, 9000, 20_000)
@@ -925,6 +931,124 @@ test('on the world of the next sight, an unknown or old position is pointed out 
   frames(60, {}, 9000, 20_000)
   assert.deepEqual(notes.slice(1), ["Use /showlocation to find Harper's Point · your position is only a rough guess"])
   m.giveUp(at)
+})
+/** John's tour: a Constellation from a data center on microTech, and a river 800 km away. */
+function riverTour() {
+  const dump = m.getAllPlaces().filter((p) => p.containerId === 'microtech' && p.localKm)
+  const river = m.getBody('microtech__harper-s-point'), home = { place: dump.find((p) => p.name === 'MT DataCenter E2Q-NSG-Y') }
+  const stop = { id: home.place.id, name: home.place.name, system: 'stanton' }
+  m.useOverlayStore.setState({ passengers: true, passengerSound: false })
+  m.usePassengers.setState({ trip: null, here: null, ship: { key: 'RSI_Constellation_Phoenix', name: 'RSI Constellation Mk IV Phoenix' } })
+  m.useNavStore.setState({ interactive: false, player: null, track: [], destination: null, waypoints: [], chosen: null, qtPlan: null, arrivedId: null, lead: 'own', aside: null, gameGoal: null, flightOff: false })
+  return { river, home: home.place, other: dump.find((p) => p.id !== river.id && p.id !== home.place.id), far: m.getBody('hurston'),
+    offer: { id: 'river' + Math.random(), from: stop, to: stop, passengers: 2, loadS: 1, unloadS: 1, points: 10, metres: 1e6, etaS: 600, tour: { id: 'x', name: 'Rivers', sights: [{ id: river.id, name: river.name, about: '' }] } } }
+}
+const nav = () => m.useNavStore.getState()
+const route = () => [nav().lead, ...nav().waypoints.map((w) => w.id), nav().destination?.id]
+const quiet = (at, place) => { const p = m.currentGlobalPosition(place, at); return [{ sequence: at, at, gameAt: at, actor: true, vehicle: 1, ship: 'RSI Constellation Mk IV Phoenix', shipClass: 'RSI_Constellation_Phoenix', lifeSupport: true,
+  locations: [{ id: 'StantonSolarSystem', name: 'Stanton' }, { id: 'Stanton4', name: 'microTech' }], flight: { landed: false, speed: 100, g: 1, altitude: 3000, heading: 0 } }, 'stanton', { x: p[0], y: p[1], z: p[2], at, source: 'telemetry' }, 0] }
+test('a new flight leads the way, whatever the last one left behind', () => {
+  const { river, home, offer } = riverTour()
+  // The last flight came here, and its destination stayed.
+  nav().setDestinationFromPlace(home)
+  m.accept(offer, T + 3e7)
+  assert.deepEqual([...route(), nav().aside], ['flight', river.id, home.id, null])
+  m.giveUp(T + 3e7)
+  assert.deepEqual(route(), ['own', undefined])
+})
+test('the route of a flight, one of the player and the one in the game stand side by side', () => {
+  const { river, home, other, far, offer } = riverTour(), at = T + 4e7
+  nav().setDestinationFromPlace(far)
+  m.accept(offer, at)
+  assert.deepEqual([route(), nav().aside.destination.id], [['flight', river.id, home.id], far.id])
+  // The game's navigation neither replaces the route nor takes it away.
+  nav().setGameRoute([other])
+  assert.deepEqual([route(), nav().gameGoal.id], [['flight', river.id, home.id], other.id])
+  nav().endGameRoute()
+  assert.deepEqual([route(), nav().gameGoal], [['flight', river.id, home.id], null])
+  // A detour leads until the player gets there.
+  nav().setDestinationFromPlace(other)
+  m.passengerFrame(...quiet(at + 2000, river))
+  assert.deepEqual(route(), ['own', other.id])
+  const p = m.currentGlobalPosition(other, at + 4000)
+  nav().setPlayer({ x: p[0], y: p[1], z: p[2], at: at + 4000, source: 'telemetry' })
+  m.passengerFrame(...quiet(at + 4000, other))
+  assert.deepEqual([route(), nav().aside.destination.id], [['flight', river.id, home.id], far.id])
+  // Cleared by hand, it stays off.
+  nav().clearRoute()
+  m.passengerFrame(...quiet(at + 6000, other))
+  assert.deepEqual(route(), ['own', undefined])
+  m.routeFlight()
+  // With the flight over, the player's own route is back.
+  m.giveUp(at + 7000)
+  assert.deepEqual([route(), nav().aside], [['own', far.id], null])
+})
+test('without another route the one in the game leads, and its end leaves nothing', () => {
+  const { far, other } = riverTour()
+  nav().setGameRoute([other, far])
+  assert.deepEqual(route(), ['game', other.id, far.id])
+  nav().endGameRoute()
+  assert.deepEqual(route(), ['own', undefined])
+  nav().setDestinationFromPlace(far)
+  nav().endGameRoute()
+  assert.deepEqual(route(), ['own', far.id])
+  // Clearing the app's route makes way for it.
+  nav().setGameRoute([other])
+  nav().clearRoute()
+  assert.deepEqual([route(), nav().gameGoal], [['game', other.id], null])
+})
+test('/showlocation finds the next sight in a ship that flies decoupled, where tracking gives up at once', () => {
+  const { river, home, offer } = riverTour(), tracker = new m.Tracker()
+  let at = T + 5e7, player = null
+  m.accept(offer, at)
+  const fly = (seconds) => { for (let i = 0; i < seconds * 10; i++) {
+    const [f] = quiet(at += 100, home)
+    f.flight = { ...f.flight, coupled: false, climb: 0, radar: 3000, density: 1 }
+    const r = tracker.update(f, player)
+    if (r.confidence !== 'FIXED') player = r.pos ? { x: r.pos[0], y: r.pos[1], z: r.pos[2], at, source: 'telemetry', label: r.confidence } : player && { ...player, label: 'LAST KNOWN' }
+    m.passengerFrame(f, 'stanton', player, r.confidence === 'FIXED' ? 0 : r.drift)
+  } }
+  fly(3)
+  const p = m.currentGlobalPosition(home, at)
+  player = { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' }
+  fly(0.5)
+  assert.equal(player.label, 'LAST KNOWN')
+  fly(5)
+  const { way } = m.usePassengers.getState().trip
+  assert(way && m.findable(way) && Math.abs(way.driftM - 550) < 150 && way.turn != null, JSON.stringify(way))
+  m.giveUp(at)
+})
+test('in space above the world, /showlocation shows the way until the ship has flown a tenth of it', () => {
+  const { river, home, offer } = riverTour(), tracker = new m.Tracker()
+  const far = m.distanceMeters(m.currentGlobalPosition(river, T), m.currentGlobalPosition(home, T))
+  let at = T + 7e7, player = null
+  m.accept(offer, at)
+  const fly = (seconds) => { for (let i = 0; i < seconds * 10; i++) {
+    const [f] = quiet(at += 100, home)
+    f.flight = { landed: false, speed: 1020, g: 0, coupled: false, climb: 0, radar: -1, density: 0, heading: 0 }
+    const r = tracker.update(f, player)
+    if (r.confidence !== 'FIXED') player = r.pos ? { x: r.pos[0], y: r.pos[1], z: r.pos[2], at, source: 'telemetry', label: r.confidence } : player && { ...player, label: 'LAST KNOWN' }
+    m.passengerFrame(f, 'stanton', player, r.confidence === 'FIXED' ? 0 : r.drift)
+  } }
+  fly(3)
+  const p = m.currentGlobalPosition(home, at)
+  player = { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' }
+  const lasts = far * 0.1 / 1020, way = () => m.usePassengers.getState().trip.way
+  fly(lasts * 0.8)
+  assert(m.findable(way()) && way().turn === null, JSON.stringify(way()))
+  fly(lasts * 0.5)
+  assert(way() && !m.findable(way()))
+  m.giveUp(at)
+})
+test('a /showlocation taken while the game stood still counts', () => {
+  const { home } = riverTour(), tracker = new m.Tracker()
+  const frame = (at) => { const [f] = quiet(at, home); return { ...f, flight: { ...f.flight, coupled: true, climb: 0, radar: 3000, density: 1 } } }
+  const fix = (at) => { const p = m.currentGlobalPosition(home, at); return { x: p[0], y: p[1], z: p[2], at, source: 'clipboard', label: '/showlocation' } }
+  const at = T + 6e7
+  tracker.update(frame(at), null)
+  assert.equal(tracker.update(frame(at + 4000), fix(at + 3000)).confidence, 'FIXED')
+  // One from before the gap does not.
+  assert.notEqual(tracker.update(frame(at + 8000), fix(at + 3000)).confidence, 'FIXED')
 })
 test('a sight that is a whole world counts in its clouds, and needs no position', () => {
   const o = { from: { system: 'stanton' }, tour: { sights: [{ id: 'crusader' }, { id: 'crusader__empyrean-park' }] } }
