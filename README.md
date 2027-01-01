@@ -110,7 +110,7 @@ The limit is 8 g in small ships like the C8 Pisces, and 6 g in the largest, from
 
 Every flight has an expected flight time, which fits the distance and your ship. It includes a minute to speed up and slow down gently, or two on flights of ten minutes or more. The clock runs from take-off until you land at the destination, stops on the way included. Within 10 percent of the time is on time. Arriving earlier than that adds 1 point for each percent, up to 10, so a perfect flight can score 110 and pay a tenth more. Being late never fails a flight by itself.
 
-The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. A flight fails, and you get a letter from corporate, if:
+The score decides the mood on your flight card, which also has a face for it beside the icons at the top right: happy from 90, uncomfortable from 70, agitated from 50, unhappy from 30 and angry from 10. If your passengers die, an animated skull takes its place, and also shows large on the screen and in the letter. A flight fails, and you get a letter from corporate, if:
 
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,

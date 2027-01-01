@@ -1,0 +1,8 @@
+@media (prefers-reduced-motion: no-preference) {
+  .skull { animation: skull-nod 2.4s ease-in-out infinite; }
+  .skull-jaw { animation: skull-laugh 2.4s ease-in-out infinite; }
+  .skull-eyes { animation: skull-glow 1.2s ease-in-out infinite alternate; }
+}
+@keyframes skull-nod { 0%, 60%, 100% { transform: rotate(-4deg); } 30% { transform: rotate(4deg); } }
+@keyframes skull-laugh { 0%, 16%, 32%, 48%, 100% { transform: none; } 8%, 24%, 40% { transform: translateY(1.5px); } }
+@keyframes skull-glow { from { opacity: 0.35; } }

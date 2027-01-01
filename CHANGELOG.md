@@ -27,6 +27,7 @@
 - **Quantum jumps no longer sit at 99%:** the percentage on the flight card now shows how much of the time has passed, not of the distance. On a long jump the drive brakes through the last 1% for around 20 seconds. It also keeps its place when telemetry pauses for a moment.
 - **The waypoint no longer jumps about after a jump to a station:** without `/showlocation` the app only knows roughly where you came out. While your destination is inside that area, the card says how far away it is at most, and points nowhere.
 - **The seatbelt sign is centered:** on the circle it now sits exactly in the middle of the bottom.
+- **A skull when your passengers die:** an animated skull shows large on the screen, on the flight card and in the letter. Before, there was only a small gray face.
 - **Shorter quantum announcement:** the flight attendant only gives the full one at the first jump of a flight or tour, and a short line at later ones.
 
 ## 0.7.1 (2026-12-31)

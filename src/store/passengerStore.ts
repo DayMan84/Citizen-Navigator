@@ -263,8 +263,8 @@ function lookAtWay(t: Trip, f: Frame) {
 }
 
 /** Large words over the game. On the map, a warning box has the same news. */
-function announce(title: string, where: string, detail = '') {
-  if (!useNavStore.getState().interactive) window.scNav?.showTitle?.({ kicker: 'PASSENGERS', title, where, detail, exit: 'fade' })
+function announce(title: string, where: string, detail = '', skull = false) {
+  if (!useNavStore.getState().interactive) window.scNav?.showTitle?.({ kicker: 'PASSENGERS', title, where, detail, exit: 'fade', ...(skull && { skull }) })
 }
 
 function finish(t: Trip, now: number) {
@@ -283,7 +283,7 @@ function finish(t: Trip, now: number) {
   set({ trip: null, points, letter, results: [...results, result].slice(-KEPT), flown: flown + 1, carried: carried + (failure ? 0 : t.offer.passengers), warning: failure ? null : get().warning })
   if (failure) {
     const { subject, body } = letterText(letter!)
-    if (!useNavStore.getState().interactive) window.scNav?.showTitle?.({ kicker: 'LETTER FROM CORPORATE', title: subject, where: '', detail: '', exit: 'fade', body: [...body.slice(0, 1), ...letter!.complaints, ...body.slice(1)] })
+    if (!useNavStore.getState().interactive) window.scNav?.showTitle?.({ kicker: 'LETTER FROM CORPORATE', title: subject, where: '', detail: '', exit: 'fade', ...((failure === 'lost' || failure === 'expired') && { skull: true }), body: [...body.slice(0, 1), ...letter!.complaints, ...body.slice(1)] })
     return
   }
   const promoted = rankAt(points) > rankAt(before)
@@ -349,7 +349,8 @@ function tell(h: Happening, t: Trip) {
       return say('Life support is back on', true)
     case 'expired':
       set({ warning: 'All passengers have died without life support. The flight has failed. Land to hear from corporate.' })
-      return announce('Passengers lost', 'Everyone on board has died without life support', 'The flight has failed. Land to hear from corporate')
+      return announce('Passengers lost', 'Everyone on board has died without life support', 'The flight has failed. Land to hear from corporate', true)
+    case 'lost': return announce('Passengers lost', `${t.offer.passengers === 1 ? 'Your passenger' : `All ${t.offer.passengers} passengers`} died with the ship`, 'The flight has failed', true)
     case 'complaints':
       set({ warning: 'Your passengers have had enough. The flight has failed. Land to hear from corporate.' })
       return announce('Flight failed', 'Your passengers have had enough', 'Land to hear from corporate')

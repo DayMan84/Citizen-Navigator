@@ -84,6 +84,15 @@ html, body, #root {
   --delay: 1.15s;
 }
 
+.title-skull {
+  width: 9vw;
+  height: 9vw;
+  filter: drop-shadow(0 0 1vw rgba(255, 60, 45, 0.6));
+  --effect: title-in ease-out;
+  --duration: 0.7s;
+  --delay: 0.1s;
+}
+
 @keyframes title-in { from { opacity: 0; transform: translateY(0.8vw); } }
 @keyframes title-name { from { opacity: 0; letter-spacing: 0.35em; filter: blur(0.5vw); } to { letter-spacing: 0.08em; } }
 @keyframes title-line { from { opacity: 0; transform: scaleX(0); } }
@@ -115,4 +124,5 @@ html, body, #root {
 .title.letter .title-name { font-size: 3.4vw; text-transform: none; letter-spacing: 0.02em; }
 .title.letter .title-line { width: 100%; margin: 0.6vw 0 0.8vw; background: #294459; }
 .title.letter .title-where, .title.letter .title-detail { order: 1; margin-top: 0.8vw; font-size: 1.6vw; letter-spacing: 0; }
+.title.letter .title-skull { position: absolute; top: 2.6vw; right: 4.5vw; width: 7.5vw; height: 7.5vw; }
 .title.letter p { margin: 0.4vw 0; font-size: 2vw; line-height: 1.4; }
