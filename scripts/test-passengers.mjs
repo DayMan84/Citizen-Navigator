@@ -169,6 +169,20 @@ test('dying in flight loses everyone, and the letter waits until the pilot is up
   g.board(); g.go(60, {}); m.step(g.t, { dt: 0.1, piloting: true, present: true, died: true })
   assert(g.go(21, gone).some((h) => h.kind === 'over'))
 })
+test('a ship lost before it has really left costs nothing, and still gets a letter', () => {
+  const lose = (fly1) => { const f = fly(); fly1(f); m.step(f.t, { dt: 0.1, piloting: true, present: true, died: true }); return f.t }
+  // Up slowly, into something invisible, and down again.
+  const bumped = lose((f) => { f.board(); f.go(5, { sign: true, speed: 3 }); f.go(58, { sign: true, speed: 0.5 }) })
+  const standing = lose((f) => { f.board() })
+  const away = lose((f) => { f.board(); f.go(60, { sign: true, speed: 100 }) })
+  assert.deepEqual([bumped, standing, away].map((t) => [t.failure, m.neverLeft(t, 'lost'), m.afterFailure(1000, t, 'lost') < 1000]), [['lost', true, false], ['lost', true, false], ['lost', false, true]])
+  const lost = m.resultOf(bumped, T, 0)
+  assert.equal(lost.free, true)
+  assert.equal(m.ratingOf([{ score: 90 }, lost]), 90)
+  assert.equal(m.afterFailure(1000, bumped, 'expired') < 1000, true)
+  const letter = m.letterText({ failure: 'lost', free: true, at: T, to: 'Port Tressler', passengers: 4, before: 127, after: 127, complaints: [] })
+  assert.match(letter.body.join(' '), /all 4 passengers died.*costs you no rank points, and you keep your rank of Cadet/)
+})
 test('dying on foot beside a parked ship leaves the passengers alive', () => {
   const f = fly()
   f.board(); f.go(60, { sign: true }); f.go(5, { sign: true, landed: true, speed: 0 })
@@ -178,8 +192,8 @@ test('dying on foot beside a parked ship leaves the passengers alive', () => {
 test('ranks follow the points, and a failure takes some off', () => {
   assert.deepEqual(m.RANKS.map((r) => r.name), ['Cadet', 'Trainee', 'Second Officer', 'First Officer', 'Senior First Officer', 'Captain'])
   assert.deepEqual([0, 249, 250, 15_000, 99_999].map((p) => m.rankAt(p)), [0, 0, 1, 5, 5])
-  const t = { offer: { points: 40 } }
-  for (const [failure, cost] of [['cancelled', 80], ['complaints', 80], ['expired', 200], ['lost', 200]]) assert.equal(m.afterFailure(2000, t, failure), 2000 - cost)
+  const t = { offer: { points: 40 }, awayM: 5000 }
+  for (const [failure, cost] of [['cancelled', 80], ['complaints', 80], ['expired', 120], ['lost', 120]]) assert.equal(m.afterFailure(2000, t, failure), 2000 - cost)
   assert.equal(m.afterFailure(50, t, 'lost'), 0)
   // Only the minimum of the rank decides.
   assert.deepEqual([1080, 1079].map((p) => m.rankAt(m.afterFailure(p, t, 'complaints'))), [2, 1])
@@ -794,7 +808,7 @@ test('a tour is never late, and coming back early earns nothing', () => {
     assert.deepEqual([end.find((h) => h.kind === 'arrived').change, t.score, m.complaintsOf(t)], [0, 100, []])
   }
   // Failing one costs no more than failing a standard flight that is as long.
-  assert.deepEqual([{ points: 40 }, { points: 160, standard: 40 }].map((offer) => m.afterFailure(1000, { offer }, 'lost')), [800, 800])
+  assert.deepEqual([{ points: 40 }, { points: 160, standard: 40 }].map((offer) => m.afterFailure(1000, { offer, awayM: 5000 }, 'lost')), [880, 880])
   const o = { points: 100, etaS: 600, tour: { sights: [{}, {}] } }
   assert.deepEqual([m.mostPoints(o), m.mostPoints({ points: 100, etaS: 600 })], [100, 110])
 })

@@ -16,6 +16,7 @@
 - **The Canyon River on microTech** was marked on a hill. Its waypoint is now between the canyon walls, 9 km further east, and the whole stretch from below the hill to the lake counts.
 - **Tour sights count in turn:** only the next one on the list, and only once you have come down to twice the height it asks for. Before, flying high past a later sight used it up with a bad result.
 - **A destination set in the game** now leads only when the app has no other route under way. Clear yours under **Routes** to follow the game's.
+- **A lost ship costs less:** three times what the flight pays at best instead of five, and nothing at all if the ship has not flown 1 km yet.
 
 **Fixed**
 

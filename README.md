@@ -114,10 +114,10 @@ The score decides the mood on your flight card, which also has a face for it bes
 
 - the score falls below 10,
 - life support stays off for five minutes, which no passenger survives,
-- you die and lose the ship in flight, or
+- you die in flight, or at the controls before take-off, which counts as losing the ship, or
 - you give it up, or turn off passenger mode, after take-off. The app asks first. Before take-off both are free.
 
-A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and five times that for lost passengers or a lost ship. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
+A failed flight takes rank points off your total: twice what the flight pays for a score of 100, for complaints or a cancelled flight, and three times for lost passengers or a lost ship. A ship you lose before it has flown 1 km costs nothing and does not count for your rating, but you still get the letter. Your rank follows your total, so it only drops when you fall below the minimum of your rank. The total never goes below zero.
 
 ### Flight attendant
 

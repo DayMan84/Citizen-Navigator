@@ -279,7 +279,7 @@ function finish(t: Trip, now: number) {
   else if (useOverlayStore.getState().passengerVoice) speak(last, t.offer.id)
   // The question whether to lose this flight has answered itself.
   set({ leaving: null })
-  const letter: Letter | null = failure ? { failure, at: now, to: t.offer.to.name, tour: t.offer.tour?.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
+  const letter: Letter | null = failure ? { failure, ...(result.free && { free: true }), at: now, to: t.offer.to.name, tour: t.offer.tour?.name, passengers: t.offer.passengers, before, after: points, complaints: failure === 'lost' || failure === 'cancelled' ? [] : complaintsOf(t) } : get().letter
   set({ trip: null, points, letter, results: [...results, result].slice(-KEPT), flown: flown + 1, carried: carried + (failure ? 0 : t.offer.passengers), warning: failure ? null : get().warning })
   if (failure) {
     const { subject, body } = letterText(letter!)
