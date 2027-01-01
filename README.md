@@ -4,6 +4,10 @@
 
 Citizen-Navigator is a free Windows app that sits on top of the game. It has a 3D map of the Stanton, Pyro and Nyx systems with more than 2,400 locations, and a small flight card you can keep on screen while you fly.
 
+[![Video: a passenger flight with Citizen-Navigator](https://img.youtube.com/vi/daX-qWV1fCM/maxresdefault.jpg)](https://youtu.be/daX-qWV1fCM)
+
+**[▶ Watch a passenger flight on YouTube](https://youtu.be/daX-qWV1fCM)**
+
 ![The Stanton system on the map](docs/images/map-overview.png)
 
 ## New in 0.7: passenger flights
