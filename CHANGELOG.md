@@ -6,12 +6,13 @@
 
 - **Passenger flights through jump gates:** from Second Officer on, people also want to fly between Stanton, Pyro and Nyx. The route leads to the gate, and after the jump on to the destination. The expected time includes the tunnel, and each gate adds half of the normal pay.
 - **Tours through jump gates:** take guests from any system to the sights of another, or on **Three suns** to all three. Nyx has its first tour, **Free worlds of Nyx**, with Nyx I, Levski and a service station in the Keeger Belt.
+- **More places on the tours:** **Cold frontier of microTech** is a new tour past Rayari Deltana, Point Wain and Calhoun Pass. Cutter's Rig, the stormwals of Crusader, Shady Glen Farms, Humboldt Mines, the great crater of Pyro IV, Fuego and the Glaciem Ring join the others. For stormwals you dive into the clouds of Crusader, and nobody can promise that you see one.
 - **Several destinations at once:** your passenger flight, your own route and the destination set in the game no longer replace each other. One leads, and the others stay marked on the flight card in their own colour when they are on the same world. After a detour the way leads on to your flight. **Routes → Also under way** switches between them.
 
 **Changed**
 
 - **Passenger flights stay out of hostile territory:** no flight or tour leaves from, goes to or passes a place that may shoot at you. That leaves out underground facilities such as the MT DataCenters, Grim HEX, Ruin Station, the outposts of XenoThreat and the Headhunters, and settlements on Nyx I within 5 km of a fort, cache or security post. A flight you have already taken stays as it is.
-- **Fewer tour stops for the same reason:** the Red Coast has a machine gun and sniper towers. Four tours are gone, because fewer than two of their sights are safe: Clouds of Crusader, Crystals of Wala, Arches of Pyro IV and Retreats of Bloom.
+- **Fewer tour stops for the same reason:** the Red Coast has a machine gun and sniper towers. Clouds of Crusader and Retreats of Bloom are gone, because fewer than two of their sights are safe. Crystals of Wala is now **Moons of ArcCorp**, and Arches of Pyro IV is **Broken world of Pyro IV**, both with new stops in place of the dangerous ones.
 - **Tour sights are easier to get right:** the height, the speed and the side each count by your best 10 seconds at the sight, not by the average. So a waypoint inside a mountain no longer spoils it. You may be further off, and once you have been within 5 km, everything up to 10 km away still counts. The result can get better until you leave.
 - **Rivers are long now:** flying low and slow along a river counts up to 20 km from its waypoint. The rivers of Hurston no longer ask for a side, because the map does not know their course, and neither does The Canyon River.
 - **A tour sight is never over before you get there:** it waits while you are still getting closer.

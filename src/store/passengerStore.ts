@@ -411,7 +411,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     const seen = { ...where, pos: where.pos ?? (spot && extrapolate(spot.point, null, f.at)) }, offM = where.pos && driftM != null ? driftM : spot?.m
     // Looking at a sight takes a position that is about as good as the eye.
     const close = where.pos || (offM ?? Infinity) <= 1000 ? seen : where
-    near = touring ? [...sightsAt(touring, close, (i) => !!live!.sights?.[i]?.s, f.flight), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
+    near = touring ? [...sightsAt(touring, close, (i) => !!live!.sights?.[i]?.s, f.flight), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density, f.flight?.radar)] : []
     ahead = touring ? sightsAhead(touring, close) : []
     toSights = touring ? approaching(touring, close, toSights) : undefined
     // Away from a world the game sends a heading of zero.

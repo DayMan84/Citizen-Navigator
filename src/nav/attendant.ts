@@ -225,6 +225,8 @@ export function lineOf(file: string) {
 export function pickLine(files: string[], cue: Pick<Cue, 'moment' | 'tags' | 'or'>, used: string[], random = Math.random): string | undefined {
   const fits = files.map((file) => ({ file, ...lineOf(file) })).filter((l) => l.moment === cue.moment)
   const special = fits.filter((l) => l.tag && cue.tags.some((t) => plain(t).includes(l.tag!)))
+  // Most recordings about a sight name no side. They come before a general line that does.
+  if (!special.length && (cue.moment === 'sight-port' || cue.moment === 'sight-starboard') && files.some((f) => { const l = lineOf(f); return l?.moment === 'sight-look' && l.tag && cue.tags.some((t) => plain(t).includes(l.tag!)) })) return pickLine(files, { moment: 'sight-look', tags: cue.tags }, used, random)
   const all = special.length ? special : fits.filter((l) => !l.tag)
   const usual = all.filter((l) => !l.rare), rare = all.filter((l) => l.rare)
   const choice = (rare.length && (!usual.length || random() < RARE_CHANCE) ? rare : usual).map((l) => l.file)

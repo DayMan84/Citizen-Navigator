@@ -312,7 +312,7 @@ test('no flight or tour goes where passengers may be shot at', async () => {
     for (const t of m.toursAt(from, o)) for (const s of t.tour.sights) assert(!m.isHostile(m.getBody(s.id)), s.id)
     gone[system] = m.TOURS.filter((t) => t.system === system && !m.safeTours(system).some((s) => s.id === t.id)).map((t) => t.id)
   }
-  assert.deepEqual(gone, { stanton: ['crusader-clouds', 'wala-crystals'], pyro: ['pyro-iv-arches', 'bloom-retreats'], nyx: [] })
+  assert.deepEqual(gone, { stanton: ['crusader-clouds'], pyro: ['bloom-retreats'], nyx: [] })
   system = 'stanton'
   await m.loadSystemDump('stanton')
   assert.deepEqual(m.safeTours('stanton')[0].sights.map((s) => s.name), ['The First River', 'The Canyon River', 'Dunboro', "Harper's Point"])
@@ -657,6 +657,48 @@ test('small talk comes at most once, in a quiet moment, and every third flight e
   assert.deepEqual(over, [[], [], ['cabin-clear'], []])
   assert.deepEqual(c.a.over(c.t, true), [])
 })
+/** The names in the files John records for the sights, as in `sight-look.dunboro.mp3`, and the sights each belongs to. */
+const SCRIPTS = {
+  dunboro: ['Dunboro'], harperspoint: ["Harper's Point"], rayari: ['Rayari Deltana'], pointwain: ['Point Wain'], calhoun: ['Calhoun Pass'],
+  weepingcove: ['Weeping Cove'], cuttersrig: ['Cutter’s Rig'], northernrivers: ['The Northern Rivers'], polarriver: ['The Polar River'],
+  flyssa: ['UEES Flyssa'], mountainview: ['Mountain View'], giantfootprint: ['The Giant Footprint'], skettorock: ['Sketto Rock'],
+  stormwals: ['Stormwals of Crusader'], bennyhenge: ['Benny Henge'], gundo: ['Covalex Hub Gundo'],
+  crystalfields: ['Northern Crystal Fields', 'Crystal Fields of Wala'], shadyglen: ['Shady Glen Farms'], humboldt: ['Humboldt Mines'],
+  obsidiancrack: ['The Obsidian Crack'], feocanyon: ['Feo Canyon'], fuego: ['Fuego'], impact: ['The Impact of Pyro IV'], chawlasbeach: ["Chawla's Beach"],
+  thespikes: ['The Spikes'], southernspikes: ['The Southern Spikes'],
+  nyxi: ['Nyx I'], glaciemring: ['The Glaciem Ring'], levski: ['Levski'], servicestation: ['People’s Service Station Alpha'],
+  goldenriviera: ['The Golden Riviera'], stonearches: ['The Stone Arches'], redcoast: ['The Red Coast'], buenoravine: ['Bueno Ravine'], goodtimes: ['Good Times Temple'],
+  empyreanpark: ['Empyrean Park'], prospectpoint: ['Prospect Point'], cloudrest: ['Cloudrest Retreat'],
+}
+const OFF_TOUR = ['greatwall', 'ghosthollow', 'whistlerscrypt']
+test('each recording John has a script for plays at its own sight and nowhere else, and a sight without one has the general line', () => {
+  const general = ['sight-look.mp3', 'sight-port.mp3', 'sight-starboard.mp3'], all = [...general, ...[...Object.keys(SCRIPTS), ...OFF_TOUR].map((tag) => `sight-look.${tag}.mp3`)]
+  const heard = {}
+  for (const t of m.TOURS) for (const s of t.sights) {
+    const side = s.pass.side ?? s.told, cue = { moment: side ? `sight-${side}` : 'sight-look', ...(side && { or: 'sight-look' }), tags: [s.name, t.name, 'Origin 600i Touring', s.system] }
+    // Of two that fit, either could play.
+    const fits = all.filter((f) => !general.includes(f) && m.pickLine([...general, f], cue, []) === f)
+    assert(fits.length <= 1, `${s.name}: ${fits}`)
+    assert.equal(m.pickLine(all, cue, []), fits[0] ?? `${cue.moment}.mp3`)
+    assert.equal(m.pickLine(general, cue, []), `${cue.moment}.mp3`)
+    if (fits[0]) (heard[fits[0].split('.')[1]] ??= new Set()).add(s.name)
+  }
+  assert.deepEqual(Object.fromEntries(Object.entries(heard).map(([k, v]) => [k, [...v].sort()])), Object.fromEntries(Object.entries(SCRIPTS).map(([k, v]) => [k, [...v].sort()])))
+  // One that names the side comes first, and the general line of a sight without a recording names the side.
+  const cue = { moment: 'sight-port', or: 'sight-look', tags: ['Dunboro', 'Rivers of microTech'] }
+  assert.equal(m.pickLine([...all, 'sight-port.dunboro.mp3'], cue, []), 'sight-port.dunboro.mp3')
+  assert.equal(m.pickLine(all, { ...cue, tags: ['The First River', 'Rivers of microTech'] }, []), 'sight-port.mp3')
+})
+test('the new places are on tours, and ask for no side', () => {
+  const on = (tour) => m.TOURS.find((t) => t.id === tour).sights, all = m.TOURS.flatMap((t) => t.sights)
+  for (const [tour, ids] of Object.entries({
+    'microtech-frontier': ['microtech__rayari-deltana-research-outpost', 'microtech__point-wain-emergency-shelter', 'microtech__calhoun-pass-emergency-shelter'],
+    'hurston-waters': ['hurston__cutter-s-rig-ocean-forge'], 'crusader-legends': ['daymar__javelin-wreck', 'crusader'], 'arccorp-moons': ['wala__samson-son-s-salvage-yard', 'wala__shady-glen-farms', 'lyria__humboldt-mines'],
+    'pyro-iv-broken': ['pyro-iv__dinger-s-depot', 'pyro-iv__chawla-s-beach'], 'pyro-v-moons': ['fuego'], 'nyx-free': ['delamar__om-1'], 'stanton-grand': ['magda__sketto-rock'],
+  })) for (const id of ids) assert(on(tour).some((s) => s.id === id), `${tour} ${id}`)
+  for (const id of ['microtech__rayari-deltana-research-outpost', 'microtech__point-wain-emergency-shelter', 'microtech__calhoun-pass-emergency-shelter', 'hurston__cutter-s-rig-ocean-forge', 'crusader', 'wala__shady-glen-farms', 'lyria__humboldt-mines', 'pyro-iv__dinger-s-depot', 'fuego', 'delamar__om-1']) assert(all.filter((s) => s.id === id).every((s) => !s.pass.side), id)
+  for (const id of ['microtech__ghost-hollow', 'daymar__whistlers-crypt', 'aberdeen__the-great-wall']) assert(!all.some((s) => s.id === id), id)
+})
 test('every recording has a moment, and one for a ship or system only plays there', () => {
   const dir = path.join(root, 'src/sounds/crew/attendant-1'), files = readdirSync(dir)
   for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
@@ -664,12 +706,14 @@ test('every recording has a moment, and one for a ship or system only plays ther
   assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
   // Nobody has recorded a `quantum-next` yet, so `quantum-again` plays.
   for (const x of m.MOMENTS) if (x !== 'quantum-next') assert(files.some((f) => m.lineOf(f).moment === x), x)
-  // A line for one sight has to match it, on the side it is on. The sight decides which line plays.
+  // A line for one sight has to match it, on the side it is on or without one. The sight decides which line plays.
   const about = files.map(m.lineOf).filter((l) => l.tag && l.moment.startsWith('sight-'))
-  assert.deepEqual([...new Set(about.map((l) => l.tag))].sort(), ['canyonriver', 'firstriver', 'pyrov'])
+  for (const tag of ['canyonriver', 'firstriver', 'pyrov']) assert(about.some((l) => l.tag === tag), tag)
   for (const l of about) {
+    // Recorded for places that no tour goes to yet.
+    if (OFF_TOUR.includes(l.tag)) continue
     const at = m.TOURS.flatMap((t) => t.sights).filter((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(l.tag))
-    assert(at.length && at.every((s) => l.moment === (s.pass.side ?? s.told ? `sight-${s.pass.side ?? s.told}` : 'sight-look')), l.tag)
+    assert(at.length && (l.moment === 'sight-look' || at.every((s) => l.moment === `sight-${s.pass.side ?? s.told}`)), l.tag)
   }
   assert.match(m.pickLine(files, { moment: 'sight-look', tags: ['Pyro V', 'Scars and red seas', 'pyro'] }, []), /pyrov/)
   assert.equal(m.pickLine(files, { moment: 'sight-look', tags: ['Benny Henge', 'stanton'] }, []), 'sight-look.mp3')
@@ -905,7 +949,7 @@ test('a river counts along its whole length', () => {
   assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
 })
 test('a river goes on past its point for a ship that flies low and slow along it', () => {
-  const s = m.TOURS[1].sights[1], world = m.getBody('hurston'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
+  const s = m.TOURS.flatMap((t) => t.sights).find((x) => x.id === 'hurston__river-13'), world = m.getBody('hurston'), o = { from: { system: 'stanton' }, tour: { sights: [s, { ...s, wide: undefined }] } }
   const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
   const at = (km) => ({ system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, T), at: T })
   const see = (km, flight, begun = false) => m.sightsAt(o, at(km), () => begun, flight)
@@ -1275,6 +1319,8 @@ test('a /showlocation taken while the game stood still counts', () => {
 test('a sight that is a whole world counts in its clouds, and needs no position', () => {
   const o = { from: { system: 'stanton' }, tour: { sights: [{ id: 'crusader' }, { id: 'crusader__empyrean-park' }] } }
   assert.deepEqual([m.worldsAround(o, 'crusader', 0.4), m.worldsAround(o, 'crusader', 0), m.worldsAround(o, 'crusader'), m.worldsAround(o, 'hurston', 1), m.worldsAround(o, undefined, 1)], [[0], [], [], [], []])
+  // Where the air is too thin, low over the ground is enough. High over it, or without a radar height, is not.
+  assert.deepEqual([m.worldsAround(o, 'crusader', 0.01, 900), m.worldsAround(o, 'crusader', 0.01, 20_000), m.worldsAround(o, 'crusader', 0.01, -1), m.worldsAround(o, 'hurston', 0.01, 900)], [[0], [], [], []])
   const c = m.getBody('crusader'), at = (km) => ({ system: 'stanton', pos: [c.position[0] + (c.radiusKm + km) * 1000, c.position[1], c.position[2]], at: T })
   assert.equal(Math.round(m.wayTo(o, 0, at(200), 10, 0).m), 200_000)
   assert.deepEqual([m.sightsAhead(o, at(200)).includes(0), m.sightsAhead(o, at(900)).includes(0)], [true, false])
@@ -1372,8 +1418,8 @@ test('a whole tour, from taking it to the history', () => {
   assert.equal(state().trip, null)
   const [r] = state().results
   assert.deepEqual([r.tour, r.failure, r.notes.at(-1)], [tour.tour.name, undefined, 'You left out 1 sight of the tour.'])
-  // Three sights: one skipped for 30 points, and two perfect passes for 7 each.
-  assert.deepEqual([ids.length, r.score, r.points], [3, 84, Math.round(tour.points * 0.84)])
+  // Four sights: one skipped for 22 points, and three perfect passes for 5 each.
+  assert.deepEqual([ids.length, r.score, r.points], [4, 93, Math.round(tour.points * 0.93)])
   assert(r.accuracy > 0.99)
 })
 
@@ -1418,7 +1464,7 @@ test('tours lead through the gates to Pyro and Nyx, and pay for it', () => {
   const at = port('Lorville'), o = { room: 17, rank: m.GATE_RANK, system: 'stanton', now: T, drive: jumper }
   const all = m.toursAt(at, o), far = all.filter((t) => t.gates)
   assert.deepEqual(all.filter((t) => !t.gates).map((t) => t.tour.id).sort(), m.safeTours('stanton').map((t) => t.id).sort())
-  assert.deepEqual(far.map((t) => t.tour.id).sort(), ['nyx-free', 'pyro-i-stone', 'pyro-v-moons', 'three-stars'])
+  assert.deepEqual(far.map((t) => t.tour.id).sort(), ['nyx-free', 'pyro-i-stone', 'pyro-iv-broken', 'pyro-v-moons', 'three-stars'])
   for (const t of far) {
     if (process.env.SHOW) console.log(t.tour.name, t.gates, t.passengers, Math.round(t.etaS / 60), t.points, t.tour.sights.map((s) => s.name).join(' > '))
     assert.equal(t.gates, t.tour.id === 'three-stars' ? 3 : 2)

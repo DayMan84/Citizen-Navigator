@@ -12,6 +12,7 @@ import type { Drive } from './routePlan'
  * map, so its position is the map's. What is said of it comes from the notes of starmap.space or the sightseeing guide
  * of the Star Citizen Wiki, in our own words. A sight known by its name alone says no more than that.
  * In Nyx only whole worlds and places a jump leads to are sights: the angle of Nyx I is unknown, so no place on its ground can be found.
+ * The same goes for Fuego, which is a sight as a whole.
  *
  * How to fly past each sight is ours to choose, and not tried in the game. Over Crusader there is no ground to measure
  * a height from, and out in space the game gives no heading either, so nothing is asked there that can't be told.
@@ -45,8 +46,14 @@ const LIST: Tour[] = [
     { id: 'microtech__dunboro', name: 'Dunboro', about: 'A settlement around the wreck of a Reclaimer, in river country. The nearest river is about 7 km away.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'microtech__harper-s-point', name: "Harper's Point", about: 'A little river runs past here into a small lake.', pass: { height: 250, speed: 80, side: 'starboard' } },
   ] },
+  { id: 'microtech-frontier', name: 'Cold frontier of microTech', system: 'stanton', sights: [
+    { id: 'microtech__rayari-deltana-research-outpost', name: 'Rayari Deltana', about: 'A lonely research outpost of Rayari, a company that breeds plants for other worlds.', pass: { height: 300, speed: 100 } },
+    { id: 'microtech__point-wain-emergency-shelter', name: 'Point Wain', about: 'An emergency shelter in the ice. The next one, Clear View, is almost 300 km away.', pass: { height: 250, speed: 80 } },
+    { id: 'microtech__calhoun-pass-emergency-shelter', name: 'Calhoun Pass', about: 'An emergency shelter near the equator that players use as a racetrack.', pass: { height: 250, speed: 120 } },
+  ] },
   { id: 'hurston-waters', name: 'Coast and rivers of Hurston', system: 'stanton', sights: [
     { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island, with the old rig Ocean Forge 2 km away.', pass: { height: 300, speed: 100, side: 'starboard' } },
+    { id: 'hurston__cutter-s-rig-ocean-forge', name: 'Cutter’s Rig', about: 'A settlement on a platform in the water, partly built from the wreck of a Reclaimer. Weeping Cove is 2.4 km away.', pass: { height: 250, speed: 80 } },
     { id: 'hurston__river-13', name: 'The Northern Rivers', wide: RIVER_M, about: 'One of a group of rivers in the north of Hurston.', pass: { height: 300, speed: 120 } },
     { id: 'hurston__river-1', name: 'The Polar River', wide: RIVER_M, about: 'A river close to the south pole.', pass: { height: 300, speed: 100 } },
   ] },
@@ -64,10 +71,14 @@ const LIST: Tour[] = [
     { id: 'yela__bennyhenge', name: 'Benny Henge', about: 'A circle of vending machines hidden in the ring of Yela, and one of the oldest secrets of the game.', pass: { speed: 60 } },
     { id: 'daymar__covalex-shipping-hub-gundo', name: 'Covalex Hub Gundo', about: 'A wrecked shipping hub in orbit around Daymar.', pass: { speed: 60 } },
     { id: 'daymar__javelin-wreck', name: 'UEES Flyssa', about: 'The wreck of a Javelin destroyer that came down in 2862. Players searched two weeks for it.', pass: { height: 250, speed: 80, side: 'starboard' } },
+    // The whole planet, as nobody knows where a stormwal will be.
+    { id: 'crusader', name: 'Stormwals of Crusader', about: 'The home of the largest flying animals known. Dive into the clouds, best near Orison, and stay there. A sighting is never certain.', pass: { speed: 100 } },
   ] },
-  { id: 'wala-crystals', name: 'Crystals of Wala', system: 'stanton', sights: [
+  { id: 'arccorp-moons', name: 'Moons of ArcCorp', system: 'stanton', sights: [
     { id: 'wala__samson-son-s-salvage-yard', name: 'Northern Crystal Fields', about: 'Blue-green crystals grow out of the ground all over Wala. This stop is by Samson & Son’s Salvage Yard.', pass: { height: 200, speed: 80, side: 'port' } },
     { id: 'wala__good-times-temple', name: 'Good Times Temple', about: 'More of the crystal ground of Wala, at a place with an odd name.', pass: { height: 300, speed: 100, side: 'starboard' } },
+    { id: 'wala__shady-glen-farms', name: 'Shady Glen Farms', about: 'An independent farm on a moon with hardly any air, over 70 km from its next neighbor.', pass: { height: 250, speed: 80 } },
+    { id: 'lyria__humboldt-mines', name: 'Humboldt Mines', about: 'A surface mine on Lyria, the ice moon of ArcCorp.', pass: { height: 300, speed: 100 } },
   ] },
   { id: 'stanton-grand', name: 'Grand tour of Stanton', system: 'stanton', sights: [
     { id: 'hurston__weeping-cove', name: 'Weeping Cove', about: 'A cove on Calypso Island on Hurston.', pass: { height: 300, speed: 100, side: 'port' } },
@@ -76,8 +87,10 @@ const LIST: Tour[] = [
     { id: 'wala__samson-son-s-salvage-yard', name: 'Crystal Fields of Wala', about: 'Blue-green crystals grow out of the ground all over this moon.', pass: { height: 200, speed: 80, side: 'port' } },
     { id: 'microtech__microtech-river-head', to: 'microtech__microtech-river-lake', name: 'The First River', about: 'The first river ever added to Star Citizen, on microTech. It ends in a lake.', pass: { height: 300, speed: 120, side: 'port' } },
   ] },
-  { id: 'pyro-iv-arches', name: 'Arches of Pyro IV', system: 'pyro', sights: [
+  { id: 'pyro-iv-broken', name: 'Broken world of Pyro IV', system: 'pyro', sights: [
     { id: 'pyro-iv__fallow-field', name: 'The Stone Arches', about: 'Huge arches of stone around Fallow Field, in the red mountains. Nobody knows what made them.', pass: { height: 300, speed: 80, side: 'starboard' } },
+    // On the map of its surface, this depot stands on the dark floor of the crater.
+    { id: 'pyro-iv__dinger-s-depot', name: 'The Impact of Pyro IV', about: 'A crater so large that it can be seen from space, with rings of mountains around it. Dinger’s Depot stands inside.', pass: { height: 800, speed: 120 } },
     { id: 'pyro-iv__chawla-s-beach', name: "Chawla's Beach", about: 'An outpost named after a beach.', pass: { height: 250, speed: 100, side: 'port' } },
   ] },
   { id: 'pyro-v-moons', name: 'Scars and red seas', system: 'pyro', sights: [
@@ -85,6 +98,7 @@ const LIST: Tour[] = [
     { id: 'adir__prophet-s-peak', name: 'The Obsidian Crack', about: 'A huge dark scar across the moon Adir, seen from Prophet’s Peak.', pass: { height: 500, speed: 120, side: 'port' } },
     { id: 'fairo__derelict-outpost-01', name: 'The Red Coast', about: 'The shore of the blood-red ocean that circles Fairo, with mountains around it.', pass: { height: 300, speed: 100, side: 'starboard' } },
     { id: 'fairo__feo-canyon-depot', name: 'Feo Canyon', about: 'A depot on Fairo named after a canyon.', pass: { height: 400, speed: 100, side: 'port' } },
+    { id: 'fuego', name: 'Fuego', about: 'A cold moon named after fire, yellow and black from the iron and sulfur in its ground. Fly low over it, anywhere you like.', pass: { speed: 150 } },
   ] },
   { id: 'pyro-i-stone', name: 'Petrified Pyro I', system: 'pyro', sights: [
     { id: 'pyro-i__rock-cave-008', name: 'The Spikes', about: 'Petrified spikes of unknown origin rise from the ground here. The air is toxic and over 300 °C.', pass: { height: 250, speed: 80, side: 'port' } },
@@ -96,6 +110,8 @@ const LIST: Tour[] = [
   ] },
   { id: 'nyx-free', name: 'Free worlds of Nyx', system: 'nyx', sights: [
     { id: 'nyx-i', name: 'Nyx I', about: 'The green world of Nyx. Dive into its air and stay there, high above the ground.', pass: { speed: 150 } },
+    // Over the pole of Delamar, so it is in the same spot however far the asteroid has turned.
+    { id: 'delamar__om-1', name: 'The Glaciem Ring', about: 'A vast belt of rock, ice and dust around the star of Nyx. The stop is the orbital marker OM-1 of Delamar, its largest asteroid.', pass: { speed: 60 } },
     { id: 'delamar__levski', name: 'Levski', about: 'A free city in an old mine, dug into Delamar, the largest asteroid of the Glaciem Ring.', pass: { speed: 80 } },
     { id: 'space__people-s-service-station-alpha', name: 'People’s Service Station Alpha', about: 'A service station far out in the Keeger Belt.', pass: { speed: 60 } },
   ] },
@@ -211,12 +227,14 @@ export function toursAt(port: Port, o: { room: number; rank: number; system: str
 
 /** Kilograms in a cubic meter. A guess: with this much air around it, a ship is in the clouds of a world. */
 const CLOUD = 0.05
+/** Ours to choose: this low over the ground a ship is at a world whose air is too thin for that, in metres. */
+const LOW_M = 5000
 /** How far above a world the pilot hears that it is next. */
 const WORLD_AHEAD_M = 300_000
 const isWorld = (p: { kind: string } | undefined) => p?.kind === 'planet' || p?.kind === 'moon'
 /** Sights that are a whole world. The game says which world a ship is at and how thick the air is, so no position is needed. */
-export function worldsAround(o: Offer, worldId: string | undefined, density = 0): number[] {
-  if (!worldId || density < CLOUD) return []
+export function worldsAround(o: Offer, worldId: string | undefined, density = 0, radar = -1): number[] {
+  if (!worldId || (density < CLOUD && !(radar >= 0 && radar <= LOW_M))) return []
   return (o.tour?.sights ?? []).flatMap((s, i) => (s.id === worldId && isWorld(getBody(s.id)) ? [i] : []))
 }
 
