@@ -13,7 +13,8 @@ Each folder is one attendant. A flight has one attendant from start to end, pick
 | `takeoff-no-sign` | Take-off without the sign |
 | `landing-no-sign` | Landing without the sign |
 | `hard-turn` | Over about 7 g for 2.5 seconds, or a hard drop from NAV to SCM, without the sign |
-| `quantum` | Quantum travel starts, unless it is a short hop |
+| `quantum` | The first quantum jump of a flight starts, unless it is a short hop |
+| `quantum-next` | A later jump of the same flight starts, at least two minutes after the last announcement. Without it, `quantum-again` plays |
 | `quantum-again` | It starts within two minutes of an interdiction. Without it, `quantum` plays |
 | `halfway-upset` | Halfway through a jump, with passengers who are agitated or worse |
 | `interdiction` | Quantum travel stops well before its end, away from any place |

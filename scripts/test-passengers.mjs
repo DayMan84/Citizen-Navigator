@@ -580,8 +580,20 @@ test('a jump cut short is an interdiction, and one that only leads past another 
   assert.deepEqual(c.go(5), ['interdiction'])
   assert.equal(c.said.at(-1).urgent, true)
   c.go(130)
-  assert.deepEqual(c.go(20, jump(1e10, 1e5)), ['quantum'])
+  assert.deepEqual(c.go(20, jump(1e10, 1e5)), ['quantum-next'])
   assert.deepEqual(c.go(20), [])
+})
+test('only the first jump of a flight gets the whole quantum announcement', () => {
+  const c = cabin(), leap = () => c.go(30, jump(1e10, 1e5)).filter((line) => line.startsWith('quantum'))
+  c.board(); c.go(5)
+  assert.deepEqual(leap(), ['quantum'])
+  c.go(20)
+  assert.deepEqual(leap(), [], 'too soon for another announcement')
+  for (let i = 0; i < 3; i++) { c.go(130); assert.deepEqual(leap(), ['quantum-next']) }
+  // The next flight starts over.
+  const d = cabin()
+  d.board(); d.go(5)
+  assert.deepEqual(d.go(30, jump(1e10, 1e5)), ['quantum'])
 })
 test('halfway through a jump only passengers in a bad mood are told off', () => {
   for (const [score, line] of [[100, []], [60, ['halfway-upset']]]) {
@@ -621,7 +633,8 @@ test('every recording has a moment, and one for a ship or system only plays ther
   for (const f of files) assert(m.MOMENTS.includes(m.lineOf(f)?.moment), f)
   const listed = [...readFileSync(path.join(dir, '../README.md'), 'utf8').matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1])
   assert.deepEqual(listed.sort(), [...m.MOMENTS].sort())
-  for (const x of m.MOMENTS) assert(files.some((f) => m.lineOf(f).moment === x), x)
+  // Nobody has recorded a `quantum-next` yet, so `quantum-again` plays.
+  for (const x of m.MOMENTS) if (x !== 'quantum-next') assert(files.some((f) => m.lineOf(f).moment === x), x)
   // A line for one sight has to match it, on the side it is on. The sight decides which line plays.
   const about = files.map(m.lineOf).filter((l) => l.tag && l.moment.startsWith('sight-'))
   assert.deepEqual([...new Set(about.map((l) => l.tag))].sort(), ['canyonriver', 'firstriver', 'pyrov'])
@@ -639,6 +652,9 @@ test('every recording has a moment, and one for a ship or system only plays ther
   assert.equal(pick('seatbelt-on', ['Origin 600i Explorer', 'stanton']), 'seatbelt-on.600i.mp3')
   assert.equal(pick('jump', ['Origin 600i', 'stanton']), 'jump.stanton.mp3')
   assert.equal(pick('jump', ['Origin 600i', 'terra']), undefined)
+  const next = { moment: 'quantum-next', or: ['quantum-again', 'quantum'], tags: [] }
+  for (const files of [['quantum.mp3'], ['quantum.mp3', 'quantum-again.mp3'], ['quantum.mp3', 'quantum-again.mp3', 'quantum-next.mp3']]) assert.equal(m.pickLine(files, next, []), files.at(-1))
+  assert.equal(m.pickLine(['chat.mp3'], next, []), undefined)
   assert.equal(m.pickLine(['quantum.mp3'], { moment: 'quantum-again', or: 'quantum', tags: [] }, []), 'quantum.mp3')
   assert.equal(pick('chat', [], chats.filter((f) => f !== 'chat-5.mp3')), 'chat-5.mp3')
   assert.equal(pick('chat', [], chats), chats[0])
