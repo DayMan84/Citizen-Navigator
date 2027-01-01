@@ -158,6 +158,47 @@ test('in a low orbit the way to a place on the ground stays on the map, with the
     assert.equal(m.wayHeading(up(45), world, way, T + 60_000), null)
   }
 })
+/** Flies through open space by the clock, and returns what the tracker knows at the end. */
+function coast(tracker, from, dir, { at, seconds, speed = 1000, g = 0, grow = 0 }) {
+  let result, v = speed
+  for (let t = 0; t <= seconds; t += 0.2) { v = speed + grow * t; result = tracker.update(ship({ speed: v, g, altitude: undefined }, at + t * 1000), null) }
+  return { result, at: at + seconds * 1000, speed: v, pos: add(from, dir, seconds * (speed + v) / 2) }
+}
+test('in deep space the course holds for as long as nothing pushes the ship off it', () => {
+  const tracker = new m.Tracker(), dir = unit([1, 2, 0.3]), from = [3e9, -2.7e10, -2.6e9]
+  const fix = (pos, at, speed = 1000) => tracker.update(ship({ speed, g: 0, altitude: undefined }, at), { x: pos[0], y: pos[1], z: pos[2], at, source: 'clipboard' })
+  fix(from, T)
+  let leg = coast(tracker, from, dir, { at: T + 200, seconds: 9.8 })
+  fix(add(from, dir, 10_000), T + 10_200)
+  assert(angle(tracker.spaceWay.dir, dir) < 0.01)
+  // Five minutes of coasting, longer than a course or a position used to last.
+  leg = coast(tracker, leg.pos, dir, { at: T + 10_400, seconds: 300 })
+  assert(leg.result.pos && leg.at - tracker.spaceWay.until < 1000)
+  // Speeding up straight ahead keeps it too.
+  leg = coast(tracker, leg.pos, dir, { at: leg.at + 200, seconds: 10, g: 2, grow: 2 * 9.81 })
+  assert(tracker.spaceWay)
+  // The same push without more speed is a turn.
+  leg = coast(tracker, leg.pos, dir, { at: leg.at + 200, seconds: 10, g: 2, speed: leg.speed })
+  assert.equal(tracker.spaceWay, undefined)
+  assert(leg.result.pos, 'where the ship is stays good enough to point to other worlds')
+})
+test('a course held up to now is shown however old it is, and one that is only remembered is not', () => {
+  const here = [2e10, 1e10, 5e6], goal = { id: 'g', name: 'Far', position: add(here, [0, 5e9, 0]), role: 'destination', distanceM: 5e9 }
+  const steer = { leg: goal, goal, blocker: null, jump: [] }, course = m.lineCourse([0.2, 1, 0], T)
+  assert.equal(m.spaceNav(here, steer, course, T + 60_000).course, null)
+  assert(m.spaceNav(here, steer, { ...course, held: true }, T + 60_000).course)
+})
+test('a jump across the system from a world shows its line, also without a position before it', () => {
+  const to = m.getAllPlaces().find((p) => p.name === 'Pyro Gateway'), moon = m.getBodies().find((b) => b.name === 'Wala'), tracker = new m.Tracker()
+  const end = m.currentGlobalPosition(to, T), gap = add(end, moon.position, -1), far = size(gap), at = (locations, qt, ms) => tracker.update({ ...ship({ speed: 0 }, T + ms), locations, qt }, null, to)
+  const near = [{ id: 'Stanton3b', name: 'Wala' }]
+  at(near, undefined, 0)
+  for (let i = 1; i <= 20; i++) at([], { state: 4, target: to.name, remaining: far * (1 - i / 20.001) }, i * 500)
+  const out = at([], { state: 0 }, 10_500)
+  assert(size(add(out.pos, end, -1)) < 1)
+  assert.equal(tracker.spaceWay.by, 'jump')
+  assert(angle(tracker.spaceWay.dir, gap) < 0.01)
+})
 test('a climb out of reach of the ground goes on in the direction it had', () => {
   const tracker = new m.Tracker(), start = m.localKmToGlobal([R + 40, 0, 0], world, T)
   const fly = (at, flight) => tracker.update(ship({ coupled: true, landed: false, speed: 1000, climb: 200, heading: 90, radar: 40_000, ...flight }, at), at === T ? { x: start[0], y: start[1], z: start[2], at: T, source: 'clipboard' } : null)

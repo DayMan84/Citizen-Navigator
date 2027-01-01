@@ -20,6 +20,9 @@
 
 **Fixed**
 
+- **Your course in deep space lasts as long as you fly straight:** it used to go after 45 seconds, and your position after two minutes. The app now uses the g-force to tell that you are still on the same line, and drops the course as soon as you turn. It needs 100 m/s or more.
+- **A jump across the system shows its line** on arrival, also when the app did not know exactly where you started.
+- **Nothing keeps you at the last place after a jump:** a position that came from the game's log, such as a base on a moon, could stay when the app did not know the place you jumped to.
 - **Line up with your waypoint while hovering:** in the view of open space near a world, the blue diamond stood still below 5 m/s. It now moves as you turn, so you can bring it to the middle before you leave. In deep space the game sends no heading, so the diamond can't follow your turns there. It is dashed then, and the card says so.
 - **After a jump to a place on the ground, the arrow points to it:** such a jump ends about 21 km short of the place. The app thought you were right above it, so flying on sent you back the other way. It now works out where you came out from your heading and height. Where the game gives neither, the card shows no arrow, only how far away the place is at most, and asks for `/showlocation`.
 - **The box on the large map names the same stop as the flight card** while you are over the world of your destination.

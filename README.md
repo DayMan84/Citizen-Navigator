@@ -290,7 +290,8 @@ How closely it follows you depends on what the game shares:
   - **Lining up a jump.** The quantum drive only calibrates while your nose is on its target, so that shows where you point.
   - **Leaving a jump.** You come out flying along the line of the jump. The app also keeps your position through it, marked as estimated. When it did not know where you started, it can still place you after a jump to a station or Lagrange point, to within about 20 km.
   - **Two `/showlocation` readings** while flying straight. [Press `Ctrl+Alt+L`](#update-your-position-with-one-press) for each one.
-- **After 45 seconds** without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
+- **While you fly straight at 100 m/s or more** away from every world, the course stays on the card. The game does share the g-force, which shows that nothing has pushed you off your line. Once you turn by about 6°, the card stops showing it, because the g-force doesn't say which way you turned. Take two new readings.
+- **After 45 seconds** of slower flight without anything new, your nose could be anywhere, so the card stops guessing and shows you where to look instead.
 - **Your roll is never shared.** In open space, up on the card is the north of the star system. If you are rolled another way, go by the number of degrees off course: turn, and see whether it falls.
 
 #### Finding it by two planets or moons

@@ -189,7 +189,8 @@ export function useTelemetryBridge() {
       } else if (!result.pos && result.confidence !== 'FIXED') {
         const lastFix = nav.player
         // Keep the last good position on the map for a while, unless a jump has made it wrong.
-        const expired = lastFix && lastFix.source !== 'log' && lastFix.label !== 'APPROXIMATE' &&
+        // A jump leaves every earlier place behind, also one the game's log named.
+        const expired = lastFix && f.qt?.state === 4 || lastFix && lastFix.source !== 'log' && lastFix.label !== 'APPROXIMATE' &&
           (f.at-lastFix.at > FIX_LIFE_S*1000 || lastFix.label === 'QUANTUM' || f.qt?.state === 4 || (detected && detected !== sys.systemId))
         if (expired) clearPosition()
         else freezePosition()

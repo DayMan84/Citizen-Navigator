@@ -21,6 +21,8 @@ export type Course = {
    */
   source: 'live' | SpaceWay['by']
   at: number
+  /** The ship has kept to this line up to now. */
+  held?: boolean
   /** Decoupled, the nose need not point the way the ship is drifting. */
   rough?: boolean
   /** Standing still, only the compass tells where the nose points, not how far up or down. */
@@ -210,7 +212,7 @@ export type SpaceNav = {
 /** `spreadM` is how far out the position may be. */
 export function spaceNav(here: Vec3, steer: Steer, course: Course | null, now: number, spreadM = 0): SpaceNav | null {
   const { leg, blocker, jump } = steer
-  if (course && course.source !== 'live' && now - course.at > OLD_MS) course = null
+  if (course && course.source !== 'live' && !course.held && now - course.at > OLD_MS) course = null
   const goal = leg.place ? currentGlobalPosition(leg.place, now) : leg.position
   const gap = mix(goal, 1, here, -1)
   const toward = unit(gap)

@@ -175,7 +175,7 @@ function useCard() {
     if (here && steer && !arrived) {
       const course = !flight ? fixCourse(fixes, steer.leg.place, now)
         : flight.altitude != null ? fixWorld && compassCourse(here, fixWorld, flight, now, true)
-        : way ? lineCourse(way.dir, way.at, way.by) : null
+        : way ? { ...lineCourse(way.dir, way.at, way.by)!, held: way.until != null && now - way.until < 2000 } : null
       space = spaceNav(here, steer, course, now, live ? drift : 0)
     }
     const leg = space ? steer!.leg : active

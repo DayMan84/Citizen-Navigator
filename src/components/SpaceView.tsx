@@ -115,12 +115,13 @@ export function SpaceView({ nav, now, motion }: { nav: SpaceNav; now: number; mo
   const room = Math.max(0, Math.sqrt(Math.max(0, (DISC.r - 8) ** 2 - (Math.abs(labelY - 5 - DISC.y) + 9) ** 2)) - half)
   const labelX = Math.max(DISC.x - room, Math.min(DISC.x + room, x))
   const colour = nav.onCourse ? GREEN : BLUE
-  const age = course && course.source !== 'live' ? Math.max(0, Math.round((now - course.at) / 1000)) : null
+  const age = course && course.source !== 'live' && !course.held ? Math.max(0, Math.round((now - course.at) / 1000)) : null
   const way: Note[] = nav.jump.map((text) => ({ text, size: 13, fill: '#ffd479' }))
   if (nav.blocker) way.push({ text: `${nav.blocker.toUpperCase()} IS IN THE WAY`, size: 13, fill: AMBER })
   else if (nav.via) way.push({ text: `ON THE WAY TO ${(nav.via.length > 18 ? nav.via.slice(0, 17) + '…' : nav.via).toUpperCase()}`, size: 12, fill: GREY })
   const state: Note[] = []
   if (nav.off != null) state.push({ text: nav.onCourse ? 'ON COURSE' : point.behind ? 'BEHIND YOU' : `${Math.round(nav.off)}° OFF COURSE`, size: 15, fill: nav.onCourse ? GREEN : '#fff' })
+  if (course?.held) state.push({ text: 'FOR AS LONG AS YOU FLY STRAIGHT', size: 11.5, fill: GREY })
   if (course?.level) state.push({ text: 'LEFT AND RIGHT ONLY UNTIL YOU MOVE', size: 11.5, fill: GREY })
   if (course?.rough) state.push({ text: 'DECOUPLED, ROUGH COURSE', size: 11.5, fill: AMBER })
   if (age != null && course && course.source !== 'live') state.push({ text: `${AGO[course.source]} ${age} s AGO`, size: 11.5, fill: age > 30 ? AMBER : GREY }, { text: 'NOT FOLLOWING YOUR TURNS', size: 11.5, fill: GREY })
