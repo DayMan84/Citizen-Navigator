@@ -4,6 +4,7 @@ import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } 
 import { SYSTEM_IDS } from '@/data/systems'
 import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal } from './frames'
 
+import { compassCourse } from './spaceNav'
 import { groundHeight, TerrainMatch, type Grid } from './terrainMatch'
 
 type Vec = [number, number, number]
@@ -135,7 +136,7 @@ export type Confidence = 'FIXED' | 'TRACKING' | 'ESTIMATED' | 'QUANTUM' | 'APPRO
 export type Result = { course?: number; confidence: Confidence; pos?: Vec; progress?: number; drift?: number }
 
 /** Which way the ship goes in open space, and how that was found. */
-export type SpaceWay = { dir: Vec; at: number; by: 'fixes' | 'jump' | 'aligned' }
+export type SpaceWay = { dir: Vec; at: number; by: 'fixes' | 'jump' | 'aligned' | 'climb' }
 
 /**
  * Direction of travel in open space, where the game reports a speed but no heading or altitude.
@@ -227,6 +228,8 @@ export class Tracker {
   private verticalResidual = 0
   private altitude?: number
   private heading?: number
+  /** The last direction flown while the game still gave a heading. */
+  private climbing?: { dir: Vec; at: number }
   private uncertainty = 0
   /** Milliseconds spent moving since the fix. Hovering does not wear a position out. */
   private moving = 0
@@ -257,7 +260,7 @@ export class Tracker {
   reset(at: number) {
     this.pos = this.jump = this.bound = undefined
     this.jumped = false
-    this.clock = this.heading = this.altitude = undefined
+    this.clock = this.heading = this.altitude = this.climbing = undefined
     this.match = this.held = this.lastCoursePoint = undefined
     this.terrainOnly = this.parked = false
     this.forgetCalibration()
@@ -401,6 +404,15 @@ export class Tracker {
     if (!fresh && !hovering) this.moving += dt*1000
     // Which way a creeping ship goes is not always known, but how far it can have gone is.
     const creeping = !!i && !i.landed && i.speed >= 0 && i.speed < CREEP_MPS && this.uncertainty+flown < CREEP_M
+    // Climbing out of reach of the ground, the ship goes on the way it was going.
+    if (i?.altitude != null) {
+      const from = i.coupled === true && !i.landed && !this.terrainOnly && containerForPoint(this.pos)
+      const course = from && compassCourse(this.pos, from, i, now)
+      this.climbing = course ? { dir: course.forward, at: now } : undefined
+    } else if (this.climbing) {
+      if (i && !i.landed && now-this.climbing.at < 1500) this.space.aim(this.climbing.dir, 'climb', now, 0.25)
+      this.climbing = undefined
+    }
     const adrift = this.jumped && this.uncertainty+flown < ADRIFT_M
     if (!fresh && i && i.altitude == null && !i.landed && this.moving < 120000 && this.sessionShip === f.ship) {
       const course = hovering ? undefined : this.space.move(this.pos,flown)

@@ -5,7 +5,8 @@ import { Attendant } from '@/nav/attendant'
 import { hush, isWaiting, sightLine, speak } from '@/nav/attendantVoice'
 import { currentGlobalPosition } from '@/nav/frames'
 import { extrapolate, trackPointFor, type TrackPoint } from '@/nav/liveNav'
-import { currentSystem, currentWorld } from '@/nav/telemetry'
+import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
+import { wayHeading } from '@/nav/spaceNav'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
 import { bearingsOf, etaFor, findable, passText, sightsAhead, sightsNear, wayTo, worldsAround } from '@/nav/tours'
 import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
@@ -350,8 +351,8 @@ function tell(h: Happening, t: Trip) {
   }
 }
 
-/** Every new frame. `system` is null while the map shows somewhere else than where the player is. `driftM` is how far the position may be off. */
-export function passengerFrame(f: Frame, system: string | null, player: PlayerFix | null, driftM?: number) {
+/** Every new frame. `system` is null while the map shows somewhere else than where the player is. `driftM` is how far the position may be off, and `way` the direction flown where the game gives no heading. */
+export function passengerFrame(f: Frame, system: string | null, player: PlayerFix | null, driftM?: number, way?: SpaceWay) {
   if (!useOverlayStore.getState().passengers) {
     last = undefined
     spot = null
@@ -391,7 +392,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     bearings = touring ? bearingsOf(touring, seen, heading, offM) : []
     holdWaypoints(live?.offer.tour?.sights.flatMap((s, i) => (live!.sights?.[i]?.done ? [] : s.id)) ?? [])
     if (live?.offer.tour) {
-      live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), seen, heading, offM) : null
+      live.way = touring && nextSight(live) >= 0 ? wayTo(touring, nextSight(live), seen, heading ?? (seen.pos && currentWorld(f) ? wayHeading(seen.pos, currentWorld(f)!, way, f.at) ?? undefined : undefined), offM) : null
       lookAtWay(live, f)
     }
     if (live && system === live.offer.to.system) keepLeading(here?.place.id)

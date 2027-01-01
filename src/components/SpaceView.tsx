@@ -61,7 +61,7 @@ function Notes({ notes, y }: { notes: Note[]; y: number }) {
   })
 }
 
-const AGO = { fixes: 'COURSE FROM', jump: 'LEFT THE JUMP', aligned: 'LINED UP' }
+const AGO = { fixes: 'COURSE FROM', jump: 'LEFT THE JUMP', aligned: 'LINED UP', climb: 'COURSE FROM' }
 
 /** Worlds in the sky, as symbols and not to scale. A hollow one is too far to see without its marker. */
 function Sights({ nav, view, x, y }: { nav: SpaceNav; view: Pick<Course, 'right' | 'up' | 'forward'>; x: number; y: number }) {

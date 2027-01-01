@@ -139,7 +139,7 @@ export function useTelemetryBridge() {
       const result = tracker.update(f, player, target)
       learnFrame(f)
       recordFeedback(f)
-      passengerFrame(f, mapped ? sys.systemId : null, useNavStore.getState().player, result.confidence === 'FIXED' ? 0 : result.drift)
+      passengerFrame(f, mapped ? sys.systemId : null, useNavStore.getState().player, result.confidence === 'FIXED' ? 0 : result.drift, tracker.spaceWay)
       if (mapped) logFrame(sys.systemId, f, result, player)
       const overlay = useOverlayStore.getState()
       if (mapped && overlay.followPlayer) {

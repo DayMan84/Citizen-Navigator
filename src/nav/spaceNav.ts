@@ -1,6 +1,6 @@
 import type { Frame } from '../../electron/services/telemetry'
 import type { MapPlace } from '@/data/stanton'
-import { containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
+import { bearingTo, containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
 import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
 import type { Mode } from './mode'
 import { dropOutPlan } from './dropOut'
@@ -92,17 +92,25 @@ export function fixCourse(fixes: TrackPoint[], target: MapPlace | undefined, now
 /** Below this the ground matters more than the sky, also on worlds without air. */
 const lowKm = (radiusKm: number) => Math.min(30, radiusKm * 0.03)
 
+/** In a low orbit, below the orbital markers, a place on the ground is found over the map. Seen from there it is often behind the world itself. */
+const orbitKm = ({ radiusKm = 0, omRadiusKm }: MapPlace) => (omRadiusKm ?? radiusKm * 1.45) - radiusKm
+
+/** Above the air the game gives no heading, so there the way over the ground comes from the direction flown, in degrees. Null once that is old. */
+export function wayHeading(here: Vec3, body: MapPlace, way: SpaceWay | undefined, now: number): number | null {
+  return way && now - way.at <= OLD_MS ? bearingTo(here, mix(here, 1, way.dir, 10_000), body, now) : null
+}
+
 /** Tells space from the air or ground of a world. It takes a clear change to switch back, so skimming the edge doesn't flicker. */
 export class SkyGate {
   private down?: boolean
-  /** True while the top-down view of the world fits best. */
-  update(f: Frame | undefined, world: MapPlace | null, here: Vec3): boolean {
+  /** True while the top-down view of the world fits best. `grounded` is on the way to a place on the ground of this world. */
+  update(f: Frame | undefined, world: MapPlace | null, here: Vec3, grounded = false): boolean {
     const flight = f?.flight
     const density = flight?.density ?? 0
-    const heightKm = flight
+    const heightKm = flight && (flight.altitude != null || !grounded)
       ? flight.altitude == null ? Infinity : flight.altitude / 1000
       : world ? Math.hypot(...here.map((v, k) => v - world.position[k])) / 1000 - (world.radiusKm ?? 0) : Infinity
-    const low = world?.radiusKm ? lowKm(world.radiusKm) : 0
+    const low = world?.radiusKm ? grounded ? orbitKm(world) : lowKm(world.radiusKm) : 0
     if (density >= 0.002 || heightKm < low) this.down = true
     else if (this.down === undefined || (density < 0.0005 && heightKm > low * 1.2)) this.down = false
     return this.down

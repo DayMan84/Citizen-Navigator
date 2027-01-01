@@ -131,6 +131,39 @@ test('air or the ground nearby brings back the view from above, without flicker 
   assert.equal(alone.update(undefined, world, m.localKmToGlobal([R + 10, 0, 0], world, T)), true)
   assert(m.flying('space') && m.flying('flight') && m.flying(null) && !m.flying('landed') && !m.flying('foot-planet') && !m.flying('quantum'))
 })
+test('in a low orbit the way to a place on the ground stays on the map, with the direction flown', () => {
+  const up = (km) => m.localKmToGlobal([R + km, 0, 0], world, T), gate = new m.SkyGate()
+  const see = (km, flight, grounded = true) => gate.update(ship(flight), world, up(km), grounded)
+  // At 45 km the game may already leave the altitude out.
+  assert.deepEqual([see(45, { altitude: 45_000 }), see(45, { altitude: undefined }), see(300, { altitude: undefined })], [true, true, true])
+  assert.equal(see(3 * R, { altitude: undefined }), false)
+  // On the way to anywhere else it is open space, as before.
+  assert.equal(new m.SkyGate().update(ship({ altitude: undefined }), world, up(45)), false)
+
+  // Flying north, then east, along the line between two readings.
+  for (const [to, heading] of [[[R + 45, 0, 10], 0], [[R + 45, 10, 0], 90]]) {
+    const dir = add(m.localKmToGlobal(to, world, T), up(45), -1), way = { dir: dir.map((v) => v / size(dir)), at: T, by: 'fixes' }
+    const turn = Math.abs(((m.wayHeading(up(45), world, way, T + 1000) - heading + 540) % 360) - 180)
+    assert(turn < 0.5, String(turn))
+    assert.equal(m.wayHeading(up(45), world, way, T + 60_000), null)
+  }
+})
+test('a climb out of reach of the ground goes on in the direction it had', () => {
+  const tracker = new m.Tracker(), start = m.localKmToGlobal([R + 40, 0, 0], world, T)
+  const fly = (at, flight) => tracker.update(ship({ coupled: true, landed: false, speed: 1000, climb: 200, heading: 90, radar: 40_000, ...flight }, at), at === T ? { x: start[0], y: start[1], z: start[2], at: T, source: 'clipboard' } : null)
+  let out
+  for (let t = 0; t <= 5000; t += 100) out = fly(T + t, { altitude: 40_000 + t * 0.2 })
+  const left = out.pos
+  for (let t = 5100; t <= 35_000; t += 100) out = fly(T + t, { altitude: undefined, heading: 0 })
+  assert.equal(out.confidence, 'ESTIMATED')
+  assert(Math.abs(m.distanceMeters(left, out.pos) - 30_000) < 300, String(m.distanceMeters(left, out.pos)))
+  assert(Math.abs(m.wayHeading(out.pos, world, tracker.spaceWay, T + 35_000) - 90) < 3)
+  // Landed or decoupled, nothing says where it goes.
+  const other = new m.Tracker()
+  other.update(ship({ coupled: false, altitude: 40_000, speed: 1000, climb: 200, heading: 90 }, T), { x: start[0], y: start[1], z: start[2], at: T, source: 'clipboard' })
+  other.update(ship({ coupled: false, altitude: undefined, speed: 1000 }, T + 100), null)
+  assert.equal(other.spaceWay, undefined)
+})
 test('near the destination it is flown to directly, and a world in between is pointed out', () => {
   const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
   const u = unit(spot.localKm)

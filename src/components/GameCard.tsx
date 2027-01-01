@@ -47,11 +47,11 @@ import { CardDanger, LOW, useCancellable, useDangerAlert } from '@/components/Da
 import { Haze } from '@/map/haze'
 import { ReliefBall } from '@/map/surfaceRelief'
 import { useSurvey } from '@/store/surveyStore'
-import { containerForPoint, currentGlobalPosition, globalToLocalKm } from '@/nav/frames'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset } from '@/nav/frames'
 import { DISC, arcPath, cardTurn, discGoal, frameFor, globeView, headingOf, toCard, toGlobe, trailScale, type GlobeView } from '@/nav/globeView'
 import { currentSystem, currentWorld, resolve } from '@/nav/telemetry'
 import { dropOutIn } from '@/nav/dropOut'
-import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg } from '@/nav/spaceNav'
+import { SkyGate, compassCourse, fixCourse, flying, lineCourse, spaceNav, steerLeg, wayHeading } from '@/nav/spaceNav'
 import { currentStation, stationAt, stationNear } from '@/nav/station'
 import { MODE_LABELS, Settled, formatElapsed, modeOf, rowsFor, type Mode, type Row } from '@/nav/mode'
 import { StationHologram, type HologramId } from '@/map/stationHolograms'
@@ -144,7 +144,8 @@ function useCard() {
     }) : []
 
     const flight = live?.flight
-    const heading = flight?.heading ?? (last?.localKm && local && motion ? headingOf(local, motion.velocity) : null)
+    // Above the air the game sends a heading of zero.
+    const heading = flight && flight.altitude == null ? (here && fixWorld ? wayHeading(here, fixWorld, way, now) : null) : flight?.heading ?? (last?.localKm && local && motion ? headingOf(local, motion.velocity) : null)
     const speed = quantum ? trip?.speed ?? null : flight?.speed ?? motion?.speedMps ?? null
     const fresh = fix?.label !== 'LAST KNOWN' && (live
       ? confidence === 'FIXED' || confidence === 'TRACKING' || confidence === 'QUANTUM'
@@ -155,7 +156,9 @@ function useCard() {
     const inSystem = live && currentSystem(live)
     const elsewhere = Boolean(inSystem && inSystem !== systemId)
     // Away from the ground, a waypoint is steered for by eye instead of over a map.
-    const low = here && !quantum ? sky.current.update(live, world, here) : true
+    const stop = goalOf(status?.legs ?? [])?.place
+    const grounded = Boolean(world && stop?.localKm && stop.containerId === world.id && world.id === fixWorld?.id && isSurfaceOffset(stop.localKm, world))
+    const low = here && !quantum ? sky.current.update(live, world, here, grounded) : true
     const steer = here && !low && !elsewhere && flying(mode) ? steerLeg(status?.legs ?? [], here, now, qtPlan?.chosen) : null
     // Reaching the station you were going to shows the station itself.
     const arrived = Boolean(station && steer?.leg.place && stationAt(steer.leg.place)?.name === station.name)
@@ -189,7 +192,10 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, others, heading, speed, sun, change, station: space ? null : station, space, now, dropIn,
+      body, player, target, others, heading,
+      /** Flying high over the map, where only readings tell the direction. */
+      blind: Boolean(flight && flight.altitude == null && !flight.landed && player && target && heading == null),
+      speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
       unplaced: world && !player ? world.name : null,
@@ -901,6 +907,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />
             <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill="#fff" textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{label}</text>
           </g>
+        )}
+        {card.blind && !travelling && !station && !space && !approach && (
+          <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Send /showlocation twice for direction</text>
         )}
         {card.unplaced && !travelling && !station && !space && (
           <g textAnchor="middle">
