@@ -17,8 +17,23 @@ import { REFUEL_S, type Drive } from './routePlan'
  */
 export type Tour = { id: string; name: string; system: string; sights: Sight[] }
 
-/** Below the hill its point used to be on (by eye), between the canyon walls, and over the lake (both /showlocation by DayMan84). More readings wait for their exact times. */
-const CANYON_RIVER: Sight['course'] = [[-672.008, 740.669, 20.393], [-677.9, 735.284, 20.787], [-684.286, 729.182, 22.22]]
+/** From below the hill its point used to be on (by eye), along the canyon to the lake. All but the first are /showlocation by DayMan84, with the time the app noted for each. */
+const CANYON_RIVER: Sight['course'] = [
+  [-672.008, 740.669, 20.393],
+  [-675.08, 737.921, 21.172],
+  [-675.177, 737.863, 21.274],
+  [-676.133, 737.017, 21.532],
+  [-676.901, 736.305, 21.155],
+  [-677.816, 735.36, 20.787],
+  [-678.742, 734.591, 20.818],
+  [-679.481, 733.935, 21.216],
+  [-680.276, 733.133, 21.859],
+  [-681.083, 732.391, 21.928],
+  [-681.964, 731.565, 21.758],
+  [-682.54, 731.022, 21.974],
+  [-683.32, 730.32, 21.848],
+  [-684.166, 729.432, 22.222],
+]
 /** Ours to choose. Nothing says on which side such a river is, so none is asked for. */
 const RIVER_M = 20_000
 
