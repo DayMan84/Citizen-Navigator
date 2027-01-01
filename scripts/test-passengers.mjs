@@ -879,6 +879,29 @@ test('a river goes on past its point for a ship that flies low and slow along it
   const cue = fly.said.find((c) => c.moment === 'sight-starboard')
   assert.match(m.pickLine(readdirSync(new URL('../src/sounds/crew/attendant-1', import.meta.url)), cue, []), /canyonriver/)
 })
+test('a sight is not over while the ship is still on its way there', () => {
+  const s = m.TOURS[0].sights[3], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s, { id: 'microtech' }] } }
+  const up = m.globalToLocalKm(m.currentGlobalPosition(m.getBody(s.id), T), world, T), flat = Math.hypot(up[0], up[1])
+  const fly = flyPast(s.pass), seenAt = []
+  let last, at = T
+  // From 4.9 km out at 80 m/s, so half a minute is over long before.
+  for (let km = -4.9; km < 2; km += 0.08) {
+    at += 1000
+    const where = { system: 'stanton', pos: m.localKmToGlobal([up[0] - km * up[1] / flat, up[1] + km * up[0] / flat, up[2]], world, at), at }
+    last = m.approaching(o, where, last)
+    if (fly.go(1, { near: m.sightsNear(o, where).filter((i) => !i), coming: last.coming, height: 250, speed: 80 }).some((h) => h.kind === 'seen')) seenAt.push(km)
+  }
+  assert(seenAt.length === 1 && seenAt[0] > -0.4 && seenAt[0] < 0.3, String(seenAt))
+  // Hovering, or flying away, is not on the way. Nor is anything known without a position or an earlier look.
+  const still = { system: 'stanton', pos: [0, 0, 0], at }
+  assert.deepEqual([m.approaching(o, still, { at: at - 1000, m: m.approaching(o, still).m }).coming, m.approaching(o, still).coming, m.approaching(o, { ...still, pos: null }, last).coming], [[], [], []])
+})
+test('the point of The Canyon River is at the river', () => {
+  const p = m.getBody('microtech__river-2-the-canyon-river'), km = Math.hypot(...p.localKm.map((v, i) => v - [-671.595, 741.266, 19.689][i]))
+  assert(km > 0.9 && km < 1.2, String(km))
+  const world = m.getBody('microtech')
+  assert(p.localKm.every((v, i) => Math.abs(world.position[i] + v * 1000 - p.position[i]) < 2))
+})
 test('a sight starts once the ship has come down, and high over it costs nothing', () => {
   // John's flight: 8.5 km over Dunboro while another sight was next.
   const { t, go, lines } = flyPast()

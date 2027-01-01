@@ -217,6 +217,19 @@ export function sightsAt(o: Offer, where: Parameters<typeof sightsNear>[1], begu
     return sightsNear(o, where, within).includes(i) ? [i] : []
   })
 }
+/** Ours to choose: closer than this a ship is there, and slower than this it is not on its way. In metres, and metres a second. */
+const THERE_M = 300
+const COMING_MS = 10
+/** How far each sight is, and which of them the ship is still getting closer to since the last look. A whole world is left out. */
+export function approaching(o: Offer, where: Parameters<typeof sightsNear>[1], last?: { at: number; m: (number | null)[] }) {
+  const m = (o.tour?.sights ?? []).map((s) => {
+    const there = where.pos && where.system === o.from.system && !isWorld(getBody(s.id)) ? closest(s, where.pos, where.at) : null
+    return there && distanceMeters(where.pos!, there)
+  })
+  const seconds = last ? (where.at - last.at) / 1000 : 0
+  const coming = m.flatMap((d, i) => { const was = last?.m[i]; return d != null && was != null && d > THERE_M && seconds > 0 && (was - d) / seconds > COMING_MS ? [i] : [] })
+  return { at: where.at, m, coming }
+}
 export const sightsAhead = (o: Offer, where: Parameters<typeof sightsNear>[1]) => [...sightsNear(o, where, AHEAD_M),
   ...(o.tour?.sights ?? []).flatMap((s, i) => (isWorld(getBody(s.id)) && (wayTo(o, i, where, undefined, 0)?.m ?? Infinity) < WORLD_AHEAD_M ? [i] : []))]
 

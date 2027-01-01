@@ -404,7 +404,7 @@ function Flight({ trip }: { trip: Trip }) {
   )
 }
 
-const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight, then stay within ${STAY_M / 1000} km of it for ${LOOK_S} seconds, or until your attendant has told all about it. A sight only counts when it is next on the list, and once you have come down towards its height. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. Your best ${PASS_BEST_S} seconds of each count, so a mountain in the way is no problem, and they can still get better while you stay around. Together they change your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
+const TOUR_TIP = `Fly within ${SIGHT_M / 1000} km of a sight, then stay within ${STAY_M / 1000} km of it for ${LOOK_S} seconds, or until your attendant has told all about it. It is never over while you are still on your way there. A sight only counts when it is next on the list, and once you have come down towards its height. Once you have seen them all, land where you started. Take all the time you need: a tour is never late. Meanwhile, fly at the height above ground and the speed each sight asks for, and keep it on the side it asks for: port is left, starboard is right. Your best ${PASS_BEST_S} seconds of each count, so a mountain in the way is no problem, and they can still get better while you stay around. Together they change your score by up to ${PASS_MOST} either way. The side only counts while your position is exact, so send /showlocation shortly before. What can't be measured costs nothing.`
 
 /** How to get to the next sight, and whether to trust it. */
 function Lead({ trip: { way } }: { trip: Trip }) {
@@ -441,7 +441,7 @@ function Sights({ trip }: { trip: Trip }) {
           return (
             <li key={s.id} className={done ?? (i === next ? 'next' : '')}>
               <div><Tip about={s.name} tip={s.about}>{s.name}</Tip>{s.pass && !done && <Ask pass={s.pass} seen={seen} />}{i === next && trip.stage === 'flying' && !done && <Lead trip={trip} />}</div>
-              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : spent > 0 ? `${Math.max(1, Math.ceil(stayS(seen) - spent))} s to stay` : seen.highS && i === next ? 'Too high' : ''}</span>
+              <span>{done === 'seen' ? `Seen${seen.accuracy == null ? '' : ` · ${Math.round(seen.accuracy * 100)}%`}` : done ? 'Skipped' : seen.coming ? 'Fly on to it' : spent > 0 ? `${Math.max(1, Math.ceil(stayS(seen) - spent))} s to stay` : seen.highS && i === next ? 'Too high' : ''}</span>
             </li>
           )
         })}

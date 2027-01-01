@@ -8,7 +8,7 @@ import { extrapolate, trackPointFor, type TrackPoint } from '@/nav/liveNav'
 import { currentSystem, currentWorld, type SpaceWay } from '@/nav/telemetry'
 import { wayHeading } from '@/nav/spaceNav'
 import { getPorts, isAt, isBeside, limitOf, loadCabins, portHere, roomOf, SLOT_MS, spotHere, type Cabin, type Port } from '@/nav/passengerFlights'
-import { bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
+import { approaching, bearingsOf, etaFor, findable, passText, refreshed, sightsAhead, sightsAt, wayTo, worldsAround } from '@/nav/tours'
 import { PARTY_FROM, RANKS, afterFailure, chainOf, complaintsOf, counts, earned, letterText, moodOf, momentOf, newTrip, nextSight, rankAt, resultOf, shipKey, skipSight, step, transfer, type Happening, type Letter, type Offer, type Result, type Trip } from '@/nav/passengers'
 import type { Drive } from '@/nav/routePlan'
 import { playCabin, playSign } from '@/nav/signSound'
@@ -176,6 +176,7 @@ let live = get().trip && { ...get().trip! }
 let last: Frame | undefined
 let published = 0, looked = 0
 let atOrigin = false, atDestination = false
+let toSights: ReturnType<typeof approaching> | undefined
 let near: number[] = [], ahead: number[] = [], bearings: (number | null)[] = []
 /** The last position known while tracking goes on or not, and how many metres off it may be by now. */
 let spot: { point: TrackPoint; system: string; m: number } | null = null
@@ -391,6 +392,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     const close = where.pos || (offM ?? Infinity) <= 1000 ? seen : where
     near = touring ? [...sightsAt(touring, close, (i) => !!live!.sights?.[i]?.s, f.flight), ...worldsAround(touring, currentWorld(f)?.id, f.flight?.density)] : []
     ahead = touring ? sightsAhead(touring, close) : []
+    toSights = touring ? approaching(touring, close, toSights) : undefined
     // Away from a world the game sends a heading of zero.
     const heading = f.flight?.altitude != null ? f.flight.heading : undefined
     bearings = touring ? bearingsOf(touring, seen, heading, offM) : []
@@ -408,7 +410,7 @@ export function passengerFrame(f: Frame, system: string | null, player: PlayerFi
     const voice = useOverlayStore.getState().passengerVoice
     // Nobody waits for a voice that was switched off.
     if (!voice) for (const s of live.sights ?? []) delete s.needS
-    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, bearings, telling: voice ? sightLine() : null }))
+    const happened = step(live, momentOf(f, last, live.ship, { sign: get().sign, atOrigin, atDestination, doorsShut: isWaiting('disembark'), limitG, near, ahead, coming: toSights?.coming, bearings, telling: voice ? sightLine() : null }))
     const t = live
     const place = where.pos && where.system === t.offer.to.system ? getBody(t.offer.to.id) : undefined
     const lines = attendant.frame(t, {

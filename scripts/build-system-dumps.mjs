@@ -210,7 +210,17 @@ function orbitalMarkers(body) {
   }))
 }
 
+/**
+ * Places the sources have a little off, in km from the middle of their world. Take better ones from /showlocation.
+ * The Canyon River: its point was on a hill, and the river is about 1 km northeast of it (seen by DayMan84 in the game, by eye).
+ */
+const CORRECTED = { 'microtech__river-2-the-canyon-river': [-672.008, 740.669, 20.393] }
+
 function writeDump(id, name, bodies, pois, extra = {}) {
+  for (const p of pois) {
+    const localKm = CORRECTED[p.id], body = localKm && bodies.find((b) => b.id === p.containerId)
+    if (body) Object.assign(p, { localKm, position: localKm.map((v, i) => Math.round(body.position[i] + v * KM)) })
+  }
   const dump = {
     meta: {
       system: name,

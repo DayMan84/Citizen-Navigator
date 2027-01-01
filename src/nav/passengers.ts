@@ -102,6 +102,8 @@ type Flown = { last: number[]; now: [number, number]; best?: number }
 export type Seen = {
   /** Seconds spent there, and how it was ticked off. */
   s: number; done?: 'seen' | 'skipped'
+  /** That was long enough, but the ship is still on its way there. */
+  coming?: boolean
   /** How many of them it takes to hear the attendant out. */
   needS?: number
   /** Seconds spent over it, still too high for it to count. Missing once the ship is down. */
@@ -286,6 +288,8 @@ export type Moment = {
   atOrigin: boolean; atDestination: boolean
   /** The sights of a tour that are close by, and those that are not far ahead. */
   near?: number[]; ahead?: number[]
+  /** The ones the ship is still getting closer to. */
+  coming?: number[]
   /** Degrees from the nose to each sight, clockwise, where they are known well enough. */
   bearings?: (number | null)[]
   /** Metres above the ground. */
@@ -296,7 +300,7 @@ export type Moment = {
   doorsShut?: boolean
 }
 
-export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'bearings' | 'telling'>): Moment {
+export function momentOf(f: Frame, last: Frame | undefined, ship: string, extra: Pick<Moment, 'sign' | 'atOrigin' | 'atDestination' | 'doorsShut' | 'limitG' | 'near' | 'ahead' | 'coming' | 'bearings' | 'telling'>): Moment {
   const dt = last ? ((f.gameAt ?? f.at) - (last.gameAt ?? last.at)) / 1000 : 0
   const piloting = f.vehicle != null && f.vehicle < 2 && shipKey(f) === ship
   return {
@@ -485,6 +489,10 @@ export function step(t: Trip, m: Moment): Happening[] {
       const told = m.telling?.sight === i ? m.telling : null
       if (told?.leftS) s.needS = Math.max(s.needS ?? 0, s.s + told.leftS)
       if (s.s < stayS(s) || told?.leftS === null) continue
+      // Nobody turns to the next one just before they get there.
+      s.coming = m.coming?.includes(i)
+      if (s.coming) continue
+      delete s.coming
       s.done = 'seen'
       let change = 0
       s.accuracy = passScore(s, pass)
