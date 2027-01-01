@@ -321,6 +321,10 @@ function tell(h: Happening, t: Trip) {
       const { name, pass } = t.offer.tour!.sights[h.sight]
       return say([`${name} ahead`, passText(pass), pass?.side && bearings[h.sight] == null && 'check your location first, or the side will not count'].filter(Boolean).join(' · '), true, 12_000)
     }
+    case 'descend': {
+      const { name, pass } = t.offer.tour!.sights[h.sight]
+      return say(`Come down to ${pass!.height} m above ground for ${name}`, true, 12_000)
+    }
     case 'look': {
       const { name, pass } = t.offer.tour!.sights[h.sight]
       return say([name, passText(pass), 'stay close so everyone can look'].filter(Boolean).join(' · '), true, 8000)

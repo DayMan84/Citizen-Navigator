@@ -755,12 +755,13 @@ test('a tour ends where it began, once every sight was looked at for long enough
   go(5, { atDestination: true }); go(30, down)
   assert.equal(t.stage, 'flying')
   assert.equal(m.goalOf(t).name, 'ONE')
-  assert.deepEqual(go(20, { near: [1] }).filter((h) => h.kind !== 'takeoff'), [{ kind: 'look', sight: 1 }])
-  // Going away does not lose the time spent there, and any order will do.
-  go(10, {})
-  assert.deepEqual(go(11, { near: [1] }), [{ kind: 'seen', sight: 1, change: 0, accuracy: undefined }])
-  assert.equal(m.goalOf(t).name, 'ONE')
-  go(31, { near: [0, 2] })
+  assert.deepEqual(go(20, { near: [0] }).filter((h) => h.kind !== 'takeoff'), [{ kind: 'look', sight: 0 }])
+  // A later one on the way is left alone.
+  assert.deepEqual([go(60, { near: [1, 2], ahead: [1, 2] }), t.sights[1].s, t.sights[2].s], [[], 0, 0])
+  // Going away does not lose the time spent there.
+  assert.deepEqual(go(11, { near: [0] }), [{ kind: 'seen', sight: 0, change: 0, accuracy: undefined }])
+  assert.equal(m.goalOf(t).name, 'TWO')
+  go(62, { near: [1, 2] })
   assert.equal(m.nextSight(t), -1)
   assert.equal(m.goalOf(t).name, A.name)
   const end = go(23, down)
@@ -821,7 +822,7 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
   assert.equal(m.resultOf(good.t, T, 1).accuracy.toFixed(3), '1.000')
 
   const bad = flyPast()
-  const h = bad.go(31, { near: [0], height: 900, speed: 100, bearings: [90, null] })
+  const h = bad.go(31, { near: [0], height: 600, speed: 100, bearings: [90, null] })
   // Told once what is most wrong, and never twice.
   assert.deepEqual(h.map((x) => x.what ?? x.kind), ['look', 'high', 'seen'])
   assert.deepEqual([h[2].change, bad.t.score], [-3, 97])
@@ -835,20 +836,20 @@ test('a sight flown past as asked raises the score, and a bad pass lowers it', (
 test('a sight counts by its best stretch, and can get better until the ship leaves', () => {
   // John's flight over The First River: a mountain at the waypoint, and the right height only well past it.
   const river = flyPast()
-  river.go(8, { near: [0], height: 900, bearings: [0, null] })
+  river.go(8, { near: [0], height: 590, bearings: [0, null] })
   river.go(10, { near: [0], height: 300, bearings: [270, null] })
   const [seen] = river.go(13, { near: [0], height: 30, speed: 10, bearings: [180, null] })
   assert.deepEqual([seen.kind, seen.accuracy.toFixed(2), river.t.score], ['seen', '1.00', 110])
 
   const late = flyPast({ height: 300 })
-  assert.equal(late.go(31, { near: [0], height: 900 }).at(-1).change, -10)
+  assert.equal(late.go(31, { near: [0], height: 600 }).at(-1).change, -10)
   assert.deepEqual(late.go(11, { near: [0], height: 300 }), [])
   assert.deepEqual([late.t.score, late.t.sights[0].accuracy.toFixed(2)], [110, '1.00'])
   late.go(60, { near: [0], height: 900 })
   assert.equal(late.t.score, 110)
   // A lucky moment is not a stretch.
   const short = flyPast({ height: 300 })
-  short.go(20, { near: [0], height: 900 }); short.go(2, { near: [0], height: 300 })
+  short.go(20, { near: [0], height: 600 }); short.go(2, { near: [0], height: 300 })
   assert(short.go(10, { near: [0], height: 900 }).at(-1).accuracy < 0.25)
 })
 test('a river counts along its whole length', () => {
@@ -857,6 +858,19 @@ test('a river counts along its whole length', () => {
   const at = (share) => ({ system: 'stanton', pos: a.map((v, i) => v + (b[i] - v) * share), at: T })
   assert.deepEqual([0, 0.7, 1.3, 2].map((x) => m.sightsNear(o, at(x))), [[0, 1], [0], [0], []])
   assert.deepEqual(m.sightsNear(o, at(0.9), m.STAY_M), [0, 1])
+})
+test('a sight starts once the ship has come down, and high over it costs nothing', () => {
+  // John's flight: 8.5 km over Dunboro while another sight was next.
+  const { t, go, lines } = flyPast()
+  assert.deepEqual(go(60, { near: [0], height: 8500, speed: 337, bearings: [90, null] }), [{ kind: 'descend', sight: 0 }])
+  assert.deepEqual([t.sights[0].s, t.score, lines()], [0, 100, ['tour-welcome']])
+  assert.deepEqual(go(31, { near: [0], height: 300, bearings: [270, null] }).map((h) => h.kind), ['look', 'seen'])
+  assert.deepEqual([t.score, 'highS' in t.sights[0]], [110, false])
+  // Seen on an older version, which did not keep what it paid. Back there, it can still get better.
+  const old = flyPast({ height: 300 })
+  Object.assign(old.t.sights[0], { s: 30, done: 'seen', accuracy: 0.05 }); old.t.score = 91
+  old.go(11, { near: [0], height: 300 })
+  assert.equal(old.t.score, 110)
 })
 test('The First River gets full marks along the way John measured in the game', () => {
   const s = m.TOURS[0].sights[0], world = m.getBody('microtech'), o = { from: { system: 'stanton' }, tour: { sights: [s] } }

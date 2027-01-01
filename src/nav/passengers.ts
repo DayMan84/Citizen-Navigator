@@ -52,6 +52,9 @@ export const AHEAD_M = 15_000
 /** Ours to choose: this far off the height or speed asked for, as a share of it, is still perfect, and this far off is worth nothing. */
 const PASS_CLOSE = 0.3
 const PASS_LOST = 1
+/** Ours to choose: a sight starts to count once the ship is down to this many times the height asked for, and a pilot who stays above that hears of it after this many seconds. */
+const DOWN_TO = 2
+const TOO_HIGH_S = 15
 /** Degrees from the nose or the tail within which a sight is on neither side. */
 const SIDE_EDGE = 10
 /** It is only on the wrong side once it is this far from both. On the way to it, a pilot has not passed it yet. */
@@ -101,6 +104,8 @@ export type Seen = {
   s: number; done?: 'seen' | 'skipped'
   /** How many of them it takes to hear the attendant out. */
   needS?: number
+  /** Seconds spent over it, still too high for it to count. Missing once the ship is down. */
+  highS?: number
   /** The pilot has been told that it is ahead. */
   ahead?: boolean
   /** How well each part was flown. */
@@ -125,7 +130,7 @@ export type Offer = {
   metres: number
   /** Seconds from take-off to landing that the passengers expect. For a tour, about the least it takes. Flights saved by an older version have none. */
   etaS?: number
-  /** A round trip past these sights, in any order. It ends where it started. */
+  /** A round trip past these sights, in this order. It ends where it started. */
   tour?: { id: string; name: string; sights: Sight[] }
 }
 /** Cancelled is the player switching passenger mode off in the middle of a flight. */
@@ -188,6 +193,7 @@ export type Happening =
   /** Close enough to a sight to look at it, and then done looking. */
   | { kind: 'ahead' | 'look'; sight: number }
   | { kind: 'off'; sight: number; what: Off }
+  | { kind: 'descend'; sight: number }
   | { kind: 'seen'; sight: number; /** Points of the score for how it was flown past. */ change: number; accuracy?: number }
   | { kind: 'arrived'; /** Points won by being early, or lost by being late. */ change: number }
   | { kind: 'fault'; what: 'takeoff' | 'landing' | 'turn'; cost: number; /** The limit that was passed. */ g?: number }
@@ -442,7 +448,7 @@ export function step(t: Trip, m: Moment): Happening[] {
   if (t.stage === 'flying' && !t.left && t.sights) {
     for (const i of m.ahead ?? []) {
       const s = t.sights[i]
-      if (!s || s.done || s.s || s.ahead) continue
+      if (!s || i !== nextSight(t) || s.s || s.ahead) continue
       s.ahead = true
       if (!m.near?.includes(i)) out.push({ kind: 'ahead', sight: i })
     }
@@ -451,7 +457,9 @@ export function step(t: Trip, m: Moment): Happening[] {
       if (!s) continue
       if (s.done) {
         // Still there, so it can only get better.
-        if (s.paid == null || !pass) continue
+        if (!pass || s.accuracy == null) continue
+        // A tour from an older version did not keep this.
+        s.paid ??= worthOf(s.accuracy, t.sights.length)
         judge(s, pass, i, m)
         const accuracy = passScore(s, pass) ?? 0
         if (accuracy <= (s.accuracy ?? 0)) continue
@@ -461,6 +469,15 @@ export function step(t: Trip, m: Moment): Happening[] {
         t.score += more
         continue
       }
+      // Flying past a later one, or high over this one on the way, neither uses it up nor costs anything.
+      if (i !== nextSight(t)) continue
+      if (!s.s && pass?.height && m.height != null && m.height > pass.height * DOWN_TO) {
+        const was = s.highS ?? 0
+        s.highS = was + m.dt
+        if (was < TOO_HIGH_S && s.highS >= TOO_HIGH_S) out.push({ kind: 'descend', sight: i })
+        continue
+      }
+      delete s.highS
       if (!s.s) out.push({ kind: 'look', sight: i })
       s.s += m.dt || 0.001
       const off = pass && judge(s, pass, i, m)
