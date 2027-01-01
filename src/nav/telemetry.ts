@@ -141,6 +141,8 @@ export type SpaceWay = { dir: Vec; at: number; by: 'fixes' | 'jump' | 'aligned' 
 /** Turned further than this, the line says too little about where the ship is going. */
 const TURNED_RAD = (6 * Math.PI) / 180
 const GRAVITY = 9.81
+/** After a silence longer than this, the jump may be another one. */
+const BROKEN_MS = 60_000
 /** Slower than this, a small push turns the ship too far to keep count of. */
 const STEADY_MPS = 100
 
@@ -273,6 +275,7 @@ export class Tracker {
   private origin?: Vec
   /** The spot comes from a jump, not from a measurement. */
   private jumped = false
+  private broken?: { jump: Tracker['jump']; bound: Tracker['bound']; ship?: string; at: number }
   /** The last real measurement, which a jump leaves as it was. */
   private measured?: number
   private calibrated = 0
@@ -317,6 +320,7 @@ export class Tracker {
   reset(at: number) {
     this.pos = this.jump = this.bound = undefined
     this.jumped = false
+    this.broken = undefined
     this.clock = this.heading = this.altitude = this.climbing = undefined
     this.match = this.held = this.lastCoursePoint = undefined
     this.terrainOnly = this.parked = false
@@ -324,6 +328,26 @@ export class Tracker {
     this.anchor = this.moving = 0
     this.blockedAt = at
     this.last = 0
+  }
+  /** The telemetry fell silent, as in a short freeze of the game. A jump under way is kept, as the distance left still tells where on its line the ship is. */
+  lose(at: number) {
+    const { jump, bound, sessionShip, broken } = this
+    this.reset(at)
+    this.broken = broken
+    if (jump || bound) this.broken = { jump, bound, ship: sessionShip, at }
+  }
+  private resume(f: Frame, target?: MapPlace) {
+    const b = this.broken, left = f.qt?.remaining
+    if (!b || (f.qt?.state === 4 && (!target || left == null) && f.at - b.at < BROKEN_MS)) return
+    this.broken = undefined
+    const was = b.jump ?? b.bound!
+    if (f.qt?.state !== 4 || !target || was.place.id !== target.id || left == null || left < 0 || left > was.left || f.at - b.at > BROKEN_MS) return
+    if (!b.jump) return void (this.bound = b.bound)
+    this.jump = b.jump
+    this.pos = b.jump.start
+    this.sessionShip = b.ship
+    this.uncertainty = b.jump.spread
+    this.anchor = this.last = f.at
   }
   /** Carries on from where a jump came out. */
   private emerge(pos: Vec, spread: number, dir: Vec | undefined, f: Frame): Result {
@@ -348,7 +372,8 @@ export class Tracker {
     const fallback: Result = { confidence: f.locations.length ? 'APPROXIMATE' : 'LOST' }
     // A fix taken while the game stood still is newer than anything known before, so it counts.
     const quiet = this.last && now - this.last > 1500
-    if (!f.actor || f.reset || quiet) this.reset(f.actor && !f.reset ? this.last : now)
+    if (!f.actor || f.reset) this.reset(now)
+    else if (quiet) this.lose(this.last)
     if (!f.actor || f.reset) {
       this.origin = undefined
       return fallback
@@ -358,7 +383,8 @@ export class Tracker {
       fix.label !== 'LAST KNOWN' && fix.at > this.blockedAt && fix.at > this.anchor && now - fix.at < 10000
     const gameDelta = f.gameAt != null && this.clock != null ? f.gameAt - this.clock : undefined
     if (gameDelta != null && (gameDelta < 0 || gameDelta > 1500)) {
-      this.reset(gameDelta > 0 ? this.last || now : now)
+      if (gameDelta > 0) this.lose(this.last || now)
+      else this.reset(now)
       return fallback
     }
     this.clock = f.gameAt
@@ -401,6 +427,7 @@ export class Tracker {
       this.terrainOnly = this.parked = false
       this.jump = undefined
     }
+    this.resume(f, target)
     const previous = this.last
     const dt = Math.max(0, (gameDelta ?? (now - previous))/1000)
     this.last = now

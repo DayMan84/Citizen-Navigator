@@ -93,6 +93,7 @@ function useCard() {
   const track = useNavStore((s) => s.track)
   const destination = useNavStore((s) => s.destination)
   const waypoints = useNavStore((s) => s.waypoints)
+  const gameUnknown = useNavStore((s) => s.gameUnknown)
   const qtPlan = useNavStore((s) => s.qtPlan)
   const current = useTelemetry((s) => s.frame)
   const live = useHub((s) => s.held) ?? current
@@ -132,7 +133,9 @@ function useCard() {
     const grounded = Boolean(world && stop?.place?.localKm && stop.place.containerId === world.id && world.id === fixWorld?.id && isSurfaceOffset(stop.place.localKm, world))
     const low = here && !quantum ? sky.current.update(live, world, here, grounded) : true
     // Over the map the way to a place on the same world is the way over its ground. The stops of a jump hang in the sky, and the arrow turned to those as soon as the last stop was reached.
-    const active = here && stop && low && grounded && !quantum && !qtPlan?.chosen ? straightTo(stop, here, now) : status?.active
+    // To another world it is the destination that counts, as the way round this one is the game's to work out.
+    const away = Boolean(world && stop?.place && stop.place.id !== world.id && stop.place.containerId !== world.id && status?.active?.place?.kind === 'orbital-marker')
+    const active = here && stop && low && (grounded || away) && !quantum && !qtPlan?.chosen ? straightTo(stop, here, now) : status?.active
     const place = wormhole ? undefined : quantum ? resolve(live?.qt?.target) : active?.place ?? (next ? getBody(next.id) : undefined)
     const station = quantum ? null : live?.locations.length ? currentStation(live) : here ? stationNear(here, now) : null
 
@@ -148,6 +151,10 @@ function useCard() {
     const target = within == null && body && place && hostWorld?.id === body.id && place.id !== body.id
       ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), body, now))
       : null
+
+    // A place on another world has no spot on this one, but the way to it still has a direction over the ground.
+    const beyond = !target && world && player && place && !quantum && low && hostWorld?.id !== world.id && place.kind !== 'star'
+      ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), world, now)) : null
 
     // The other ways the player is going, on the same world.
     const others = body && player ? beside.flatMap(({ place: p, name, colour }) => {
@@ -201,7 +208,7 @@ function useCard() {
     return {
       /** The map is on another star system, so nothing around the player is on it. */
       wrongMap: inSystem && inSystem !== systemId ? [`IN ${systemName(inSystem).toUpperCase()}`, `Map shows ${systemName(systemId)}`] : null,
-      body, player, target, others, heading,
+      body, player, target: target ?? beyond, beyond: Boolean(beyond), others, heading,
       /** Flying high over the map, where only readings tell the direction. */
       blind: Boolean(flight && flight.altitude == null && !flight.landed && player && target && heading == null),
       speed, sun, change, station: space ? null : station, space, now, dropIn,
@@ -210,7 +217,7 @@ function useCard() {
       /** Metres it is away at most, when it can't be said in which direction. */
       within,
       unplaced: world && !player ? world.name : null,
-      name: quantum ? trip?.name ?? undefined : leg?.name ?? next?.name,
+      name: quantum ? trip?.name ?? undefined : leg?.name ?? next?.name ?? (gameUnknown ? 'Set in the game' : undefined),
       trip,
       /** What to slow down for. Not on a jump, nor for a world as a whole from far off. */
       ahead: quantum || !leg ? null : { id: leg.id, metres: distance },
@@ -223,7 +230,7 @@ function useCard() {
       }),
       about: distance != null && !exact,
     }
-  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside, sightId, sightM])
+  }, [track, destination, waypoints, qtPlan, live, confidence, now, autoMode, trip, measuredAt, fix, systemId, settled, way, drift, fixes, beside, sightId, sightM, gameUnknown])
 }
 
 /** Splits a long name over two lines at the space nearest its middle. */
@@ -708,10 +715,11 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const zoomByHeight = useOverlayStore(s => s.zoomByHeight)
   const radiusKm = card.body?.radiusKm ?? 1000
   const normal = useMemo(() => {
-    const frame = frameFor(visual.player, card.target, radiusKm)
-    if (visual.player && !card.target) frame.scale = trailScale(visual.player, recent, radiusKm)
+    const spot = card.beyond ? null : card.target
+    const frame = frameFor(visual.player, spot, radiusKm)
+    if (visual.player && !spot) frame.scale = trailScale(visual.player, recent, radiusKm)
     return frame
-  }, [visual.player, card.target, radiusKm, recent])
+  }, [visual.player, card.target, card.beyond, radiusKm, recent])
   const canZoom = Boolean(!preview && !placing && !station && !space && !card.trip?.travelling &&
     fold === 0 && visual.player && bodyId && card.body?.radiusKm)
   const { scale, mode: zoomMode } = useMiniZoom(bodyId, radiusKm, normal.scale,
@@ -759,8 +767,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
   const dots = useMemo(() => spots.map((p) => toCard(view, p)).filter((p) => p.front), [spots, view])
 
   const label = card.name && card.name.length > 20 ? card.name.slice(0, 19) + '…' : card.name
-  const labelWidth = (label?.length ?? 0) * 8.6 + 20
-  const pinned = discGoal(goal)
+  const pinned = discGoal(goal, card.beyond)
+  const labelText = label && !pinned ? `◇ ${label}` : label
+  const labelWidth = (labelText?.length ?? 0) * 8.6 + 20
   const labelX = THREE.MathUtils.clamp(pinned ? pinned.x + 10 : DISC.x, DISC.x - 150 + labelWidth / 2, DISC.x + 156 - labelWidth / 2)
   const labelY = pinned ? (pinned.y > DISC.y - 105 ? pinned.y - 44 : pinned.y + 18) : DISC.y + 118
   const others = placeNames(card.others.flatMap((o) => { const at = discGoal(toCard(view, o.point)); return at ? { ...o, at } : [] }),
@@ -916,7 +925,7 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         {label && !station && !space && !approach && !heading && (
           <g key={label} className="card-swap">
             <rect x={labelX - labelWidth / 2} y={labelY} width={labelWidth} height={28} rx={5} fill="#0a0f15" fillOpacity={0.9} />
-            <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill="#fff" textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{label}</text>
+            <text x={labelX} y={labelY + 19.5} textAnchor="middle" fontSize={15.5} fontWeight={500} fill={pinned ? '#fff' : '#2ff3f0'} textLength={labelWidth - 18} lengthAdjust="spacingAndGlyphs">{labelText}</text>
           </g>
         )}
         {card.blind && !travelling && !station && !space && !approach && (

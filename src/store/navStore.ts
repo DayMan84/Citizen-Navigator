@@ -66,6 +66,10 @@ type NavState = {
   gameGoal: Waypoint | null
   /** All stops of the route last set in the game. Its quantum target moves along these by itself. */
   gameStops: string[]
+  /** A destination was set in the game, and it has not said yet which. */
+  gameUnknown: boolean
+  /** The last jump to the game's destination is over, so the next one goes somewhere else. */
+  gameDone: boolean
   /** The player took the passenger flight's route off the map. */
   flightOff: boolean
   setAutoAdvance: (v: boolean) => void
@@ -92,6 +96,8 @@ type NavState = {
    * it leads only when nothing else does, and is marked beside the other route.
    */
   setGameRoute: (places: MapPlace[], picked?: boolean) => void
+  /** The old destination from the game is no longer where the player goes. */
+  setGameUnknown: () => void
   /** The game has no route any more. The player's own one stays. */
   endGameRoute: () => void
   /** The passenger flight leads. A route of the player's own that is still under way waits. `from` is where the flight starts. */
@@ -272,6 +278,8 @@ export const useNavStore = create<NavState>((set, get) => ({
   aside: null,
   gameGoal: null,
   gameStops: [],
+  gameUnknown: false,
+  gameDone: false,
   flightOff: false,
   setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
   clearTrack: () => set((s) => ({ track: s.track.slice(-1) })),
@@ -416,13 +424,15 @@ export const useNavStore = create<NavState>((set, get) => ({
     if (known && s.lead === 'game' && !over) return
     const goal = known ? getBody(s.gameStops.at(-1)!) : places.at(-1)
     if (!goal) return
+    set({ gameUnknown: false, gameDone: false })
     if (!known) set({ gameStops: places.map((p) => p.id) })
     if (s.lead !== 'game' && !over && !(picked && !onTheWay(s, goal))) return set({ gameGoal: toWaypoint(goal) })
     const { destination, waypoints, chosen } = s
     s.setRouteFromPlaces(known ? [goal] : places, 'game')
     set({ gameGoal: null, ...(s.lead === 'own' && !over ? { aside: { destination, waypoints, chosen } } : {}) })
   },
-  endGameRoute: () => set((s) => ({ gameGoal: null, gameStops: [], ...(s.lead === 'game' ? NO_ROUTE : {}) })),
+  setGameUnknown: () => set((s) => ({ gameUnknown: true, gameDone: false, gameGoal: null, gameStops: [], ...(s.lead === 'game' ? NO_ROUTE : {}) })),
+  endGameRoute: () => set((s) => ({ gameUnknown: false, gameDone: false, gameGoal: null, gameStops: [], ...(s.lead === 'game' ? NO_ROUTE : {}) })),
   leadFlight: (places, from) => {
     const s = get(), goal = places.at(-1)
     if (!goal) return

@@ -190,7 +190,7 @@ Several destinations can be under way at once. One route leads, in cyan, and the
 
 - **A passenger flight** you accept takes the lead. Your own route waits and comes back when the flight is over.
 - **For a detour**, start a route to any place. Once you get there or clear it, the way leads on to the flight's next stop.
-- **A destination you set in the game's star map** takes the lead too. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them. Places your route passes anyway change nothing.
+- **A destination you set in the game's star map** takes the lead too. Your own route waits, and a passenger flight stays marked. Once you get there or clear it, the way leads on to them. Places your route passes anyway change nothing. If the card says **Set in the game**, the game has not said yet which place it is. The first jump tells.
 
 **Routes → Also under way** lists them, and **Lead here** switches.
 

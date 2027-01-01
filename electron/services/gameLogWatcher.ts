@@ -8,7 +8,7 @@ export type LogEvent =
   | { type: 'location-hint'; place: string; at: number; line: string }
   | { type: 'system'; system: string; at: number; line: string }
   /** Final QT target name from Game.log (may be a MISSION_ beacon). */
-  | { type: 'route-destination'; place: string; hops: string[]; /** The player chose it just now. Otherwise the game only worked the way out again. */ picked: boolean; at: number; line: string }
+  | { type: 'route-destination'; place: string; hops: string[]; /** The player chose it just now. Otherwise the game only worked the way out again. */ picked: boolean; /** What the log calls the place, which is often only a number. */ name?: string; start?: string; fuel?: number; ship?: string; at: number; line: string }
   /** A quantum jump reached the destination last selected. */
   | { type: 'arrived'; at: number; line: string }
   | { type: 'route-cleared'; at: number; line: string }
@@ -52,8 +52,13 @@ const SELECTED_RE =
 const SUCCESS_RE = /Successfully calculated route to\s+(\S+)/i
 const DEST_RE = /(?:route to destination|fuel calculation to destination)\s+(\S+)/i
 /** Intermediate named bodies appear while routing around planets/moons. */
-const HOP_RE = /routing from\s+(\S+)\s+to\s+(\S+)/i
-const START_RE = /Projected Start Location is\s+(\S+)\s+for route/i
+const HOP_RE = /routing from\s+(.+?)\s+to\s+(.+?)(?=\s+(?:Obstructing|Routing around)\b|\s*\[|\s*$)/i
+const START_RE = /Projected Start Location is\s+(.+?)\s+for route/i
+const FUEL_RE = /fuel estimate\s+([\d.]+)/i
+/** Written while the game loads: the number that routes give for a world. */
+const WORLD_RE = /Planet '(\w+)' \(entity (\d+)\)/
+/** The player takes the route away in the star map. */
+const CANCEL_RE = /<CMapDisplayStarMap::CancelQuantumRoute>/
 /** FinalStop=-1 means the local route was cleared / empty. */
 const CLEAR_RE = /FinalStop=-1\b/
 /** The ship a navigation line is about. Ships loading in nearby write the same lines, some before they have a name. */
@@ -65,8 +70,11 @@ function cleanPlaceToken(raw: string) {
   return cleaned.split(/\s+/)[0] ?? ''
 }
 
+/** Names have spaces in them, and the log sometimes glues broken letters onto their end. */
+const cleanName = (raw: string) => raw.replace(/[^\w.\-'&# ]+[\s\S]*$/, '').trim()
+
 function pushUnique(list: string[], name: string) {
-  const n = cleanPlaceToken(name)
+  const n = cleanName(name)
   if (!n || list.includes(n)) return
   list.push(n)
 }
@@ -76,6 +84,7 @@ export class GameLogWatcher {
   private pollTimer: NodeJS.Timeout | null = null
   private flushTimer: NodeJS.Timeout | null = null
   private offset = 0
+  private worlds = new Map<string, string>()
   private filePath = ''
   private onEvent: ((event: LogEvent) => void) | null = null
   /** Sees every line, whether or not it means anything here. */
@@ -92,6 +101,7 @@ export class GameLogWatcher {
     place: string
     start: string | null
     hops: string[]
+    fuel?: number
     picked?: boolean
     line: string
     at: number
@@ -190,6 +200,11 @@ export class GameLogWatcher {
     }
   }
 
+  private readWorld(line: string) {
+    const [, code, id] = WORLD_RE.exec(line) ?? []
+    if (id) this.worlds.set(id, code)
+  }
+
   /** Missions accepted before the part of the log that is read. */
   private readMissions() {
     const size = 4_000_000, fd = fs.openSync(this.filePath, 'r')
@@ -199,7 +214,7 @@ export class GameLogWatcher {
       for (let from = 0; from < this.offset; from += size) {
         const got = fs.readSync(fd, buf, 0, Math.min(size, this.offset - from), from)
         const data = Buffer.concat([rest, buf.subarray(0, got)]), end = data.lastIndexOf(10) + 1
-        for (const line of data.toString('utf8', 0, end).split('\n')) this.missions.line(line)
+        for (const line of data.toString('utf8', 0, end).split('\n')) { this.missions.line(line); this.readWorld(line) }
         rest = data.subarray(end)
       }
       // The line that was cut in two goes on in the part that is read next.
@@ -266,6 +281,9 @@ export class GameLogWatcher {
     const hops = pending.hops.filter(
       (h) => !pending.start || h.toLowerCase() !== pending.start.toLowerCase(),
     )
+    // The last place the route is led to is where it ends, unless that is only a way round something.
+    const last = hops.at(-1)
+    const name = this.worlds.get(pending.place) ?? (last && !/^OM-\d$/i.test(last) ? last : undefined)
     const key = `${pending.place}|${hops.join('>')}`
     if (key === this.lastRouteKey && !pending.picked) return
     this.lastRouteKey = key
@@ -275,6 +293,7 @@ export class GameLogWatcher {
       place: pending.place,
       hops,
       picked: Boolean(pending.picked),
+      name, start: pending.start ?? undefined, fuel: pending.fuel, ship: this.routeShip || undefined,
       at: pending.at,
       line: pending.line,
     })
@@ -301,6 +320,7 @@ export class GameLogWatcher {
 
     this.readPatch(line)
     this.missions.line(line)
+    this.readWorld(line)
 
     const [, shard] = SHARD_RE.exec(line) ?? []
     if (shard) return void this.onEvent?.({ type: 'shard', shard, at })
@@ -329,6 +349,14 @@ export class GameLogWatcher {
       return
     }
 
+    if (CANCEL_RE.test(line) && this.hadRoute && !isStale(line)) {
+      this.hadRoute = false
+      this.lastRouteKey = ''
+      this.pending = null
+      this.onEvent?.({ type: 'route-cleared', at, line })
+      return
+    }
+
     const selected = SELECTED_RE.exec(line)
     if (selected?.[1]) {
       this.routeShip = ship ?? ''
@@ -340,6 +368,8 @@ export class GameLogWatcher {
     const success = SUCCESS_RE.exec(line)
     if (success?.[1]) {
       this.ensurePending(success[1], at, line)
+      const fuel = Number(FUEL_RE.exec(line)?.[1])
+      if (this.pending && fuel > 0) this.pending.fuel = fuel
       return
     }
 
@@ -351,13 +381,13 @@ export class GameLogWatcher {
     const start = START_RE.exec(line)
     if (start?.[1] && this.pending) {
       // Start is where the route begins — never a waypoint / destination proxy.
-      this.pending.start = cleanPlaceToken(start[1]) || this.pending.start
+      this.pending.start = cleanName(start[1]) || this.pending.start
       this.scheduleFlush()
     }
 
     const hop = HOP_RE.exec(line)
     if (hop?.[1] && hop[2]) {
-      const to = cleanPlaceToken(hop[2])
+      const to = cleanName(hop[2])
       if (!this.pending) {
         this.pending = { place: to, start: null, hops: [], line, at }
       }

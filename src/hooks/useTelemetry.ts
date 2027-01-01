@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import type { Feed, Frame } from '../../electron/services/telemetry'
 import { SystemFollower, Tracker, currentSystem, liveConditions, resolve, type Confidence, type SpaceWay } from '@/nav/telemetry'
 import { currentGlobalPosition } from '@/nav/frames'
+import { JumpTarget, routeJump } from '@/nav/gameRoute'
 import { FIX_LIFE_S } from '@/nav/liveNav'
 import { recordDeath } from '@/store/markerStore'
 import { onDied } from '@/store/dangerStore'
@@ -52,7 +53,8 @@ export const useLiveConditions = (bodyId: string) => useTelemetry(s => liveCondi
 export function useTelemetryBridge() {
   useEffect(() => {
     const tracker = new Tracker()
-    const follower = new SystemFollower()
+    const follower = new SystemFollower(), jumpTarget = new JumpTarget()
+    let jumping = false
     let activeGrid = useLab.getState().grid
     tracker.setGrid(activeGrid)
     let last = 0, published = 0, previousSystem = useSystemStore.getState().systemId
@@ -85,7 +87,7 @@ export function useTelemetryBridge() {
       const player = useNavStore.getState().player
       const now = Date.now()
       if (ui.frame && now-ui.frame.at > 1500) {
-        tracker.reset(ui.frame.at)
+        tracker.lose(ui.frame.at)
         if (player?.label === 'QUANTUM' || player?.label === 'APPROXIMATE') clearPosition()
         else if (player && (player.source === 'telemetry' || player.at <= ui.frame.at)) freezePosition()
         useTelemetry.setState({status:'Stale telemetry',frame:undefined,wallet:undefined,way:undefined,confidence:'LOST',
@@ -113,6 +115,15 @@ export function useTelemetryBridge() {
       }
       // Repeated SDK sequences contain no new motion, even if receipt time changes.
       if (f.sequence === lastSequence) return
+      const named = Boolean(f.qt?.target), jumpTo = jumpTarget.update(f.qt, f.at)
+      if (f.qt) f.qt.target = jumpTo
+      // Leaving the place that was set in the game, its route is over, even if the app never saw the ship get there.
+      if (f.qt?.state === 4 && !jumping && nav.gameDone) {
+        const led = nav.lead === 'game'
+        nav.endGameRoute()
+        if (led && !usePassengers.getState().trip) nav.resumeAside()
+      }
+      jumping = f.qt?.state === 4
       const sys = useSystemStore.getState()
       const detected = currentSystem(f)
       const wanted = follower.update(detected, { map: sys.systemId, inGame: !nav.interactive,
@@ -136,6 +147,7 @@ export function useTelemetryBridge() {
       const mapped = !changed && nav.ready && (!f.locations.length || detected === sys.systemId)
       if (!mapped) tracker.reset(f.at)
       const target = mapped ? resolve(f.qt?.target) : undefined
+      if (target && named && f.qt?.state === 4) routeJump(target)
       const grid = useLab.getState().grid
       const nextGrid = grid?.system === sys.systemId ? grid : undefined
       if (nextGrid !== activeGrid || changed) {

@@ -5,6 +5,8 @@ import { crumbKey } from '@/store/caveStore'
 import { answerOffer } from '@/store/routeStore'
 import { getBody, type MapPlace } from '@/data/stanton'
 import { pinpoints, placeFromCode } from '@/data/gameCodes'
+import { routeDone, routePlace, routeSet } from '@/nav/gameRoute'
+import type { Vec3 } from '@/nav/photo'
 import { currentGlobalPosition, isSurfaceOffset } from '@/nav/frames'
 import { fromLog } from '@/store/missionNoteStore'
 import { useNavStore } from '@/store/navStore'
@@ -14,38 +16,6 @@ import { joined, answer, onDeath, onSeen, reportHere, say, useDanger } from '@/s
 import { useGuide } from '@/store/guideStore'
 import { useOverlayStore } from '@/store/overlayStore'
 import { useWindowStore } from '@/store/windowStore'
-
-/**
- * Resolve Game.log destination into a single map place.
- * Hops are obstruction "to" bodies — used only as a proxy when the dest is a mission beacon.
- * Never turn the projected start / intermediate hops into waypoints (that drew player→start).
- */
-function resolveRoutePlaces(destination: string, hops: string[]): {
-  places: MapPlace[]
-  label: string
-  missionOnly: boolean
-} {
-  const missionOnly = /^MISSION_/i.test(destination)
-  const namedDest = missionOnly ? undefined : placeFromCode(destination)
-  if (namedDest) {
-    return { places: [namedDest], label: namedDest.name, missionOnly: false }
-  }
-
-  // Mission / unknown: last named hop is the drawable proxy (e.g. Magda).
-  for (let i = hops.length - 1; i >= 0; i--) {
-    const token = hops[i]
-    if (/^MISSION_/i.test(token)) continue
-    const place = placeFromCode(token)
-    if (!place) continue
-    return {
-      places: [place],
-      label: missionOnly ? `${place.name} (mission QT)` : place.name,
-      missionOnly,
-    }
-  }
-
-  return { places: [], label: destination, missionOnly }
-}
 
 /** A way round danger is only answered while the flight card shows it, which other warnings go before. */
 function offerShows() {
@@ -93,7 +63,10 @@ export function useNativeBridge() {
           setLogStatus(`System: ${event.system}`)
           return
         }
-        if (event.type === 'route-destination') bound = placeFromCode(event.place)
+        if (event.type === 'route-destination') {
+          const p = useNavStore.getState().player
+          bound = routePlace(event, p && [p.x, p.y, p.z], event.at)
+        }
         if (event.type === 'route-destination') {
           const hops = event.hops ?? []
           setLogStatus(`Game.log route: ${[...hops, event.place].join(' › ')}`)
@@ -101,18 +74,21 @@ export function useNativeBridge() {
             setHint('Game route seen — turn on Sync game route in OVERLAY')
             return
           }
-          const resolved = resolveRoutePlaces(event.place, hops)
-          if (!resolved.places.length) {
-            setHint(
-              resolved.missionOnly
-                ? 'Mission QT beacon has no mapped body nearby — set a named destination to draw a route'
-                : `Game route name not in map data: ${event.place}`,
-            )
+          const nav = useNavStore.getState(), here: Vec3 | null = nav.player && [nav.player.x, nav.player.y, nav.player.z]
+          const place = bound, mission = /^MISSION_/i.test(event.place)
+          // The game also tells of places the player only looks at in the star map.
+          if (event.picked || event.fuel) routeSet(event, place, here, event.at)
+          if (!place) {
+            if (event.picked) nav.setGameUnknown()
+            setHint(mission
+              ? 'Mission QT beacon has no mapped body nearby — set a named destination to draw a route'
+              : /^\d+$/.test(event.place) ? 'Route set in the game · its name comes with the first jump' : `Game route name not in map data: ${event.place}`)
             return
           }
-          useNavStore.getState().setGameRoute(resolved.places, event.picked)
-          setHint(`Game route · ${resolved.label}`)
-          setLogStatus(`Route: ${resolved.label}`)
+          const label = mission ? `${place.name} (mission QT)` : place.name
+          nav.setGameRoute([place], event.picked)
+          setHint(`Game route · ${label}`)
+          setLogStatus(`Route: ${label}`)
           return
         }
         if (event.type === 'route-cleared') {
@@ -126,6 +102,10 @@ export function useNativeBridge() {
           return
         }
         if (event.type === 'location-hint' || event.type === 'arrived') {
+          if (event.type === 'arrived') {
+            routeDone()
+            useNavStore.setState({ gameDone: true })
+          }
           const body = event.type === 'arrived' ? bound : placeFromCode(event.place)
           const label = body?.name ?? (event.type === 'arrived' ? 'your destination' : event.place)
           setLogStatus(`Near: ${label}`)

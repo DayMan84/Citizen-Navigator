@@ -22,6 +22,11 @@
 
 **Fixed**
 
+- **A destination you set in the game shows on the minimap right away, not after the first jump:** the game's log often gives only a number for it. The app now works out the place from the worlds the log names, from the way the game routes round them, and from its fuel estimate, which tells how far it is. Sometimes none of these is enough. Then the card says **Set in the game** until the first jump gives the name.
+- **Old destinations from the game no longer stay:** a new one replaces the last one even while its name is unknown, and once you have been there, the next jump takes it off.
+- **A short freeze of the game during a jump** no longer turns the destination into **Unknown**, and the map keeps your position.
+- **Low over one world with a destination on another,** the minimap points the way to it instead of to an orbital marker of the world below.
+- **Places in Pyro from the game's log:** the app reads the codes of its worlds and stations, and no longer takes an outpost for the star.
 - **Your course in deep space lasts as long as you fly straight:** it used to go after 45 seconds, and your position after two minutes. The app now uses the g-force to tell that you are still on the same line, and drops the course as soon as you turn. It needs 100 m/s or more.
 - **A jump across the system shows its line** on arrival, also when the app did not know exactly where you started.
 - **Nothing keeps you at the last place after a jump:** a position that came from the game's log, such as a base on a moon, could stay when the app did not know the place you jumped to.
