@@ -261,6 +261,39 @@ test('from an unknown start, only arriving at a small place says where the playe
   assert.equal(jump({ from: [1e10, 2e10, 0], to: body('Crusader'), known: false }).result.pos, undefined)
   assert.equal(jump({ from: [1e10, 2e10, 0], to: station, known: false, share: 0.5 }).result.pos, undefined)
 })
+test('a jump to a place on the ground ends short of it, with the nose turned to it', () => {
+  const to = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world)), r = size(to.localKm)
+  const start = m.localKmToGlobal(to.localKm.map((v) => -v * (1 + 12 / R)), world, T)
+  for (const known of [true, false]) for (const heading of [0, 95, 274]) {
+    const arrive = (flight) => {
+      const tracker = new m.Tracker()
+      let at = T
+      if (known) tracker.update(ship({ speed: 0, altitude: 12_000 }, at), { x: start[0], y: start[1], z: start[2], at, source: 'clipboard' })
+      for (const remaining of [9e5, 4e5, 1e4]) tracker.update({ ...ship({ speed: 0 }, at += 500), qt: { state: 4, target: to.name, remaining } }, null, to)
+      const result = tracker.update({ ...ship({ speed: 0, ...flight }, at += 500), qt: { state: 0 } }, null)
+      return { ...result, km: m.globalToLocalKm(result.pos, world, at) }
+    }
+    const out = arrive({ heading, altitude: 13_000 })
+    assert.equal(out.confidence, 'ESTIMATED')
+    assert(Math.abs(size(add(out.km, to.localKm, -1)) - 25.3) < 0.2)
+    assert(Math.abs(size(out.km) - R - 13) < 0.01)
+    assert(Math.abs(((m.surfaceBearingDeg(out.km, to.localKm) - heading + 540) % 360) - 180) < 0.1)
+    assert(out.drift <= 2000)
+    // Where the game gives no height or heading, it may be anywhere around.
+    assert(arrive({ heading: 0, altitude: undefined }).drift >= 25_000)
+  }
+})
+test('over the map the place on the ground leads, and never a stop of the jump', () => {
+  const spot = m.getPois().find((p) => p.containerId === world.id && p.localKm && m.isSurfaceOffset(p.localKm, world))
+  const om = m.getPois().find((p) => p.containerId === world.id && p.kind === 'orbital-marker')
+  const leg = (place, role) => ({ id: place.id, name: place.name, place, position: place.position, role })
+  const at = (km) => m.localKmToGlobal(unit(spot.localKm).map((v) => -v * (R + km)), world, T)
+  const stops = [leg(om, 'detour'), leg(spot, 'destination')]
+  assert.equal(m.groundStop(stops, at(1)).id, spot.id)
+  assert.equal(m.groundStop(stops, at(R)), null)
+  assert.equal(m.groundStop(stops, null), null)
+  assert.equal(m.groundStop([leg(om, 'destination')], at(1)), null)
+})
 test('a rising calibration shows the nose is on the quantum target, and a standing one does not', () => {
   const here = [2e10, 1e10, 5e6], to = body('Crusader'), tracker = new m.Tracker()
   tracker.update(ship({ speed: 0 }, T), { x: here[0], y: here[1], z: here[2], at: T, source: 'clipboard' })

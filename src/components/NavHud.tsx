@@ -6,6 +6,7 @@ import { Tip } from './Tip'
 import { useTelemetry } from '@/hooks/useTelemetry'
 import { formatDistance } from '@/data/stanton'
 import { fixReadout, FIX_LIFE_S, computeNavStatus, formatEta, formatSpeed, remainingTargets, shownDistanceM } from '@/nav/liveNav'
+import { groundStop } from '@/nav/spaceNav'
 import { formatClock, formatWait, lightChangeS, sunAt } from '@/nav/sun'
 import { useNavStore } from '@/store/navStore'
 import { useOverlayStore } from '@/store/overlayStore'
@@ -55,10 +56,13 @@ export function NavHud({ idle = false }: { /** Stay in sight without a position 
   const root = useRef<HTMLDivElement>(null)
   const atTop = placement === 'top' || (placement === 'panel' && corner === 'tc')
 
+  const jumping = useTelemetry((s) => s.frame?.qt?.state === 4)
   const status = useMemo(() => {
     const targets = remainingTargets(waypoints, destination, qtPlan)
-    return computeNavStatus(track, targets, now)
-  }, [track, waypoints, destination, qtPlan, now])
+    // The same stop as on the flight card.
+    const ground = jumping || qtPlan?.chosen ? null : groundStop(targets, track.at(-1)?.global)
+    return computeNavStatus(track, ground ? [ground] : targets, now)
+  }, [track, waypoints, destination, qtPlan, now, jumping])
 
   const player = useNavStore(s => s.player)
   const telemetry = useTelemetry()

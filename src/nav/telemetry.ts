@@ -2,7 +2,7 @@ import type { Frame } from '../../electron/services/telemetry'
 import type { PlayerFix } from '@/store/navStore'
 import { getAllPlaces, getBody, getDataVersion, distanceMeters, type MapPlace } from '@/data/stanton'
 import { SYSTEM_IDS } from '@/data/systems'
-import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal } from './frames'
+import { containerForPoint, currentGlobalPosition, globalToLocalKm, isSurfaceOffset, localKmToGlobal, surfaceBearingDeg } from './frames'
 
 import { compassCourse } from './spaceNav'
 import { groundHeight, TerrainMatch, type Grid } from './terrainMatch'
@@ -203,10 +203,36 @@ const CREEP_M = 1000
 const JUMP_SPREAD_M = 5000
 /** Coming out near a place, from who knows which side. */
 const NEAR_SPREAD_M = 20_000
+/**
+ * A jump to a place on the ground ends this far from it in a straight line, with the nose turned to it.
+ * Worked out from three jumps to two places on microTech, which were all within half a kilometre of it.
+ */
+const GROUND_EXIT_KM = 25.3
+const GROUND_EXIT_SPREAD_M = 2000
+/** Without a heading it can be on any side of the place. */
+const GROUND_SPREAD_M = 26_000
 /** A spot this vague is not worth keeping. */
 const VAGUE_M = 1e8
 /** After a jump the ship may go any way it likes for this long before the spot is given up. */
 const ADRIFT_M = 50_000
+
+/** Where a jump to a place comes out, and how far that may be off. */
+function exitAt(place: MapPlace, f: Frame, at: number): { pos: Vec; spread: number } {
+  const pos = currentGlobalPosition(place, at), host = place.containerId ? getBody(place.containerId) : undefined
+  if (!host?.radiusKm || !place.localKm || !isSurfaceOffset(place.localKm, host)) return { pos, spread: NEAR_SPREAD_M }
+  const i = f.flight, r = Math.hypot(...place.localKm)
+  const up = i?.altitude == null ? Infinity : host.radiusKm + i.altitude/1000 - r
+  const along = GROUND_EXIT_KM**2 - up**2
+  if (!i || !(up > 0) || !(along > 0)) return { pos, spread: GROUND_SPREAD_M }
+  // Step back from the place until the ship's heading leads to it. North turns a little on the way.
+  let back = i.heading + 180, km = place.localKm
+  for (let n = 0; n < 3; n++) {
+    km = advance(place.localKm, { ...i, landed: false, heading: back, speed: Math.sqrt(along)*1000, climb: 0 }, 1)
+    back += i.heading - surfaceBearingDeg(km, place.localKm)
+  }
+  const size = Math.hypot(...km)
+  return { pos: localKmToGlobal(km.map(v => v*(r+up)/size) as Vec, host, at), spread: GROUND_EXIT_SPREAD_M }
+}
 
 export class Tracker {
   private space = new SpaceCourse()
@@ -214,7 +240,7 @@ export class Tracker {
   private last = 0
   private anchor = 0
   private distance = 0
-  private jump?: { start: Vec; dir: Vec; id: string; total: number; left: number; step: number; spread: number }
+  private jump?: { place: MapPlace; start: Vec; dir: Vec; id: string; total: number; left: number; step: number; spread: number }
   /** Where a jump from an unknown place is going. */
   private bound?: { place: MapPlace; left: number }
   /** The spot comes from a jump, not from a measurement. */
@@ -347,7 +373,10 @@ export class Tracker {
     const bound = this.bound
     if (bound && q?.state !== 4) {
       this.bound = undefined
-      if (!this.pos && bound.left < 1e6) return this.emerge(currentGlobalPosition(bound.place, now), NEAR_SPREAD_M, undefined, f)
+      if (!this.pos && bound.left < 1e6) {
+        const { pos, spread } = exitAt(bound.place, f, now)
+        return this.emerge(pos, spread, undefined, f)
+      }
     }
     if (!this.pos) {
       // A world is far too large for its middle to stand in for the player.
@@ -364,7 +393,7 @@ export class Tracker {
           const d = Math.hypot(...end.map((v,k) => v - this.pos![k]))
           // A curved or unrelated leg cannot be inferred safely from remaining distance.
           if (Math.abs(d-left) <= Math.max(d*0.1, (target.radiusKm ?? 0)*3000, 5000))
-            this.jump = { start: this.pos, dir: end.map((v,k) => (v-this.pos![k])/d) as Vec, total: left, left, id: target.id, step: 0, spread: this.uncertainty }
+            this.jump = { place: target, start: this.pos, dir: end.map((v,k) => (v-this.pos![k])/d) as Vec, total: left, left, id: target.id, step: 0, spread: this.uncertainty }
         }
         const j = this.jump
         if (j && j.id === target.id && left <= j.left) {
@@ -387,6 +416,8 @@ export class Tracker {
     if (this.jump) {
       const j = this.jump
       const arrived = j.left < 1e6
+      const ground = arrived && exitAt(j.place, f, now)
+      if (ground && ground.spread === GROUND_EXIT_SPREAD_M) return this.emerge(ground.pos, ground.spread, undefined, f)
       const run = arrived ? j.total : j.total-j.left
       return this.emerge(j.start.map((v,k) => v+j.dir[k]*run) as Vec,
         Math.max(JUMP_SPREAD_M, j.spread, arrived ? 0 : j.step*2), j.dir, f)

@@ -142,7 +142,10 @@ function useCard() {
     const body: MapPlace | undefined = world ?? hostWorld
     const local = here && world && world.id === fixWorld?.id ? globalToLocalKm(here, world, now) : null
     const player = local ? toGlobe(local) : null
-    const target = body && place && hostWorld?.id === body.id && place.id !== body.id
+    // Just after a jump the place may be on any side of the ship, so no arrow leads to it. The last stretch to a landing is flown by eye.
+    const gapM = here && active?.place && low && !quantum && live && drift ? distanceMeters(here, currentGlobalPosition(active.place, now)) : null
+    const within = gapM != null && drift! > 1000 && gapM <= drift! ? gapM + drift! : null
+    const target = within == null && body && place && hostWorld?.id === body.id && place.id !== body.id
       ? toGlobe(globalToLocalKm(currentGlobalPosition(place, now), body, now))
       : null
 
@@ -193,7 +196,7 @@ function useCard() {
     else if (status?.altitudeKm != null) height = row('ALTITUDE', metres(status.altitudeKm * 1000))
     else height = world ? row('HEIGHT AGL', ['—']) : row('ETA', [formatEta(status?.etaSeconds ?? null)])
     // Settled in at a station or city, the way to the next place can wait until leaving.
-    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar) ?? (!here && next && next.id === sightId ? sightM ?? null : null)
+    const distance = wormhole ? null : quantum && live?.qt?.remaining != null ? live.qt.remaining : settled || space?.near != null || within != null ? null : shownDistanceM(leg, world?.id, live?.flight?.radar) ?? (!here && next && next.id === sightId ? sightM ?? null : null)
 
     return {
       /** The map is on another star system, so nothing around the player is on it. */
@@ -204,6 +207,8 @@ function useCard() {
       speed, sun, change, station: space ? null : station, space, now, dropIn,
       radar: flight?.radar,
       mode: autoMode ? mode : null,
+      /** Metres it is away at most, when it can't be said in which direction. */
+      within,
       unplaced: world && !player ? world.name : null,
       name: quantum ? trip?.name ?? undefined : leg?.name ?? next?.name,
       trip,
@@ -916,6 +921,9 @@ export function FlightCard({ card: incoming, hotkey = '', placing = false, demo,
         )}
         {card.blind && !travelling && !station && !space && !approach && (
           <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Send /showlocation twice for direction</text>
+        )}
+        {card.within != null && !travelling && !station && !space && !approach && (
+          <text className="card-blind" x={DISC.x} y={DISC.y + 106} textAnchor="middle" fontSize={11.5} fontWeight={600} fill="#ffc469" stroke="#04080d" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">Within {Math.ceil(card.within / 1000)} km, send /showlocation</text>
         )}
         {card.unplaced && !travelling && !station && !space && (
           <g textAnchor="middle" transform={pinned ? 'translate(0 72)' : undefined /* Clear of the next stop, which is in the middle then. */}>

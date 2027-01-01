@@ -20,6 +20,8 @@
 
 **Fixed**
 
+- **After a jump to a place on the ground, the arrow points to it:** such a jump ends about 21 km short of the place. The app thought you were right above it, so flying on sent you back the other way. It now works out where you came out from your heading and height. Where the game gives neither, the card shows no arrow, only how far away the place is at most, and asks for `/showlocation`.
+- **The box on the large map names the same stop as the flight card** while you are over the world of your destination.
 - **The way back at the end of a tour leads to the port:** once the last sight was seen, the arrow on the minimap turned to an orbital marker, the first stop of a quantum jump, instead. Over the map it now always leads over the ground to a place on the same world. Climb into space and the card shows the jump. A route you picked in the planner is still followed stop by stop.
 - **Orbital markers are where the game has them:** they turn with their world. The app kept them still, so the map, the distances to them and the quantum routes past them could be far off, depending on the time of day. The way to the far side of a world also goes past two markers now when one is not enough.
 - **The flight card names the right stop while your position is unknown:** it showed the end of the route, such as the port a tour goes back to, and its name was half hidden. It now shows the next stop, and on a tour the distance to it for as long as that is known.

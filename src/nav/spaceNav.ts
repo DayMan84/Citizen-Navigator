@@ -1,7 +1,7 @@
 import type { Frame } from '../../electron/services/telemetry'
 import type { MapPlace } from '@/data/stanton'
 import { bearingTo, containerForPoint, currentGlobalPosition, directionToGlobal, globalToLocalKm, isSurfaceOffset } from './frames'
-import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type TrackPoint } from './liveNav'
+import { FIX_LIFE_S, arrivalRadiusM, distanceToPlace, goalOf, toSurfaceM, trackPointFor, type NavLeg, type NavTarget, type TrackPoint } from './liveNav'
 import type { Mode } from './mode'
 import { dropOutPlan } from './dropOut'
 import { finder, sightsFrom, type Finder, type Sight } from './landmarks'
@@ -137,6 +137,17 @@ export type Steer = {
   blocker: MapPlace | null
   /** Quantum directions, while the leg is far enough to jump. */
   jump: string[]
+}
+
+/**
+ * The stop to lead to over the map: a place on the ground of the world the player is over, below its orbital markers.
+ * The stops of a jump hang in the sky, so over the map they would lead the wrong way.
+ */
+export function groundStop<T extends NavTarget>(stops: T[], here: Vec3 | null | undefined): T | null {
+  const stop = goalOf(stops), world = here && containerForPoint(here)
+  if (!stop?.place?.localKm || !world?.radiusKm || stop.place.containerId !== world.id || !isSurfaceOffset(stop.place.localKm, world)) return null
+  const heightKm = Math.hypot(...here!.map((v, k) => v - world.position[k])) / 1000 - world.radiusKm
+  return heightKm < orbitKm(world) ? stop : null
 }
 
 /** The leg to a place without the stops in between. */
